@@ -348,6 +348,13 @@ def _form_group(label: str, value: str) -> str:
     return f"{label:<17} {value:<10}"
 
 
+def _mark_selected_value(value: str, active: bool) -> str:
+    if not active:
+        return value
+    inner = value if len(value) <= 8 else value[:8]
+    return f"[{inner}]"
+
+
 def _setup_form(state: SetupState, g: dict[str, str]) -> list[str]:
     if not state.rows:
         return ["SETTINGS", ""] + [""] * 5 + ["    "]
@@ -356,34 +363,47 @@ def _setup_form(state: SetupState, g: dict[str, str]) -> list[str]:
     device = row.device if s.device == "auto" else s.device
     sep = g["separator"]
     plus_minus = "+/-" if state.ascii_mode else "±"
+    active = state.field_index if state.form_focus else -1
+
+    def value(index: int, text: str) -> str:
+        return _mark_selected_value(text, index == active)
+
     lines = [f"SETTINGS {sep} {row.name}"]
     lines.append(
         _form_row(
-            ("epochs", str(s.epochs)),
-            ("model size", s.model_size),
-            ("perceptual loss", _on_off(s.perceptual_loss)),
+            ("epochs", value(0, str(s.epochs))),
+            ("model size", value(1, s.model_size)),
+            ("perceptual loss", value(2, _on_off(s.perceptual_loss))),
         )
     )
     lines.append(
         _form_row(
-            ("checkpoint every", str(s.checkpoint_interval)),
-            ("batch size", str(s.batch_size)),
-            ("EMA", _on_off(s.ema)),
+            ("checkpoint every", value(3, str(s.checkpoint_interval))),
+            ("batch size", value(4, str(s.batch_size))),
+            ("EMA", value(5, _on_off(s.ema))),
         )
     )
     lines.append(
         _form_row(
-            ("crop size", str(s.crop_size)),
-            ("loss domain", s.loss_domain),
-            ("resolution stages", _on_off(s.resolution_stages)),
+            ("crop size", value(6, str(s.crop_size))),
+            ("loss domain", value(7, s.loss_domain)),
+            ("resolution stages", value(8, _on_off(s.resolution_stages))),
         )
     )
     lines.append(
         _form_row(
-            ("seed", str(s.seed)), ("symlog b", f"{s.symlog_b:g}"), ("cache", _on_off(s.cache))
+            ("seed", value(9, str(s.seed))),
+            ("symlog b", value(10, f"{s.symlog_b:g}")),
+            ("cache", value(11, _on_off(s.cache))),
         )
     )
-    lines.append(_form_row(("augmentations", _on_off(s.augmentations)), ("device", device), None))
+    lines.append(
+        _form_row(
+            ("augmentations", value(12, _on_off(s.augmentations))),
+            ("device", value(13, device)),
+            None,
+        )
+    )
     lines.append(f"    flip 0.5 {sep} rot90 0.5 {sep} exposure {plus_minus}1 stop 0.5")
     return lines
 

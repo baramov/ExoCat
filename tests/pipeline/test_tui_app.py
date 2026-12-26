@@ -147,6 +147,8 @@ def test_tui_setup_edit_copy_and_quit_confirmation():
             assert app.state.setup_selected == 0
             await pilot.press("tab")
             assert app.state.setup_form_focus is True
+            await pilot.pause(0.1)
+            assert any("[500]" in line for line in app.screen.query_one(Canvas).plain_lines)
             await pilot.press("space")
             await pilot.pause(0.1)
             assert rows[0].settings.epochs == 501

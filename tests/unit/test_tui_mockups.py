@@ -695,3 +695,24 @@ def test_style_lines_does_not_colour_ordinary_ascii_letters():
         assert w.PALETTE["success"].lower() not in style
         assert w.PALETTE["error"].lower() not in style
         assert w.PALETTE["muted"].lower() not in style
+
+
+def test_setup_form_marks_selected_field_only_when_focused():
+    state = make_setup3()
+    focused = w.SetupState(
+        rows=state.rows,
+        selected=1,
+        form_focus=True,
+        field_index=0,
+    )
+    lines = w.render_setup(focused, width=92)
+    form_text = "\n".join(lines)
+    assert "[500]" in form_text
+    assert "| 500 " not in form_text.replace("[500]", "")
+    assert "model size        auto" in form_text
+    state.form_focus = False
+    assert "[500]" not in "\n".join(w.render_setup(state, width=92))
+    focused.field_index = 1
+    lines = w.render_setup(focused, width=92)
+    assert "model size        [auto]" in "\n".join(lines)
+    assert "batch size        auto" in "\n".join(lines)
