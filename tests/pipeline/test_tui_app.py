@@ -189,12 +189,16 @@ def test_tui_setup_edit_copy_and_quit_confirmation():
             await pilot.press("q")
             await pilot.pause(0.2)
             assert type(app.screen).__name__ == "ConfirmQuitScreen"
+            confirm_lines = app.screen.query_one(Canvas).plain_lines
+            assert any("unsaved settings" in line for line in confirm_lines)
+            assert any("press y to quit" in line for line in confirm_lines)
             await pilot.press("n")
             await pilot.pause(0.1)
             assert type(app.screen).__name__ == "StartScreen"
             await pilot.press("q")
             await pilot.pause(0.2)
             assert type(app.screen).__name__ == "ConfirmQuitScreen"
+            assert app.screen.query_one(Canvas).plain_lines
             await pilot.press("y")
             await pilot.pause(0.1)
         assert app.return_code == 0

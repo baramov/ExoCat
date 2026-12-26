@@ -245,12 +245,10 @@ class ConfirmQuitScreen(ModalScreen[None]):
 
     def on_mount(self) -> None:
         self.query_one(Canvas).focus()
-        self.refresh_screen()
+        self.call_after_refresh(self.refresh_screen)
 
     def refresh_screen(self) -> None:
         app = self.app  # type: ignore[assignment]
-        if not self.is_mounted:
-            return
         width = app.size.width
         n = len(self.datasets)
         message = f"{n} dataset(s) have unsaved settings that were never used."

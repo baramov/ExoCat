@@ -59,7 +59,7 @@ CROP_STEPS = (32, 64, 128, 256, 512, 1024)
 class KeyActionsMixin:
     def refresh_all(self) -> None:
         for screen in self.screen_stack:
-            if isinstance(screen, (CanvasScreen, HelpScreen)):
+            if isinstance(screen, (CanvasScreen, HelpScreen, ConfirmQuitScreen)):
                 screen.refresh_screen()
 
     def screen_changed(self, screen: CanvasScreen) -> None:
@@ -95,6 +95,7 @@ class KeyActionsMixin:
             return
         if self.state.dirty_datasets:
             self.push_screen(ConfirmQuitScreen(sorted(self.state.dirty_datasets)))
+            self.call_after_refresh(self.refresh_all)
             return
         self.exit(0)
 
