@@ -118,6 +118,10 @@ The export project is needed for any test or command that scripts or verifies a 
 
 ## Build release zip
 
-The zip is built from a clean tagged tree containing only the shipped paths listed above. Exclude
-`__pycache__`, `*.pyc`, `.DS_Store`, `.venv`, `_env`, `_work`, `_temporary`, `_backup`, tests,
-documentation and git metadata. Keep executable bits on `run-macos.command` and `run-linux.sh`.
+Release artifacts are written to `_releases/exocat-<version>.zip` in the tool root. `_releases/` is
+an ignored service folder covered by the `_*/` pattern and is never committed; the zip is uploaded
+to the GitHub Release manually. The zip is built from a clean tagged tree containing only the
+shipped paths listed above. Exclude `__pycache__`, `*.pyc`, `.DS_Store`, `.venv`, `_env`, `_work`,
+`_temporary`, `_backup`, tests, documentation and git metadata. Keep executable bits on
+`run-macos.command` and `run-linux.sh`. The GitHub Release description carries the SHA-256 of the
+zip.
