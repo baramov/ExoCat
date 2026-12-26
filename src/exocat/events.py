@@ -252,7 +252,8 @@ class TrainingConfig(Event):
             loss_label = f"{self.loss_domain} L2"
         else:
             loss_label = f"{self.loss_domain} L1"
-        return f"{loss_label}, lr {self.lr:.1e} cosine, amp {self.amp}"
+        mantissa, exponent = f"{self.lr:.1e}".split("e")
+        return f"{loss_label}, lr {mantissa}e{int(exponent)} cosine, amp {self.amp}"
 
 
 @dataclass(kw_only=True)

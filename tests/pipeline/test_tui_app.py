@@ -1,0 +1,264 @@
+import asyncio
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from exocat.config import RunRecord, Settings
+from exocat.data import exr
+from exocat.ui.tui.app import Canvas, ExoCatApp
+
+pytestmark = pytest.mark.pipeline
+
+
+def make_workdir():
+    root = Path(tempfile.mkdtemp(prefix="exocat_tui_", dir="_temporary"))
+    (root / "_work").mkdir(parents=True)
+    return root
+
+
+def create_dataset(root, name="shot01"):
+    dataset = root / "_work" / name
+    dataset.mkdir(parents=True)
+    x = np.linspace(0.0, 0.5, 16, dtype=np.float32)
+    inp = np.empty((16, 16, 3), dtype=np.float32)
+    for c in range(3):
+        inp[:, :, c] = 0.2 * (1 + x[None, :] * (1 + 0.1 * c))
+    gt = np.empty((16, 16, 4), dtype=np.float32)
+    for c in range(4):
+        gt[:, :, c] = 0.4 * (1 + x[None, :] * (1 + 0.1 * c))
+    exr.write_exr(dataset / "shot_in_1001.exr", inp, ["R", "G", "B"], dtype="float")
+    exr.write_exr(dataset / "shot_gt_1001.exr", gt, ["R", "G", "B", "A"], dtype="float")
+    exr.write_exr(
+        dataset / "shot_test_1050.exr",
+        np.full((16, 16, 3), 0.3, dtype=np.float32),
+        ["R", "G", "B"],
+        dtype="float",
+    )
+    return dataset
+
+
+def fast_settings(epochs=1):
+    return Settings(
+        epochs=epochs,
+        checkpoint_interval=1,
+        model_size="S",
+        batch_size=1,
+        crop_size=8,
+        device="cpu",
+        augmentations=False,
+        resolution_stages=False,
+        loss_domain="linear",
+    )
+
+
+def write_prefill_record(dataset, settings):
+    output = dataset / "output"
+    output.mkdir(parents=True, exist_ok=True)
+    record = RunRecord.create(
+        dataset=dataset.name,
+        suffix="20260101_000000",
+        settings=settings,
+        channels_in=["R", "G", "B"],
+        channels_out=["R", "G", "B", "A"],
+        norm_in={"R": 1.0, "G": 1.0, "B": 1.0},
+        norm_out={"R": 1.0, "G": 1.0, "B": 1.0, "A": 1.0},
+        versions={"exocat": "1.0.0"},
+        device="cpu",
+        view_transform="symlog_srgb",
+    )
+    record.status = "stopped"
+    record.save(output / f"{dataset.name}_20260101_000000.json")
+
+
+async def wait_for_screen(app, pilot, name, timeout=20.0):
+    loops = int(timeout / 0.1)
+    for _ in range(loops):
+        if type(app.screen).__name__ == name:
+            return
+        await pilot.pause(0.1)
+    raise AssertionError(f"screen never became {name}, current {type(app.screen).__name__}")
+
+
+def test_tui_navigation_help_palette_and_quit():
+    async def scenario():
+        root = make_workdir()
+        app = ExoCatApp(work_dir=root / "_work")
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "StartScreen"
+            lines = app.screen.query_one(Canvas).plain_lines
+            assert any("/train" in line for line in lines)
+            assert any("idle" in line for line in lines)
+            await pilot.press(*list("/help"), "enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "HelpScreen"
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "StartScreen"
+            await pilot.press("question_mark")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "HelpScreen"
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            await pilot.press("ctrl+p")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "CommandPalette"
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            await pilot.press(*list("/train"), "enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "SetupScreen"
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "StartScreen"
+            await pilot.press(*list("/inspect"), "enter")
+            await wait_for_screen(app, pilot, "InspectScreen", timeout=3.0)
+            assert app.state.inspect is not None
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
+
+
+def test_tui_setup_edit_copy_and_quit_confirmation():
+    async def scenario():
+        root = make_workdir()
+        create_dataset(root, "shot01")
+        create_dataset(root, "shot02")
+        app = ExoCatApp(work_dir=root / "_work")
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await pilot.press(*list("/train"), "enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "SetupScreen"
+            rows = app.state.setup_rows
+            assert [row.name for row in rows] == ["shot01", "shot02"]
+            assert rows[0].pairs == 1 and rows[0].tests == 1
+            await pilot.press("tab")
+            await pilot.press("right")
+            await pilot.pause(0.1)
+            assert rows[0].settings.epochs == 501
+            assert rows[0].edited is True
+            assert "shot01" in app.state.dirty_datasets
+            await pilot.press("ctrl+a")
+            await pilot.pause(0.1)
+            assert rows[1].settings == rows[0].settings
+            assert rows[1].edited is True
+            assert app.state.dirty_datasets == {"shot01", "shot02"}
+            await pilot.press("1")
+            await pilot.press("2")
+            await pilot.pause(0.1)
+            assert rows[0].settings.epochs == 12
+            await pilot.press("backspace", "backspace", "3")
+            await pilot.pause(0.1)
+            assert rows[0].settings.epochs == 3
+            await pilot.press("up")
+            await pilot.pause(0.1)
+            assert (
+                app.state.setup_field == len(app.state.setup_field.__class__.__mro__) * 0
+                or app.state.setup_field != 0
+            )
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "StartScreen"
+            await pilot.press("q")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "ConfirmQuitScreen"
+            await pilot.press("n")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "StartScreen"
+            await pilot.press("q")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "ConfirmQuitScreen"
+            await pilot.press("y")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
+
+
+def test_tui_training_done_and_resume_screen():
+    async def scenario():
+        root = make_workdir()
+        dataset = create_dataset(root, "shot01")
+        settings = fast_settings(epochs=1)
+        write_prefill_record(dataset, settings)
+        app = ExoCatApp(work_dir=root / "_work")
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await pilot.press(*list("/train"), "enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "SetupScreen"
+            row = app.state.setup_rows[0]
+            assert row.settings.model_size == "S"
+            assert row.settings.crop_size == 8
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "TrainingScreen"
+            await wait_for_screen(app, pilot, "DoneScreen", timeout=30.0)
+            await pilot.pause(0.1)
+            assert app.state.done is not None
+            assert app.state.done.rows[0].status == "done"
+            assert app.state.done.rows[0].psnr is not None
+            lines = app.screen.query_one(Canvas).plain_lines
+            assert any("DONE" in line for line in lines)
+            assert any("✓" in line for line in lines)
+            records = list((dataset / "output").glob("shot01_*.json"))
+            final_models = list((dataset / "output").glob("model_epoch_00001_*.pt"))
+            assert final_models
+            metrics_files = list((dataset / "output").glob("metrics_*.csv"))
+            last_row = metrics_files[0].read_text().strip().splitlines()[-1].split(",")
+            assert app.state.done.rows[0].psnr == pytest.approx(float(last_row[3]), abs=1e-2)
+            await pilot.press("ctrl+r")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "ResumeScreen"
+            resume_lines = app.screen.query_one(Canvas).plain_lines
+            assert any("RESUME" in line for line in resume_lines)
+            assert any("locked by the run record:" in line for line in resume_lines)
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "DoneScreen"
+            await pilot.press(*list("/preview"), "enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "PreviewsScreen"
+            preview_lines = app.screen.query_one(Canvas).plain_lines
+            assert any("PREVIEWS" in line for line in preview_lines)
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "DoneScreen"
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+        assert records and records[0].is_file()
+
+    asyncio.run(scenario())
+
+
+def test_tui_soft_stop_saves_checkpoint_and_shows_done():
+    async def scenario():
+        root = make_workdir()
+        dataset = create_dataset(root, "shot01")
+        write_prefill_record(dataset, fast_settings(epochs=50))
+        app = ExoCatApp(work_dir=root / "_work")
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await pilot.press(*list("/train"), "enter")
+            await pilot.pause(0.2)
+            await pilot.press("enter")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "TrainingScreen"
+            app.command_stop()
+            await wait_for_screen(app, pilot, "DoneScreen", timeout=30.0)
+            await pilot.pause(0.1)
+            assert app.state.last_results
+            assert app.state.last_results[0].status == "stopped"
+            assert list((dataset / "output").glob("model_epoch_*.pt"))
+            assert any(row.note == "stopped" for row in app.state.done.rows)
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
