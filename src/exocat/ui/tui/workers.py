@@ -62,6 +62,14 @@ def amp_label(device: str) -> str:
 
 
 class SessionActionsMixin:
+    def _dataset_dir(self, name: str) -> Path | None:
+        if not name or name in {".", ".."} or name.startswith("."):
+            return None
+        if Path(name).name != name:
+            return None
+        candidate = self.state.work_dir / name
+        return candidate if candidate.is_dir() else None
+
     def command_inspect(self) -> None:
         def worker() -> None:
             entries = inspect_datasets(self.state.work_dir)
@@ -284,8 +292,8 @@ class SessionActionsMixin:
         self.open_resume(dataset)
 
     def open_resume(self, dataset: str) -> None:
-        dataset_dir = self.state.work_dir / dataset
-        if not dataset_dir.is_dir():
+        dataset_dir = self._dataset_dir(dataset)
+        if dataset_dir is None:
             self.push_error(dataset, f"dataset {dataset!r} not found in _work")
             return
         found = newest_run_record(dataset_dir / "output", dataset)
@@ -368,8 +376,8 @@ class SessionActionsMixin:
         if not dataset:
             self.push_error("", "usage: /predict <dataset>")
             return
-        dataset_dir = self.state.work_dir / dataset
-        if not dataset_dir.is_dir():
+        dataset_dir = self._dataset_dir(dataset)
+        if dataset_dir is None:
             self.push_error(dataset, f"dataset {dataset!r} not found in _work")
             return
         self.state.log_screen_state = ("PREDICT", dataset, [])
@@ -399,8 +407,8 @@ class SessionActionsMixin:
         if not dataset:
             self.push_error("", "usage: /verify <dataset>")
             return
-        dataset_dir = self.state.work_dir / dataset
-        if not dataset_dir.is_dir():
+        dataset_dir = self._dataset_dir(dataset)
+        if dataset_dir is None:
             self.push_error(dataset, f"dataset {dataset!r} not found in _work")
             return
         self.state.log_screen_state = ("VERIFY", dataset, [])
@@ -429,7 +437,10 @@ class SessionActionsMixin:
         if not name:
             self.push_error("", "no dataset selected for previews")
             return
-        dataset_dir = self.state.work_dir / name
+        dataset_dir = self._dataset_dir(name)
+        if dataset_dir is None:
+            self.push_error(name, f"dataset {name!r} not found in _work")
+            return
         found = newest_run_record(dataset_dir / "output", name)
         if found is None:
             self.push_error(name, f"no run record found for {name}")

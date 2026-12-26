@@ -401,19 +401,14 @@ def _training_step(
     while True:
         session.optimizer.zero_grad(set_to_none=True)
         amp = session.amp
-        try:
-            with torch.autocast(
-                session.device_type,
-                dtype=amp["dtype_torch"],
-                enabled=bool(amp["enabled"]),
-            ):
-                pred_norm = _forward_normalised(session, x, norm_out)
-            with torch.autocast(session.device_type, enabled=False):
-                loss, parts = session.criterion.compute(pred_norm.float(), target_norm.float())
-        except RuntimeError as exc:
-            if is_oom_error(exc):
-                raise
-            raise
+        with torch.autocast(
+            session.device_type,
+            dtype=amp["dtype_torch"],
+            enabled=bool(amp["enabled"]),
+        ):
+            pred_norm = _forward_normalised(session, x, norm_out)
+        with torch.autocast(session.device_type, enabled=False):
+            loss, parts = session.criterion.compute(pred_norm.float(), target_norm.float())
         if not torch.isfinite(loss):
             if amp["enabled"]:
                 _disable_amp(session)

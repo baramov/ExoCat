@@ -187,3 +187,12 @@ def test_no_command_without_tui_prints_hint(capsys):
     out = capsys.readouterr().out
     assert code == 0
     assert "use one of" in out
+
+
+def test_resume_rejects_path_like_dataset_name(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    create_dataset(tmp_path)
+    code = cli.main(["resume", "../shot01"])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "not found" in out

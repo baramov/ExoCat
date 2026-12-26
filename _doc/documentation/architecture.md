@@ -43,7 +43,8 @@ flowchart TD
 | [`src/exocat/data/cache.py`](../../src/exocat/data/cache.py) | Optional decoded-frame `_cache/` with size/mtime invalidation and disk estimate. |
 | [`src/exocat/data/augment.py`](../../src/exocat/data/augment.py) | Paired spatial transforms and exposure augmentation. |
 | [`src/exocat/models/`](../../src/exocat/models/) | Size table, ConvBlock, three explicit U-Net classes and the scriptable wrapper. |
-| [`src/exocat/training/loop.py`](../../src/exocat/training/loop.py) | Training orchestration, schedulers, epochs, OOM recovery, soft stop, resume, run records. |
+| [`src/exocat/training/loop.py`](../../src/exocat/training/loop.py) | Public `train_dataset`/`resume_dataset` entry points, session construction, record creation, coordinated scan. |
+| [`src/exocat/training/session.py`](../../src/exocat/training/session.py) | Session dataclass, schedules, step/epoch execution, checkpoints, previews, EMA/OOM/soft-stop logic. |
 | [`src/exocat/training/losses.py`](../../src/exocat/training/losses.py) | Symlog/linear domain losses, soft-Dice mate, perceptual VGG16. |
 | [`src/exocat/training/metrics.py`](../../src/exocat/training/metrics.py) | Metric crops, PSNR, baseline prediction, metrics CSV. |
 | [`src/exocat/training/checkpoint.py`](../../src/exocat/training/checkpoint.py) | Atomic safetensors + JSON checkpoint save/restore. |
@@ -57,7 +58,10 @@ flowchart TD
 | [`src/exocat/ui/theme.py`](../../src/exocat/ui/theme.py) | Palette, glyph sets, width-aware text fitting. |
 | [`src/exocat/ui/logo.py`](../../src/exocat/ui/logo.py) | Approved logo/start wording with plain-text fallback. |
 | [`src/exocat/ui/tui/widgets.py`](../../src/exocat/ui/tui/widgets.py) | Pure screen renderers matching approved mockups. |
-| [`src/exocat/ui/tui/app.py`](../../src/exocat/ui/tui/app.py) | Textual app, canvas widget, screens, key handling, worker threads, queue drain, command palette. |
+| [`src/exocat/ui/tui/app.py`](../../src/exocat/ui/tui/app.py) | Textual app class, state dataclass, command palette provider, `run_tui`. |
+| [`src/exocat/ui/tui/screens.py`](../../src/exocat/ui/tui/screens.py) | Focusable Canvas widget, CanvasScreen base and all screen/modal classes. |
+| [`src/exocat/ui/tui/controller.py`](../../src/exocat/ui/tui/controller.py) | Key dispatch, setup/resume form editing, slash command parsing. |
+| [`src/exocat/ui/tui/workers.py`](../../src/exocat/ui/tui/workers.py) | Inspect/train/resume/predict/verify/preview commands, worker threads, queue drain, done row mapping. |
 
 ## Control flow: training a dataset
 

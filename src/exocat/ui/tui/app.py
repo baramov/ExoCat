@@ -37,7 +37,6 @@ class AppState:
     setup_form_focus: bool = False
     setup_field: int = 0
     input_text: str = ""
-    reset_input_on_screen: bool = True
     training: w.TrainingState | None = None
     done: w.DoneState | None = None
     inspect: w.InspectState | None = None

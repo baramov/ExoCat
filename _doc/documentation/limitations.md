@@ -31,7 +31,8 @@ synchronisation; peak is `torch.mps.driver_allocated_memory` after the forward p
 Peak memory is allocator high-water from the MPS driver and can exceed actual physical use; on
 machines with less unified memory or discrete GPUs, 4K frames with M/L models can fail with
 out-of-memory inside host inference. The `verify` size matrix measures the same full-frame cases
-for the model being verified.
+for the model being verified. Test-frame previews generated during training and `exocat predict`
+also run the model on full frames, so the same memory envelope applies there.
 
 ## Host application findings (development tests)
 

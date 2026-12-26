@@ -22,7 +22,7 @@ if "!ARG:~0,2!"=="--" (
     echo unknown launcher flag: %~1 1>&2
     exit /b 2
 )
-set "TOOL_ARGS=!TOOL_ARGS! "%~1""
+set "TOOL_ARGS=!TOOL_ARGS! %~1"
 shift
 goto parse_args
 

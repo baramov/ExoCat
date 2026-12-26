@@ -122,6 +122,22 @@ def _work_dir() -> Path:
     return Path.cwd() / "_work"
 
 
+def _valid_dataset_name(name: str) -> bool:
+    return (
+        bool(name)
+        and name not in {".", ".."}
+        and not name.startswith(".")
+        and Path(name).name == name
+    )
+
+
+def _dataset_dir(name: str) -> Path | None:
+    if not _valid_dataset_name(name):
+        return None
+    candidate = _work_dir() / name
+    return candidate if candidate.is_dir() else None
+
+
 def _make_reporter(args: argparse.Namespace) -> PlainReporter:
     return PlainReporter(
         json_mode=bool(getattr(args, "json", False)),
@@ -358,8 +374,8 @@ def _train(args: argparse.Namespace, reporter: PlainReporter) -> int:
 
 
 def _resume(args: argparse.Namespace, reporter: PlainReporter) -> int:
-    dataset_dir = _work_dir() / args.dataset
-    if not dataset_dir.is_dir():
+    dataset_dir = _dataset_dir(args.dataset)
+    if dataset_dir is None:
         reporter(
             ErrorEvent(
                 dataset=args.dataset,
