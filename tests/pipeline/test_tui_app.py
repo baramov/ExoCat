@@ -13,6 +13,7 @@ pytestmark = pytest.mark.pipeline
 
 
 def make_workdir():
+    Path("_temporary").mkdir(exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="exocat_tui_", dir="_temporary"))
     (root / "_work").mkdir(parents=True)
     return root
