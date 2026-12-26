@@ -34,15 +34,15 @@ if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" (
     set "UV_TARGET=x86_64-pc-windows-msvc"
 )
 
-set "UV_DIR=%ROOT%\_env\uv"
+set "UV_DIR=%ROOT%\runtime\uv"
 set "UV_BIN=%UV_DIR%\uv.exe"
 set "UV_URL=https://github.com/astral-sh/uv/releases/latest/download/uv-%UV_TARGET%.zip"
-set "MAIN_ENV=%ROOT%\_env\main"
-set "EXPORT_ENV=%ROOT%\_env\export"
+set "MAIN_ENV=%ROOT%\runtime\main"
+set "EXPORT_ENV=%ROOT%\runtime\export"
 set "EXPORT_PROJECT=%ROOT%\envs\export-torch2.7.1"
 
-set "UV_CACHE_DIR=%ROOT%\_env\cache"
-set "UV_PYTHON_INSTALL_DIR=%ROOT%\_env\python"
+set "UV_CACHE_DIR=%ROOT%\runtime\cache"
+set "UV_PYTHON_INSTALL_DIR=%ROOT%\runtime\python"
 if not defined UV_PYTHON_PREFERENCE set "UV_PYTHON_PREFERENCE=only-managed"
 
 set "OFFLINE_FLAG="
@@ -55,7 +55,7 @@ if "%CHECK%"=="1" (
 
 if not exist "%UV_BIN%" (
     if "%OFFLINE%"=="1" (
-        echo offline mode: uv is not installed in _env\uv 1>&2
+        echo offline mode: uv is not installed in runtime\uv 1>&2
         exit /b 1
     )
     if not exist "%UV_DIR%" mkdir "%UV_DIR%"
@@ -87,7 +87,7 @@ if not exist "%UV_BIN%" (
 
 "%UV_BIN%" python install 3.13 %OFFLINE_FLAG%
 if errorlevel 1 (
-    if "%OFFLINE%"=="1" echo offline mode: Python 3.13 is not installed in _env\python; run once without --offline 1>&2
+    if "%OFFLINE%"=="1" echo offline mode: Python 3.13 is not installed in runtime\python; run once without --offline 1>&2
     exit /b 1
 )
 
@@ -124,7 +124,7 @@ exit /b %ERRORLEVEL%
 
 :check_environments
 if not exist "%UV_BIN%" (
-    echo check failed: uv is not installed in _env\uv 1>&2
+    echo check failed: uv is not installed in runtime\uv 1>&2
     exit /b 1
 )
 pushd "%ROOT%"

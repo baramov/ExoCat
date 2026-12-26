@@ -21,7 +21,7 @@ exocat-<version>/
   envs/export-torch2.7.1/
 ```
 
-Not shipped: `tests/`, `tests_nuke/`, `docs/`, `_hangoff/`, `.git`, caches. `_env/` and `_work/`
+Not shipped: `tests/`, `tests_nuke/`, `docs/`, `_hangoff/`, `.git`, caches. `runtime/` and `_work/`
 are created inside the unpacked folder on first launch.
 
 ## Launcher behaviour
@@ -31,15 +31,15 @@ Each launcher (`run-macos.command`, `run-linux.sh`, `run-windows.bat`):
 1. Resolves the folder containing the launcher and changes into it.
 2. Checks platform/architecture: macOS must be arm64 (Intel stops with a clear message); Linux
    supports x86_64 and aarch64; Windows selects x86_64 or arm64 uv asset.
-3. Ensures `uv` exists in `_env/uv`, downloading the official uv release binary when missing (curl on
+3. Ensures `uv` exists in `runtime/uv`, downloading the official uv release binary when missing (curl on
    macOS/Linux; curl.exe or PowerShell on Windows).
-4. Installs Python 3.13 into `_env/python` with `UV_PYTHON_INSTALL_DIR`; forces managed Python by
+4. Installs Python 3.13 into `runtime/python` with `UV_PYTHON_INSTALL_DIR`; forces managed Python by
    default (`UV_PYTHON_PREFERENCE=only-managed`).
-5. Runs `uv sync --frozen --no-dev` for the main project into `_env/main` and for
-   `envs/export-torch2.7.1` into `_env/export`, with `UV_CACHE_DIR=_env/cache` and
-   `UV_PYTHON_INSTALL_DIR=_env/python`.
+5. Runs `uv sync --frozen --no-dev` for the main project into `runtime/main` and for
+   `envs/export-torch2.7.1` into `runtime/export`, with `UV_CACHE_DIR=runtime/cache` and
+   `UV_PYTHON_INSTALL_DIR=runtime/python`.
 6. Creates `_work/` if missing.
-7. Runs `uv run --no-sync --project <root> exocat <remaining arguments>` with `_env/main` as project
+7. Runs `uv run --no-sync --project <root> exocat <remaining arguments>` with `runtime/main` as project
    environment. Without arguments this starts the TUI when attached to a terminal.
 
 Flags parsed before tool arguments:
@@ -59,7 +59,7 @@ the lock and installs/removes exactly differing packages, creating a missing env
 
 ### Updating
 
-Unpack the new zip over the old folder. `_env/` and `_work/` are preserved; the next launch's
+Unpack the new zip over the old folder. `runtime/` and `_work/` are preserved; the next launch's
 `uv sync --frozen` repairs both environments against the new lock files. `_work/` is never touched.
 
 ### macOS Gatekeeper
@@ -94,7 +94,7 @@ The export project is needed for any test or command that scripts or verifies a 
 
 | Symptom | Likely cause / action |
 |---|---|
-| Launcher says `offline mode: uv is not installed` | Run once without `--offline` to download uv into `_env/uv`. |
+| Launcher says `offline mode: uv is not installed` | Run once without `--offline` to download uv into `runtime/uv`. |
 | `check failed: main environment does not match uv.lock` | Run the launcher without `--check`, or `--setup`, to repair with `uv sync --frozen`. |
 | `no EXR files` / dataset skipped | Put `<prefix>_in_<frame>.exr` and `<prefix>_gt_<frame>.exr` into `_work/<dataset>/`. |
 | `input/<name> already exists...` | A root file collides with a file already in `input/`; rename or remove one. |
@@ -121,7 +121,7 @@ The export project is needed for any test or command that scripts or verifies a 
 Release artifacts are written to `_releases/exocat-<version>.zip` in the tool root. `_releases/` is
 an ignored service folder covered by the `_*/` pattern and is never committed; the zip is uploaded
 to the GitHub Release manually. The zip is built from a clean tagged tree containing only the
-shipped paths listed above. Exclude `__pycache__`, `*.pyc`, `.DS_Store`, `.venv`, `_env`, `_work`,
+shipped paths listed above. Exclude `__pycache__`, `*.pyc`, `.DS_Store`, `.venv`, `runtime`, `_work`,
 `_temporary`, `_backup`, tests, documentation and git metadata. Keep executable bits on
 `run-macos.command` and `run-linux.sh`. The GitHub Release description carries the SHA-256 of the
 zip.

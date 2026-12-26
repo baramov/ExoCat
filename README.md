@@ -22,7 +22,7 @@ application is required to run ExoCat.
 * **Terminal interface:** a keyboard-driven TUI with run setup, inspect, training, previews and
   results screens, plus plain log and JSON output for scripted use.
 * **Self-contained launchers:** `uv`, Python 3.13 and both environments are provisioned inside the
-  unpacked folder under `_env/`; nothing is written to system Python or user cache directories.
+  unpacked folder under `runtime/`; nothing is written to system Python or user cache directories.
 
 ---
 
@@ -35,7 +35,7 @@ the launcher for your operating system:
 * Linux: `./run-linux.sh`;
 * Windows: `run-windows.bat`.
 
-The first launch needs internet and downloads `uv`, Python 3.13 and the dependencies into `_env/`
+The first launch needs internet and downloads `uv`, Python 3.13 and the dependencies into `runtime/`
 inside the unpacked folder and creates `_work/`. Later launches only check the environments and start
 in about a second.
 
@@ -54,7 +54,7 @@ xattr -dr com.apple.quarantine exocat-1.0.0
 If the executable bit is lost after unpacking, run `bash run-macos.command`. On Windows, confirm the
 SmartScreen prompt if shown.
 
-To update, unpack a new zip over the old folder. `_env/` and `_work/` are kept and the environments
+To update, unpack a new zip over the old folder. `runtime/` and `_work/` are kept and the environments
 are repaired against the new lock files.
 
 ---

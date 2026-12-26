@@ -15,7 +15,7 @@ Related code: [`export/torchscript.py`](../../../src/exocat/export/torchscript.p
 2. Main CLI calls `export_checkpoint(metadata, weights, out)` which runs in the export environment
    (`uv run --project envs/export-torch2.7.1 --frozen python -m exocat.export.torchscript export ...`).
    The subprocess environment sets `PYTHONPATH` to `src/` and points `UV_PROJECT_ENVIRONMENT` at
-   `_env/export` when present.
+   `runtime/export` when present.
 3. The subprocess builds `ModelSpec.build()`, loads weights with the prefix, calls `.eval()`,
    scripts with `torch.jit.script`, saves atomically to `model_epoch_<5d>_<ts>.pt`.
 4. **Light check** in the same subprocess: load the saved file, run on one deterministic random crop

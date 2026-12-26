@@ -33,8 +33,8 @@ def find_uv() -> str | None:
         return found
     root = find_tool_root()
     for candidate in (
-        root / "_env" / "uv" / "uv",
-        root / "_env" / "uv" / "uv.exe",
+        root / "runtime" / "uv" / "uv",
+        root / "runtime" / "uv" / "uv.exe",
     ):
         if candidate.is_file():
             return str(candidate)
@@ -47,7 +47,7 @@ def export_env_vars() -> dict[str, str]:
     src = str(root / "src")
     existing = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = f"{src}{os.pathsep}{existing}" if existing else src
-    export_env = root / "_env" / "export"
+    export_env = root / "runtime" / "export"
     if export_env.exists():
         env["UV_PROJECT_ENVIRONMENT"] = str(export_env)
     else:

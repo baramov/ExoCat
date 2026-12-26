@@ -26,7 +26,7 @@ the pinned host runtime.
 ## Consequences
 
 - `.pt` artifacts are reproducible against the pinned runtime and verified in the same runtime.
-- Exporting requires the export uv environment to be synced; launchers provision `_env/export` and
+- Exporting requires the export uv environment to be synced; launchers provision `runtime/export` and
   tests require `uv sync --project envs/export-torch2.7.1`.
 - Each checkpoint export starts a Python process under uv (about a second of overhead), accepted for
   correctness and isolation.

@@ -12,6 +12,7 @@ htmlcov/
 
 # Environment
 .venv/
+runtime/
 .env
 
 # MacOS

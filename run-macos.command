@@ -33,16 +33,16 @@ if [ "$(uname -m)" != "arm64" ]; then
     exit 1
 fi
 
-UV_DIR="$ROOT/_env/uv"
+UV_DIR="$ROOT/runtime/uv"
 UV_BIN="$UV_DIR/uv"
 UV_TARGET="aarch64-apple-darwin"
 UV_URL="https://github.com/astral-sh/uv/releases/latest/download/uv-${UV_TARGET}.tar.gz"
-MAIN_ENV="$ROOT/_env/main"
-EXPORT_ENV="$ROOT/_env/export"
+MAIN_ENV="$ROOT/runtime/main"
+EXPORT_ENV="$ROOT/runtime/export"
 EXPORT_PROJECT="$ROOT/envs/export-torch2.7.1"
 
-export UV_CACHE_DIR="$ROOT/_env/cache"
-export UV_PYTHON_INSTALL_DIR="$ROOT/_env/python"
+export UV_CACHE_DIR="$ROOT/runtime/cache"
+export UV_PYTHON_INSTALL_DIR="$ROOT/runtime/python"
 export UV_PYTHON_PREFERENCE="${UV_PYTHON_PREFERENCE:-only-managed}"
 
 OFFLINE_FLAG=""
@@ -61,7 +61,7 @@ run_sync() {
 
 check_environments() {
     if [ ! -x "$UV_BIN" ]; then
-        echo "check failed: uv is not installed in _env/uv" >&2
+        echo "check failed: uv is not installed in runtime/uv" >&2
         return 1
     fi
     if ! (
@@ -103,11 +103,11 @@ fi
 
 if [ ! -x "$UV_BIN" ]; then
     if [ "$OFFLINE" = "1" ]; then
-        echo "offline mode: uv is not installed in _env/uv" >&2
+        echo "offline mode: uv is not installed in runtime/uv" >&2
         exit 1
     fi
     mkdir -p "$UV_DIR"
-    TMP_DIR=$(mktemp -d "$ROOT/_env/uv/.tmp.XXXXXX")
+    TMP_DIR=$(mktemp -d "$ROOT/runtime/uv/.tmp.XXXXXX")
     cleanup() {
         if [ -n "${TMP_DIR:-}" ] && [ -d "$TMP_DIR" ]; then
             rm -rf "$TMP_DIR"
@@ -133,7 +133,7 @@ fi
 
 if ! "$UV_BIN" python install 3.13 $OFFLINE_FLAG; then
     if [ "$OFFLINE" = "1" ]; then
-        echo "offline mode: Python 3.13 is not installed in _env/python; run once without --offline" >&2
+        echo "offline mode: Python 3.13 is not installed in runtime/python; run once without --offline" >&2
     fi
     exit 1
 fi

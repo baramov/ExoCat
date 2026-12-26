@@ -123,8 +123,8 @@ are extracted by the main environment and passed as an `.npz`.
 
 - `pyproject.toml` uses hatchling, package `src/exocat`, entry point `exocat = exocat.cli:main`,
   requires Python `>=3.13,<3.14`.
-- Launchers provision `uv` in `_env/uv`, Python 3.13 in `_env/python`, the main environment in
-  `_env/main`, the export environment in `_env/export`, and a uv cache in `_env/cache`; `_work/` is
+- Launchers provision `uv` in `runtime/uv`, Python 3.13 in `runtime/python`, the main environment in
+  `runtime/main`, the export environment in `runtime/export`, and a uv cache in `runtime/cache`; `_work/` is
   created in the tool folder. Nothing is written to system Python or user cache directories.
 - The release zip ships sources, locks, launchers, README, LICENSE, NOTICE and the export project;
   tests and documentation are repository-only.

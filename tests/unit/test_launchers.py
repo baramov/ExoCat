@@ -24,7 +24,7 @@ def make_fake_uv(fake_root: Path) -> None:
 } >> "$FAKE_UV_LOG"
 exit "${FAKE_UV_EXIT:-0}"
 """
-    write_executable(fake_root / "_env" / "uv" / "uv", script)
+    write_executable(fake_root / "runtime" / "uv" / "uv", script)
 
 
 def make_fake_uname(fake_root: Path, os_name: str, arch: str) -> Path:
@@ -93,11 +93,11 @@ def test_posix_launcher_setup_sync_and_environment(tmp_path, name, os_name, arch
     assert "|python install 3.13" in lines[0]
     assert lines[1].startswith(f"CMD|{tmp_path}")
     assert "|sync --frozen --no-dev" in lines[1]
-    assert f"|{tmp_path / '_env' / 'main'}|" in lines[1]
-    assert f"|{tmp_path / '_env' / 'cache'}|" in lines[1]
-    assert f"|{tmp_path / '_env' / 'python'}|" in lines[1]
+    assert f"|{tmp_path / 'runtime' / 'main'}|" in lines[1]
+    assert f"|{tmp_path / 'runtime' / 'cache'}|" in lines[1]
+    assert f"|{tmp_path / 'runtime' / 'python'}|" in lines[1]
     assert lines[2].startswith(f"CMD|{tmp_path / 'envs' / 'export-torch2.7.1'}")
-    assert f"|{tmp_path / '_env' / 'export'}|" in lines[2]
+    assert f"|{tmp_path / 'runtime' / 'export'}|" in lines[2]
     assert "|sync --frozen --no-dev" in lines[2]
 
 
@@ -128,7 +128,7 @@ def test_posix_launcher_passes_arguments_and_offline(tmp_path, name, os_name, ar
     last = lines[-1]
     assert "|run --no-sync --offline --project " in last
     assert last.endswith("exocat train --only shot01")
-    assert f"|{tmp_path / '_env' / 'main'}|" in last
+    assert f"|{tmp_path / 'runtime' / 'main'}|" in last
 
 
 @pytest.mark.parametrize(
@@ -175,8 +175,8 @@ def test_launcher_offline_missing_uv_fails_clearly(tmp_path):
         check=False,
     )
     assert completed.returncode == 1
-    assert "offline mode: uv is not installed in _env/uv" in completed.stderr
-    assert not (tmp_path / "_env" / "uv" / "uv").exists()
+    assert "offline mode: uv is not installed in runtime/uv" in completed.stderr
+    assert not (tmp_path / "runtime" / "uv" / "uv").exists()
 
 
 def test_launcher_check_missing_uv_fails(tmp_path):
@@ -239,3 +239,9 @@ def test_launchers_are_executable_and_have_no_nuke_references():
         assert "nuke" not in path.read_text().lower()
     bat = (ROOT / "run-windows.bat").read_text()
     assert "nuke" not in bat.lower()
+
+
+def test_gitignore_covers_runtime_and_service_folders():
+    lines = (ROOT / ".gitignore").read_text().splitlines()
+    assert "runtime/" in lines
+    assert "_*/" in lines
