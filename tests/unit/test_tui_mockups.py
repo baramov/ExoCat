@@ -115,10 +115,10 @@ TRAINING20 = [
     "│ 12:04:12  loss      symlog L1, lr 1.0e-3 cosine, amp fp16                                │",
     "│ 12:05:40  ckpt      epoch 00100 -> model_epoch_00100_20261226_183520.pt                  │",
     "├──────────────────────────────────────────────────────────┬───────────────────────────────┤",
-    "│ epoch  ███████████████░░░░░░░░░░  310 / 500          62% │ DATASETS              7 of 20 │",
+    "│ epoch  ███████████████░░░░░░░░░░  310 / 500  62%         │ DATASETS              7 of 20 │",
     "│ step   14 880 / 24 000            ETA 08:12              │ ● shot07   training   62%     │",
     "│ loss   0.0183   ▁▁▂▂▃▃▄▄▅▅▆▆▇▇██  0.0312 -> 0.0183       │ ✓ shot06   done     500 ep    │",
-    "│ psnr   34.1 dB          baseline 22.7 dB           +11.4 │ ✓ shot05   done     500 ep    │",
+    "│ psnr   34.1 dB          baseline 22.7 dB    +11.4        │ ✓ shot05   done     500 ep    │",
     "│ speed  3.2 it/s         stage 3/3 · full res             │ ✓ 6 done · ○ 13 queued        │",
     "│ mem    6.1 / 16 GB      batch 8 · crop 256               │ mps · torch 2.16 · fp16       │",
     "├──────────────────────────────────────────────────────────┴───────────────────────────────┤",
@@ -136,10 +136,10 @@ TRAINING3 = [
     "│ 12:04:12  loss      symlog L1, lr 1.0e-3 cosine, amp fp16                                │",
     "│ 12:05:40  ckpt      epoch 00100 -> model_epoch_00100_20261226_190211.pt                  │",
     "├──────────────────────────────────────────────────────────┬───────────────────────────────┤",
-    "│ epoch  ███████████████░░░░░░░░░░  310 / 500          62% │ DATASETS               2 of 3 │",
+    "│ epoch  ███████████████░░░░░░░░░░  310 / 500  62%         │ DATASETS               2 of 3 │",
     "│ step   14 880 / 24 000            ETA 08:12              │ ● shot02   training   62%     │",
     "│ loss   0.0183   ▁▁▂▂▃▃▄▄▅▅▆▆▇▇██  0.0312 -> 0.0183       │ ✓ shot01   done     500 ep    │",
-    "│ psnr   34.1 dB          baseline 22.7 dB           +11.4 │ ○ shot03   skipped   empty    │",
+    "│ psnr   34.1 dB          baseline 22.7 dB    +11.4        │ ○ shot03   skipped   empty    │",
     "│ speed  3.2 it/s         stage 3/3 · full res             │                               │",
     "│ mem    6.1 / 16 GB      batch 8 · crop 256               │ mps · torch 2.16 · fp16       │",
     "├──────────────────────────────────────────────────────────┴───────────────────────────────┤",
@@ -750,3 +750,30 @@ def test_training_panel_long_dataset_name_keeps_gap_before_status():
     lines = w.render_training(state, width=92, height=19)
     right = next(line.split("│")[2] for line in lines if "…" in line and "training" in line)
     assert "…v002 training" in right
+
+
+def test_training_percent_and_delta_alignment_ignores_sign():
+    state = make_training20()
+    state.epoch = 38403
+    state.total_epochs = 50000
+    state.psnr = 76.7
+    state.baseline_psnr = 72.7
+    state.delta = 4.0
+    state.loss = 0.0004
+    state.loss_first = 0.6131
+    state.loss_last = 0.0004
+    state.step = 38403
+    state.total_steps = 50000
+    state.eta_seconds = 2975
+    state.speed = 3.9
+    state.memory_used_gb = 11.6
+    state.memory_total_gb = 52
+    state.batch = 7
+    state.crop = 256
+    lines = w.render_training(state, width=92, height=18)
+    left = [line.split("│")[1][1:].rstrip() for line in lines[9:15]]
+    assert left[0] == "epoch  ███████████████████░░░░░░  38 403 / 50 000  77%"
+    assert left[3] == "psnr   76.7 dB          baseline 72.7 dB          +4.0"
+    percent_start = left[0].index("77%")
+    assert left[3].index("+4.0") == percent_start - 1
+    assert left[3].index("4.0") == percent_start

@@ -636,14 +636,6 @@ def _format_count(value: int) -> str:
     return f"{value:,}".replace(",", " ")
 
 
-def _right_tail(prefix: str, tail: str, width: int, ellipsis: str) -> str:
-    gap = width - cell_len(prefix) - cell_len(tail)
-    if gap >= 1:
-        return prefix + " " * gap + tail
-    room = max(0, width - cell_len(tail) - 1)
-    return fit_tail(prefix, room, ellipsis=ellipsis).rstrip() + " " + tail
-
-
 def _train_left_lines_compact(state: TrainingState, left_width: int) -> list[str]:
     g = _g(state.ascii_mode)
     sep = g["separator"]
@@ -697,11 +689,11 @@ def _train_left_lines(state: TrainingState, left_width: int) -> list[str]:
     ratio = state.epoch / state.total_epochs if state.total_epochs else 0.0
     filled = int(ratio * bar_width)
     bar = "█" * filled + "░" * (bar_width - filled)
-    content_width = max(1, left_width - 1)
     percent_text = f"{int(round(ratio * 100))}%"
     progress = f"{_format_count(state.epoch)} / {_format_count(state.total_epochs)}"
-    progress_width = max(0, content_width - detail_col - cell_len(percent_text))
-    line1 = f"epoch  {bar}  " + pad_cell(progress, progress_width) + percent_text
+    epoch_prefix = f"epoch  {bar}  {progress}  "
+    line1 = epoch_prefix + percent_text
+    percent_col = cell_len(epoch_prefix)
     step_text = _format_count(state.step)
     total_text = _format_count(state.total_steps)
     if state.eta_seconds is not None:
@@ -720,7 +712,9 @@ def _train_left_lines(state: TrainingState, left_width: int) -> list[str]:
     )
     baseline = f"baseline {state.baseline_psnr:.1f} dB"
     psnr_prefix = pad_cell(f"psnr   {state.psnr:.1f} dB", context_col) + baseline
-    line4 = _right_tail(psnr_prefix, f"{state.delta:+.1f}", content_width, ellipsis)
+    delta_text = f"{state.delta:+.1f}"
+    delta_gap = max(1, percent_col - 1 - cell_len(psnr_prefix))
+    line4 = psnr_prefix + " " * delta_gap + delta_text
     line5 = pad_cell(f"speed  {state.speed:.1f} it/s", context_col) + (
         f"stage {state.stage}/{state.stage_count} {sep} {state.stage_label}"
     )
