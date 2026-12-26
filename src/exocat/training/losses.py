@@ -1,0 +1,211 @@
+"""Training losses: domain transforms, soft-Dice matte loss and perceptual loss."""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+from exocat.errors import ConfigError
+
+L1_WEIGHT = 1.0
+L2_WEIGHT = 0.0
+PERCEPTUAL_WEIGHT = 0.1
+PERCEPTUAL_LAYER_IDS = (3, 8, 15, 22)
+VGG16_SOURCE = "https://download.pytorch.org/models/vgg16-397923af.pth"
+
+FIXED_VIEW_B = 0.18
+_FIXED_VIEW_SCALE = math.log1p(4.0 / FIXED_VIEW_B)
+_IMAGENET_MEAN = (0.485, 0.456, 0.406)
+_IMAGENET_STD = (0.229, 0.224, 0.225)
+
+
+def symlog_torch(x: torch.Tensor, b: float) -> torch.Tensor:
+    return torch.sign(x) * torch.log1p(torch.abs(x) / b)
+
+
+def domain_transform(x: torch.Tensor, domain: str, b: float) -> torch.Tensor:
+    if domain == "symlog":
+        return symlog_torch(x, b)
+    return x
+
+
+def srgb_oetf(linear: torch.Tensor) -> torch.Tensor:
+    clamped = torch.clamp(linear, 0.0, 1.0)
+    low = 12.92 * clamped
+    high = 1.055 * torch.pow(clamped.clamp(min=1e-8), 1.0 / 2.4) - 0.055
+    return torch.where(clamped <= 0.0031308, low, high)
+
+
+def view_transform_torch(x: torch.Tensor) -> torch.Tensor:
+    mapped = symlog_torch(x, FIXED_VIEW_B) / _FIXED_VIEW_SCALE
+    return srgb_oetf(mapped)
+
+
+def soft_dice_loss(pred: torch.Tensor, target: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
+    reduce_dims = (0, 2, 3)
+    numerator = 2.0 * (pred * target).sum(dim=reduce_dims) + eps
+    denominator = (pred * pred).sum(dim=reduce_dims) + (target * target).sum(dim=reduce_dims) + eps
+    dice = numerator / denominator
+    return 1.0 - dice.mean()
+
+
+class _VGGFeatures(nn.Module):
+    def __init__(self, features: nn.Module) -> None:
+        super().__init__()
+        children = list(features.children())
+        self.slice1 = nn.Sequential(*children[:4])
+        self.slice2 = nn.Sequential(*children[4:9])
+        self.slice3 = nn.Sequential(*children[9:16])
+        self.slice4 = nn.Sequential(*children[16:23])
+
+    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, ...]:
+        h1 = self.slice1(x)
+        h2 = self.slice2(h1)
+        h3 = self.slice3(h2)
+        h4 = self.slice4(h3)
+        return (h1, h2, h3, h4)
+
+
+def load_vgg16_features(weights_path: str) -> nn.Module:
+    if not weights_path or not Path(weights_path).is_file():
+        raise ConfigError(
+            f"VGG16 weights file not found: {weights_path!r}",
+            hint="download VGG16 weights manually and set the path in settings; automatic download is disabled",
+        )
+    try:
+        import torchvision
+    except ImportError as exc:  # pragma: no cover - torchvision is a project dependency
+        raise ConfigError("torchvision is required for perceptual loss") from exc
+    try:
+        payload = torch.load(weights_path, map_location="cpu", weights_only=True)
+    except Exception as exc:
+        raise ConfigError(f"cannot load VGG16 weights from {weights_path}: {exc}") from exc
+    if isinstance(payload, dict) and "state_dict" in payload:
+        payload = payload["state_dict"]
+    if not isinstance(payload, dict):
+        raise ConfigError(f"VGG16 weights file {weights_path} does not contain a state dict")
+    clean = {
+        (key[7:] if key.startswith("module.") else key): value for key, value in payload.items()
+    }
+    features_state = {
+        key[len("features.") :]: value
+        for key, value in clean.items()
+        if key.startswith("features.")
+    }
+    if not features_state:
+        features_state = clean
+    if "0.weight" not in features_state or "0.bias" not in features_state:
+        raise ConfigError(f"VGG16 weights file {weights_path} has no features.0 weights")
+    if tuple(features_state["0.weight"].shape) != (64, 3, 3, 3):
+        raise ConfigError(f"VGG16 weights file {weights_path} has unexpected conv1_1 shape")
+    model = torchvision.models.vgg16(weights=None)
+    model.features.load_state_dict(features_state, strict=False)
+    return _VGGFeatures(model.features)
+
+
+class PerceptualLoss(nn.Module):
+    def __init__(
+        self,
+        weights_path: str,
+        device: str | torch.device,
+        features: nn.Module | None = None,
+    ) -> None:
+        super().__init__()
+        self.features = features if features is not None else load_vgg16_features(weights_path)
+        self.features = self.features.to(device).eval()
+        for parameter in self.features.parameters():
+            parameter.requires_grad_(False)
+        self.register_buffer(
+            "mean", torch.tensor(_IMAGENET_MEAN, dtype=torch.float32).view(1, 3, 1, 1)
+        )
+        self.register_buffer(
+            "std", torch.tensor(_IMAGENET_STD, dtype=torch.float32).view(1, 3, 1, 1)
+        )
+
+    @staticmethod
+    def _to_three(x: torch.Tensor) -> torch.Tensor:
+        channels = x.shape[1]
+        if channels == 0:
+            raise ValueError("perceptual loss needs at least one colour channel")
+        if channels >= 3:
+            return x[:, :3]
+        repeats = (3 + channels - 1) // channels
+        return x.repeat(1, repeats, 1, 1)[:, :3]
+
+    def forward(self, pred_colour: torch.Tensor, target_colour: torch.Tensor) -> torch.Tensor:
+        pred_rgb = self._to_three(pred_colour)
+        target_rgb = self._to_three(target_colour)
+        pred_view = view_transform_torch(pred_rgb)
+        target_view = view_transform_torch(target_rgb)
+        pred_norm = (pred_view - self.mean) / self.std
+        target_norm = (target_view - self.mean) / self.std
+        pred_features = self.features(pred_norm)
+        target_features = self.features(target_norm)
+        if isinstance(pred_features, torch.Tensor):
+            pred_features = (pred_features,)
+            target_features = (target_features,)
+        total = pred_features[0].new_zeros(())
+        for pred_feature, target_feature in zip(pred_features, target_features, strict=True):
+            total = total + F.l1_loss(pred_feature, target_feature)
+        return total / float(len(pred_features))
+
+
+class LossComputer:
+    def __init__(
+        self,
+        *,
+        domain: str = "symlog",
+        symlog_b: float = 0.18,
+        matte_mask_out: list[bool],
+        colour_mask_out: list[bool] | None = None,
+        perceptual: PerceptualLoss | None = None,
+    ) -> None:
+        self.domain = domain
+        self.symlog_b = symlog_b
+        self.matte_mask = torch.tensor(matte_mask_out, dtype=torch.bool)
+        self.matte_indices = [i for i, flag in enumerate(matte_mask_out) if flag]
+        if colour_mask_out is None:
+            colour_mask_out = [not flag for flag in matte_mask_out]
+        self.colour_indices = [i for i, flag in enumerate(colour_mask_out) if flag]
+        self.perceptual = perceptual
+
+    def compute(
+        self, pred_norm: torch.Tensor, target_norm: torch.Tensor
+    ) -> tuple[torch.Tensor, dict[str, float]]:
+        matte = self.matte_mask.to(pred_norm.device).view(1, -1, 1, 1)
+        pred_domain = torch.where(
+            matte, pred_norm, domain_transform(pred_norm, self.domain, self.symlog_b)
+        )
+        target_domain = torch.where(
+            matte, target_norm, domain_transform(target_norm, self.domain, self.symlog_b)
+        )
+        diff = pred_domain - target_domain
+        l1 = diff.abs().mean()
+        l2 = (diff * diff).mean()
+        if self.matte_indices:
+            indices = torch.tensor(self.matte_indices, device=pred_norm.device)
+            dice = soft_dice_loss(
+                torch.index_select(pred_norm, 1, indices),
+                torch.index_select(target_norm, 1, indices),
+            )
+        else:
+            dice = pred_norm.new_zeros(())
+        total = L1_WEIGHT * l1 + L2_WEIGHT * l2 + dice
+        parts = {
+            "l1": float(l1.detach().item()),
+            "l2": float(l2.detach().item()),
+            "dice": float(dice.detach().item()),
+            "perceptual": 0.0,
+        }
+        if self.perceptual is not None:
+            index_tensor = torch.tensor(self.colour_indices, device=pred_norm.device)
+            pred_colour = torch.index_select(pred_norm, 1, index_tensor)
+            target_colour = torch.index_select(target_norm, 1, index_tensor)
+            perceptual_value = self.perceptual(pred_colour, target_colour)
+            total = total + PERCEPTUAL_WEIGHT * perceptual_value
+            parts["perceptual"] = float(perceptual_value.detach().item())
+        return total, parts
