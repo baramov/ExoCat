@@ -63,9 +63,7 @@ def amp_label(device: str) -> str:
 
 class SessionActionsMixin:
     def _dataset_dir(self, name: str) -> Path | None:
-        if not name or name in {".", ".."} or name.startswith("."):
-            return None
-        if Path(name).name != name:
+        if not shots.is_valid_dataset_name(name):
             return None
         candidate = self.state.work_dir / name
         return candidate if candidate.is_dir() else None

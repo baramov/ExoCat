@@ -21,6 +21,15 @@ def list_exr_files(directory: Path) -> list[Path]:
     return sorted((p for p in directory.iterdir() if is_exr(p)), key=lambda p: p.name)
 
 
+def is_valid_dataset_name(name: str) -> bool:
+    return (
+        bool(name)
+        and name not in {".", ".."}
+        and not name.startswith(".")
+        and Path(name).name == name
+    )
+
+
 def list_datasets(work_dir: Path) -> list[Path]:
     if not work_dir.is_dir():
         return []

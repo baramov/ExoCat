@@ -516,8 +516,10 @@ def verify_dataset(
 
 
 def run_verify_cli(dataset: str, *, reporter, work_dir: Path) -> int:
+    from exocat.data import shots
+
     dataset_dir = work_dir / dataset
-    if not dataset_dir.is_dir():
+    if not shots.is_valid_dataset_name(dataset) or not dataset_dir.is_dir():
         reporter(ErrorEvent(dataset=dataset, message=f"dataset {dataset!r} not found in _work"))
         return 1
     try:
