@@ -161,7 +161,7 @@ def write_exr(
 ) -> None:
     if dtype not in SUPPORTED_DTYPES:
         raise DataError(f"unsupported EXR dtype {dtype}; half or float is required")
-    array = np.asarray(pixels, dtype=np.float32)
+    array = np.ascontiguousarray(pixels, dtype=np.float32)
     if array.ndim != 3:
         raise DataError(f"EXR pixels must be HxWxC, got shape {array.shape}")
     height, width, count = array.shape
