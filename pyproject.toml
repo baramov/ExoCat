@@ -1,0 +1,72 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "exocat"
+dynamic = ["version"]
+description = "Standalone console tool for external EXR-to-EXR model training and TorchScript export"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Dmitry Baramov", email = "baramovda@gmail.com" },
+]
+dependencies = [
+    "numpy>=2.5.5",
+    "openimageio>=3.2.3.0",
+    "psutil>=7.2.2",
+    "pyyaml>=6.0.5",
+    "rich>=15.0.0",
+    "safetensors>=0.8.0",
+    "textual>=8.2.8",
+    "torch>=2.16.0",
+    "torchvision>=0.29.2",
+]
+
+[project.scripts]
+exocat = "exocat.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-cov>=7.0.0",
+    "pyright>=1.1.414",
+    "ruff>=0.17.8",
+]
+
+[tool.hatch.version]
+path = "src/exocat/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/exocat"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+markers = [
+    "unit: pure logic tests with no I/O, fast",
+    "pipeline: several stages wired on a tiny fixture",
+    "model_eval: metric thresholds on a held-out fixture set",
+    "slow: long-running tests excluded from the default run",
+    "gpu: tests that need a GPU or MPS device",
+    "nuke: tests that need the Nuke application and a license",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C901"]
+ignore = ["E501"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.pyright]
+pythonVersion = "3.13"
+typeCheckingMode = "standard"
+include = ["src", "tests"]

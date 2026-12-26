@@ -1,0 +1,17 @@
+ExoCat
+Copyright 2026 Dmitry Baramov
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not
+use this file except in compliance with the License. You may obtain a copy
+of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Third-party dependencies installed at runtime keep their own licenses and are
+not redistributed with this project. They are installed by uv from their
+original package indexes.
+
+Model weights are not part of this repository and are never embedded in an
+exported TorchScript file. The optional perceptual-loss feature uses VGG16
+weights trained on ImageNet; those weights are not shipped with the project,
+the user downloads them separately and accepts the ImageNet terms of use.
