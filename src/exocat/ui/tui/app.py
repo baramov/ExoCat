@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from textual import events
 from textual.app import App
 from textual.binding import Binding
 from textual.command import Hit, Hits, Provider
@@ -21,7 +22,7 @@ from exocat.training import loop
 from exocat.ui.tui import widgets as w
 from exocat.ui.tui.controller import KeyActionsMixin
 from exocat.ui.tui.screens import Canvas as Canvas
-from exocat.ui.tui.screens import StartScreen
+from exocat.ui.tui.screens import CanvasScreen, StartScreen
 from exocat.ui.tui.workers import SessionActionsMixin, best_device
 
 
@@ -83,6 +84,11 @@ class ExoCatApp(KeyActionsMixin, SessionActionsMixin, App[int]):
         self._timer = self.set_interval(0.1, self._drain_queue)
         self._training_elapsed = 0.0
         self._training_started = time.monotonic()
+
+    def on_key(self, event: events.Key) -> None:
+        if isinstance(self.screen, CanvasScreen) and self.handle_key(self.screen, event):
+            event.stop()
+            event.prevent_default()
 
 
 class ExoCatCommands(Provider):

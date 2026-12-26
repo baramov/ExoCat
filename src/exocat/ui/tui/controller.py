@@ -287,13 +287,11 @@ class KeyActionsMixin:
     def _navigate_setup(self, key: str) -> None:
         delta = -1 if key == "up" else 1
         rows = self.state.setup_rows
-        if self.state.setup_form_focus:
-            self.state.setup_field = (self.state.setup_field + delta) % len(SETUP_FIELDS)
-            self.state.edit_buffer = ""
-        elif rows:
+        if rows:
             self.state.setup_selected = max(
                 0, min(self.state.setup_selected + delta, len(rows) - 1)
             )
+        self.state.edit_buffer = ""
         self.refresh_all()
 
     def _copy_settings_to_all(self) -> None:
@@ -314,14 +312,18 @@ class KeyActionsMixin:
             return False
         row = rows[self.state.setup_selected]
         field_name = SETUP_FIELDS[self.state.setup_field]
-        settings = row.settings
         if key in {"left", "right"}:
-            direction = -1 if key == "left" else 1
-            settings = self._adjust_choice_or_number(settings, field_name, direction)
+            delta = -1 if key == "left" else 1
+            self.state.setup_field = (self.state.setup_field + delta) % len(SETUP_FIELDS)
+            self.state.edit_buffer = ""
+            self.refresh_all()
+            return True
+        if key == "space" or char in {"+", "="}:
+            settings = self._adjust_choice_or_number(row.settings, field_name, 1)
             self._apply_setup_change(row, settings)
             return True
-        if key == "space":
-            settings = self._adjust_choice_or_number(settings, field_name, 1)
+        if char in {"-", "_"}:
+            settings = self._adjust_choice_or_number(row.settings, field_name, -1)
             self._apply_setup_change(row, settings)
             return True
         if key in {"backspace", "enter", "return"} and self.state.edit_buffer:

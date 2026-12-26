@@ -100,9 +100,11 @@ asserted in `tests/unit/test_tui_mockups.py`.
   without a dataset argument from the command palette, using the last dataset.
 - **Run setup form fields (in navigation order):** `epochs`, `model size`, `perceptual loss`,
   `checkpoint every`, `batch size`, `EMA`, `crop size`, `loss domain`, `resolution stages`, `seed`,
-  `symlog b`, `cache`, `augmentations`, `device`. Arrow keys/space adjust values; digits and `.`
-  edit numeric values; `ctrl+a` copies selected settings to all rows; edited rows show `*`; settings
-  are locked while a run is active.
+  `symlog b`, `cache`, `augmentations`, `device`. `↑↓` always select a dataset (also while the form
+  is focused); `tab` moves between the list and the form; in the form `←→` select a field and
+  `space`/`+`/`-` cycle, toggle or step the value; digits and `.` edit numeric values; `ctrl+a`
+  copies selected settings to all rows; edited rows show `*`; settings are locked while a run is
+  active.
 - **Resume form:** only `epochs` and `checkpoint interval` are editable; all other settings are shown
   as locked from the run record.
 

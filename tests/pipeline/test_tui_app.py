@@ -138,12 +138,27 @@ def test_tui_setup_edit_copy_and_quit_confirmation():
             rows = app.state.setup_rows
             assert [row.name for row in rows] == ["shot01", "shot02"]
             assert rows[0].pairs == 1 and rows[0].tests == 1
+            await pilot.press("down")
+            await pilot.pause(0.1)
+            assert app.state.setup_selected == 1
+            assert app.state.setup_form_focus is False
+            await pilot.press("up")
+            await pilot.pause(0.1)
+            assert app.state.setup_selected == 0
             await pilot.press("tab")
-            await pilot.press("right")
+            assert app.state.setup_form_focus is True
+            await pilot.press("space")
             await pilot.pause(0.1)
             assert rows[0].settings.epochs == 501
             assert rows[0].edited is True
             assert "shot01" in app.state.dirty_datasets
+            await pilot.press("down")
+            await pilot.pause(0.1)
+            assert app.state.setup_form_focus is True
+            assert app.state.setup_selected == 1
+            await pilot.press("up")
+            await pilot.pause(0.1)
+            assert app.state.setup_selected == 0
             await pilot.press("ctrl+a")
             await pilot.pause(0.1)
             assert rows[1].settings == rows[0].settings
@@ -156,12 +171,16 @@ def test_tui_setup_edit_copy_and_quit_confirmation():
             await pilot.press("backspace", "backspace", "3")
             await pilot.pause(0.1)
             assert rows[0].settings.epochs == 3
-            await pilot.press("up")
+            await pilot.press("right")
             await pilot.pause(0.1)
-            assert (
-                app.state.setup_field == len(app.state.setup_field.__class__.__mro__) * 0
-                or app.state.setup_field != 0
-            )
+            assert app.state.setup_field == 1
+            await pilot.press("left")
+            await pilot.press("-")
+            await pilot.pause(0.1)
+            assert rows[0].settings.epochs == 2
+            await pilot.press("down")
+            await pilot.pause(0.1)
+            assert app.state.setup_selected == 1
             await pilot.press("escape")
             await pilot.pause(0.1)
             assert type(app.screen).__name__ == "StartScreen"
