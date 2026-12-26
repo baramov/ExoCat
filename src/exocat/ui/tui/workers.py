@@ -572,7 +572,7 @@ class SessionActionsMixin:
             training.total_steps = event.total_steps
             training.loss = event.loss
             training.sparkline_values.append(event.loss)
-            training.sparkline_values = training.sparkline_values[-12:]
+            training.sparkline_values = training.sparkline_values[-16:]
             training.sparkline = ""
             if not training.loss_first:
                 training.loss_first = event.loss

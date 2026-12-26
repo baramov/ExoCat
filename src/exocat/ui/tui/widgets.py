@@ -617,9 +617,9 @@ def _format_eta(seconds: float | None) -> str:
 def _sparkline_text(state: TrainingState, ascii_mode: bool) -> str:
     if state.sparkline:
         return state.sparkline
-    values = state.sparkline_values[-12:]
+    values = state.sparkline_values[-16:]
     if not values:
-        return " " * 12
+        return " " * 16
     chars = "_.-=+*#" if ascii_mode else "▁▂▃▄▅▆▇"
     low, high = min(values), max(values)
     span = high - low
@@ -632,7 +632,19 @@ def _sparkline_text(state: TrainingState, ascii_mode: bool) -> str:
     return "".join(out)
 
 
-def _train_left_lines(state: TrainingState, left_width: int) -> list[str]:
+def _format_count(value: int) -> str:
+    return f"{value:,}".replace(",", " ")
+
+
+def _right_tail(prefix: str, tail: str, width: int, ellipsis: str) -> str:
+    gap = width - cell_len(prefix) - cell_len(tail)
+    if gap >= 1:
+        return prefix + " " * gap + tail
+    room = max(0, width - cell_len(tail) - 1)
+    return fit_tail(prefix, room, ellipsis=ellipsis).rstrip() + " " + tail
+
+
+def _train_left_lines_compact(state: TrainingState, left_width: int) -> list[str]:
     g = _g(state.ascii_mode)
     sep = g["separator"]
     bar_width = max(4, min(24, left_width - 22))
@@ -641,8 +653,8 @@ def _train_left_lines(state: TrainingState, left_width: int) -> list[str]:
     bar = "█" * filled + "░" * (bar_width - filled)
     percent = int(round(ratio * 100))
     line1 = f"epoch  {bar}  {state.epoch}/{state.total_epochs}   {percent}%"
-    step_text = f"{state.step:,}".replace(",", " ")
-    total_text = f"{state.total_steps:,}".replace(",", " ")
+    step_text = _format_count(state.step)
+    total_text = _format_count(state.total_steps)
     if state.eta_seconds is not None:
         eta_text = _format_eta(state.eta_seconds)
     elif state.speed > 0:
@@ -667,6 +679,60 @@ def _train_left_lines(state: TrainingState, left_width: int) -> list[str]:
     )
     return [
         fit_tail(line, left_width, ellipsis=_ellipsis(state.ascii_mode))
+        for line in (line1, line2, line3, line4, line5, line6)
+    ]
+
+
+def _train_left_lines(state: TrainingState, left_width: int) -> list[str]:
+    if left_width < 52:
+        return _train_left_lines_compact(state, left_width)
+    g = _g(state.ascii_mode)
+    ellipsis = _ellipsis(state.ascii_mode)
+    sep = g["separator"]
+    context_col = 24
+    detail_col = 34
+    spark_col = 16
+    spark_width = 16
+    bar_width = detail_col - 9
+    ratio = state.epoch / state.total_epochs if state.total_epochs else 0.0
+    filled = int(ratio * bar_width)
+    bar = "█" * filled + "░" * (bar_width - filled)
+    content_width = max(1, left_width - 1)
+    percent_text = f"{int(round(ratio * 100))}%"
+    progress = f"{_format_count(state.epoch)} / {_format_count(state.total_epochs)}"
+    progress_width = max(0, content_width - detail_col - cell_len(percent_text))
+    line1 = f"epoch  {bar}  " + pad_cell(progress, progress_width) + percent_text
+    step_text = _format_count(state.step)
+    total_text = _format_count(state.total_steps)
+    if state.eta_seconds is not None:
+        eta_text = _format_eta(state.eta_seconds)
+    elif state.speed > 0:
+        eta_text = _format_eta((state.total_steps - state.step) / state.speed)
+    else:
+        eta_text = "-"
+    line2 = pad_cell(f"step   {step_text} / {total_text}", detail_col) + f"ETA {eta_text}"
+    spark = pad_cell(_sparkline_text(state, state.ascii_mode), spark_width)
+    line3 = (
+        pad_cell(f"loss   {state.loss:.4f}", spark_col)
+        + spark
+        + "  "
+        + f"{state.loss_first:.4f} -> {state.loss_last:.4f}"
+    )
+    baseline = f"baseline {state.baseline_psnr:.1f} dB"
+    psnr_prefix = pad_cell(f"psnr   {state.psnr:.1f} dB", context_col) + baseline
+    line4 = _right_tail(psnr_prefix, f"{state.delta:+.1f}", content_width, ellipsis)
+    line5 = pad_cell(f"speed  {state.speed:.1f} it/s", context_col) + (
+        f"stage {state.stage}/{state.stage_count} {sep} {state.stage_label}"
+    )
+    line6 = (
+        pad_cell(
+            f"mem    {state.memory_used_gb:.1f} / {state.memory_total_gb:.0f} GB",
+            context_col,
+        )
+        + f"batch {state.batch} {sep} crop {state.crop}"
+    )
+    return [
+        fit_tail(line, left_width, ellipsis=ellipsis)
         for line in (line1, line2, line3, line4, line5, line6)
     ]
 
