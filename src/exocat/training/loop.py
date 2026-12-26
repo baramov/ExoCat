@@ -297,9 +297,13 @@ def _setup_cache(
     settings: Settings,
     scan: DatasetScan,
     rebuild_cache: bool,
+    ctx: dist.DistContext,
 ) -> tuple[CropLoader, list[str]]:
     if not settings.cache:
         return CropLoader(scan), []
+    if ctx.world_size > 1 and not dist.is_main(ctx):
+        dist.barrier(ctx)
+        return CropLoader(scan, FrameCache(dataset_dir)), []
     files = (
         [pair.input_path for pair in scan.pairs]
         + [pair.gt_path for pair in scan.pairs]
@@ -315,6 +319,8 @@ def _setup_cache(
         logs.append("building decoded frame cache")
         cache.prepare(files, rebuild=rebuild_cache)
         logs.append(f"cache built: {len(files)} frames")
+    if ctx.world_size > 1:
+        dist.barrier(ctx)
     return CropLoader(scan, cache), logs
 
 
@@ -982,6 +988,7 @@ def _build_session(
         settings=settings,
         scan=scan,
         rebuild_cache=rebuild_cache,
+        ctx=ctx,
     )
     return _Session(
         dataset=dataset,
@@ -1016,6 +1023,22 @@ def _build_session(
         started=started,
         startup_logs=startup_logs,
     )
+
+
+def _scan_dataset_coordinated(
+    dataset: str,
+    dataset_dir: Path,
+    settings: Settings,
+    ctx: dist.DistContext,
+) -> DatasetScan:
+    if ctx.world_size <= 1:
+        return DatasetScan.scan(dataset, dataset_dir, settings=settings, prepare=True)
+    if dist.is_main(ctx):
+        scan = DatasetScan.scan(dataset, dataset_dir, settings=settings, prepare=True)
+        dist.barrier(ctx)
+        return scan
+    dist.barrier(ctx)
+    return DatasetScan.scan(dataset, dataset_dir, settings=settings, prepare=False)
 
 
 def _create_output_paths(dataset_dir: Path) -> Path:
@@ -1076,7 +1099,7 @@ def train_dataset(
     try:
         settings.validate()
         ctx = dist.init_distributed(settings.device)
-        scan = DatasetScan.scan(dataset, dataset_dir, settings=settings, prepare=True)
+        scan = _scan_dataset_coordinated(dataset, dataset_dir, settings, ctx)
         effective = settings
         auto_probe: dict[str, Any] = {}
         if settings.model_size == "auto" or settings.batch_size == "auto":
@@ -1187,9 +1210,10 @@ def _prepare_resume_scan(
     restored_epoch: int,
     epochs: int | None,
     checkpoint_interval: int | None,
+    ctx: dist.DistContext,
 ) -> tuple[Settings, DatasetScan]:
     settings = _resume_validate(record, epochs, checkpoint_interval, restored_epoch)
-    scan = DatasetScan.scan(dataset, dataset_dir, settings=settings, prepare=True)
+    scan = _scan_dataset_coordinated(dataset, dataset_dir, settings, ctx)
     if scan.channels_in != record.channels_in or scan.channels_out != record.channels_out:
         raise DatasetError(
             dataset,
@@ -1248,6 +1272,7 @@ def resume_dataset(
             restored.epoch,
             epochs,
             checkpoint_interval,
+            ctx,
         )
         record.record_resume(settings.epochs, settings.checkpoint_interval)
         record.status = "running"
