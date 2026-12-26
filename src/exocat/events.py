@@ -1,0 +1,176 @@
+"""Typed events emitted by the core and consumed by reporters and the TUI."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field, fields
+from typing import Any, ClassVar
+
+
+def now_time() -> str:
+    from datetime import datetime
+
+    return datetime.now().strftime("%H:%M:%S")
+
+
+@dataclass(kw_only=True)
+class Event:
+    timestamp: str = field(default_factory=now_time)
+    level: str = "info"
+    tag: str = "log"
+    type_name: ClassVar[str] = "event"
+
+    @property
+    def message(self) -> str:
+        return ""
+
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "time": self.timestamp,
+            "level": self.level,
+            "tag": self.tag,
+            "type": self.type_name,
+            "message": self.message,
+        }
+        base = {"timestamp", "level", "tag"}
+        for item in fields(self):
+            if item.name not in base:
+                payload[item.name] = getattr(self, item.name)
+        return payload
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict(), ensure_ascii=False)
+
+
+@dataclass(kw_only=True)
+class LogEvent(Event):
+    type_name: ClassVar[str] = "log"
+    message: str = ""
+
+
+@dataclass(kw_only=True)
+class WarningEvent(Event):
+    type_name: ClassVar[str] = "warning"
+    tag: str = "warn"
+    level: str = "warn"
+    dataset: str = ""
+    message: str = ""
+
+
+@dataclass(kw_only=True)
+class DatasetScanned(Event):
+    type_name: ClassVar[str] = "dataset_scanned"
+    tag: str = "scan"
+    dataset: str
+    pairs: int
+    tests: int
+    width: int
+    height: int
+    dtype: str
+
+    @property
+    def message(self) -> str:
+        pair_word = "pair" if self.pairs == 1 else "pairs"
+        test_word = "frame" if self.tests == 1 else "frames"
+        return (
+            f"{self.dataset}: {self.pairs} {pair_word}, {self.tests} test {test_word}, "
+            f"{self.width}x{self.height}, exr {self.dtype}"
+        )
+
+
+@dataclass(kw_only=True)
+class InputMoved(Event):
+    type_name: ClassVar[str] = "input_moved"
+    tag: str = "input"
+    dataset: str
+    count: int
+
+    @property
+    def message(self) -> str:
+        return f"moved {self.count} EXR files into input/"
+
+
+@dataclass(kw_only=True)
+class ChannelsReported(Event):
+    type_name: ClassVar[str] = "channels_reported"
+    tag: str = "channels"
+    dataset: str
+    channels_in: list[str]
+    channels_out: list[str]
+    norm_in: dict[str, float] = field(default_factory=dict)
+    norm_out: dict[str, float] = field(default_factory=dict)
+
+    def lines(self) -> list[str]:
+        lines = ["in " + " ".join(self.channels_in), "out " + " ".join(self.channels_out)]
+        lines.extend(_norm_line("in", self.norm_in))
+        lines.extend(_norm_line("out", self.norm_out))
+        return lines
+
+    @property
+    def message(self) -> str:
+        return "\n".join(self.lines())
+
+
+def _norm_line(side: str, norms: dict[str, float]) -> list[str]:
+    entries = [f"{name} {_fmt_norm(value)}" for name, value in norms.items() if value != 1.0]
+    if not entries:
+        return []
+    return [f"norm {side} " + ", ".join(entries)]
+
+
+def _fmt_norm(value: float) -> str:
+    if value == int(value) and abs(value) < 1e9:
+        return str(int(value))
+    return f"{value:g}"
+
+
+@dataclass(kw_only=True)
+class ModelSelected(Event):
+    type_name: ClassVar[str] = "model_selected"
+    tag: str = "model"
+    dataset: str
+    size: str
+    residual: bool
+    batch: int
+    crop: int
+
+    @property
+    def message(self) -> str:
+        residual = "on" if self.residual else "off"
+        return f"U-Net {self.size}, residual {residual}, batch {self.batch}, crop {self.crop}"
+
+
+@dataclass(kw_only=True)
+class TrainingConfig(Event):
+    type_name: ClassVar[str] = "training_config"
+    tag: str = "loss"
+    dataset: str
+    loss_domain: str
+    l1: float = 1.0
+    l2: float = 0.0
+    lr: float = 1e-3
+    amp: str = "fp32"
+
+    @property
+    def message(self) -> str:
+        if self.l2 > 0 and self.l1 > 0:
+            loss_label = f"{self.loss_domain} L1+L2"
+        elif self.l2 > 0:
+            loss_label = f"{self.loss_domain} L2"
+        else:
+            loss_label = f"{self.loss_domain} L1"
+        return f"{loss_label}, lr {self.lr:.1e} cosine, amp {self.amp}"
+
+
+@dataclass(kw_only=True)
+class CheckpointSaved(Event):
+    type_name: ClassVar[str] = "checkpoint_saved"
+    tag: str = "ckpt"
+    dataset: str
+    epoch: int
+    model_name: str
+    path: str = ""
+
+    @property
+    def message(self) -> str:
+        return f"epoch {self.epoch:05d} -> {self.model_name}"
