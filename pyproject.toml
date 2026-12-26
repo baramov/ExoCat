@@ -52,7 +52,7 @@ markers = [
     "model_eval: metric thresholds on a held-out fixture set",
     "slow: long-running tests excluded from the default run",
     "gpu: tests that need a GPU or MPS device",
-    "nuke: tests that need the Nuke application and a license",
+    "nuke: development-only host parity tests that need the host application and a license",
 ]
 
 [tool.ruff]
