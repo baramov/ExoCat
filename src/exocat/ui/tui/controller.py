@@ -1,0 +1,475 @@
+"""Key handling and edit actions for the Textual TUI."""
+
+from __future__ import annotations
+
+import copy
+import os
+import subprocess
+import sys
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+from textual import events
+from textual.screen import ModalScreen
+
+from exocat.config import Settings
+from exocat.errors import ConfigError
+from exocat.ui.tui import widgets as w
+from exocat.ui.tui.screens import (
+    CanvasScreen,
+    ConfirmQuitScreen,
+    DoneScreen,
+    ErrorScreen,
+    HelpScreen,
+    InspectScreen,
+    LogScreen,
+    PreviewsScreen,
+    ResumeScreen,
+    SetupScreen,
+    TrainingScreen,
+)
+
+SETUP_FIELDS = (
+    "epochs",
+    "model_size",
+    "perceptual_loss",
+    "checkpoint_interval",
+    "batch_size",
+    "ema",
+    "crop_size",
+    "loss_domain",
+    "resolution_stages",
+    "seed",
+    "symlog_b",
+    "cache",
+    "augmentations",
+    "device",
+)
+CHOICE_FIELDS = {
+    "model_size": ["auto", "S", "M", "L"],
+    "loss_domain": ["symlog", "linear"],
+    "device": ["auto", "cpu", "mps", "cuda"],
+}
+BOOL_FIELDS = {"perceptual_loss", "ema", "resolution_stages", "cache", "augmentations"}
+FLOAT_FIELDS = {"symlog_b"}
+
+
+class KeyActionsMixin:
+    def refresh_all(self) -> None:
+        for screen in self.screen_stack:
+            if isinstance(screen, (CanvasScreen, HelpScreen)):
+                screen.refresh_screen()
+
+    def screen_changed(self, screen: CanvasScreen) -> None:
+        self.state.input_text = ""
+        self.state.edit_buffer = ""
+        self.state.focus_log = False
+        self.call_after_refresh(self.refresh_all)
+
+    def push_canvas(self, screen: CanvasScreen) -> None:
+        self.push_screen(screen, callback=lambda _result: None)
+        self.screen_changed(screen)
+
+    def pop_canvas(self) -> None:
+        self.pop_screen()
+        self.state.input_text = ""
+        self.call_after_refresh(self.refresh_all)
+
+    def action_interrupt(self) -> None:
+        if isinstance(self.screen, ModalScreen):
+            self.pop_screen()
+            return
+        self.ctrl_c_count += 1
+        if self.ctrl_c_count >= 2:
+            os._exit(130)
+        if self.running:
+            self.stop_event.set()
+            self.exit_after_stop = True
+            return
+        self.exit(return_code=130)
+
+    def request_quit(self) -> None:
+        if self.running:
+            return
+        if self.state.dirty_datasets:
+            self.push_screen(ConfirmQuitScreen(sorted(self.state.dirty_datasets)))
+            return
+        self.exit(0)
+
+    def handle_key(self, screen: CanvasScreen, event: events.Key) -> bool:
+        key = event.key
+        char = getattr(event, "character", None)
+        if key == "escape":
+            return self._handle_escape(screen)
+        if isinstance(screen, SetupScreen):
+            return self._handle_setup_key(screen, key, char)
+        if isinstance(screen, ResumeScreen):
+            return self._handle_resume_key(screen, key, char)
+        if isinstance(screen, TrainingScreen):
+            return self._handle_training_key(screen, key, char)
+        if isinstance(screen, DoneScreen):
+            return self._handle_done_key(screen, key, char)
+        if isinstance(screen, InspectScreen):
+            return self._handle_inspect_key(screen, key, char)
+        if isinstance(screen, PreviewsScreen):
+            return self._handle_previews_key(screen, key, char)
+        return self._handle_generic_key(screen, key, char)
+
+    def _handle_escape(self, screen: CanvasScreen) -> bool:
+        if isinstance(
+            screen,
+            (
+                SetupScreen,
+                ResumeScreen,
+                InspectScreen,
+                DoneScreen,
+                PreviewsScreen,
+                ErrorScreen,
+                LogScreen,
+            ),
+        ):
+            self.pop_canvas()
+            return True
+        if isinstance(screen, TrainingScreen) and not self.running:
+            self.pop_canvas()
+            return True
+        return False
+
+    def _handle_text_input(self, key: str, char: str | None, *, enter_callback) -> bool:
+        if key == "backspace":
+            self.state.input_text = self.state.input_text[:-1]
+            self.refresh_all()
+            return True
+        if key in {"enter", "return"}:
+            if enter_callback is not None:
+                enter_callback()
+            return True
+        if self.state.input_text == "":
+            if key == "q" or char == "q":
+                self.request_quit()
+                return True
+            if key in {"question_mark", "?"} or char == "?":
+                self.open_help()
+                return True
+            if char == "/" or key == "slash":
+                self.state.input_text = "/"
+                self.refresh_all()
+                return True
+            return False
+        if char and len(char) == 1 and char.isprintable():
+            self.state.input_text += char
+            self.refresh_all()
+            return True
+        return False
+
+    def _handle_generic_key(self, screen: CanvasScreen, key: str, char: str | None) -> bool:
+        if key == "up" and screen is InspectScreen:
+            return False
+        if key in {"enter", "return"} and self.state.input_text.strip().startswith("/"):
+            command = self.state.input_text.strip()
+            self.state.input_text = ""
+            self.execute_slash(command)
+            return True
+        if key in {"enter", "return"} and not self.state.input_text:
+            return False
+        return self._handle_text_input(key, char, enter_callback=None)
+
+    def _handle_inspect_key(self, screen: InspectScreen, key: str, char: str | None) -> bool:
+        if key in {"up", "down"}:
+            state = self.state.inspect
+            if state is not None:
+                delta = -1 if key == "up" else 1
+                max_scroll = max(0, len(state.entries) - 6)
+                state.scroll = max(0, min(state.scroll + delta, max_scroll))
+                self.refresh_all()
+            return True
+        return self._handle_generic_key(screen, key, char)
+
+    def _handle_previews_key(self, screen: PreviewsScreen, key: str, char: str | None) -> bool:
+        state = self.state.previews
+        if key in {"up", "down"} and state is not None:
+            total = len(state.previews) + len(state.sheets)
+            if total:
+                state.selected = max(0, min(state.selected + (-1 if key == "up" else 1), total - 1))
+                self.refresh_all()
+            return True
+        if key in {"enter", "return"} and state is not None:
+            files = state.previews + state.sheets
+            if files:
+                name = files[state.selected].name
+                folder = (
+                    state.preview_folder
+                    if state.selected < len(state.previews)
+                    else state.sheets_folder
+                )
+                path = Path(folder.strip()) / name
+                self._open_path(path)
+            return True
+        if key in {"enter", "return"} and self.state.input_text.strip().startswith("/"):
+            return self._handle_generic_key(screen, key, char)
+        return self._handle_generic_key(screen, key, char)
+
+    def _open_path(self, path: Path) -> None:
+        try:
+            if sys.platform == "darwin":
+                subprocess.Popen(["open", str(path)])
+            elif sys.platform.startswith("linux"):
+                subprocess.Popen(["xdg-open", str(path)])
+            else:
+                os.startfile(str(path))  # type: ignore[attr-defined]
+        except Exception:
+            pass
+
+    def _handle_done_key(self, screen: DoneScreen, key: str, char: str | None) -> bool:
+        state = self.state.done
+        if state is not None and key in {"up", "down"}:
+            delta = -1 if key == "up" else 1
+            if state.rows:
+                state.selected = max(0, min(state.selected + delta, len(state.rows) - 1))
+                self.refresh_all()
+            return True
+        if state is not None and key == "ctrl+r":
+            rows = state.rows
+            if rows:
+                target = rows[state.selected].dataset
+                self.open_resume(target)
+            return True
+        return self._handle_generic_key(screen, key, char)
+
+    def _handle_training_key(self, screen: TrainingScreen, key: str, char: str | None) -> bool:
+        state = self.state.training
+        if key == "ctrl+l":
+            self.state.focus_log = True
+            return True
+        if key == "tab":
+            self.state.focus_log = not self.state.focus_log
+            return True
+        if state is not None and self.state.focus_log and key in {"up", "down"}:
+            state.log_scroll = max(0, state.log_scroll + (1 if key == "up" else -1))
+            self.refresh_all()
+            return True
+        if key in {"enter", "return"} and self.state.input_text.strip().startswith("/"):
+            command = self.state.input_text.strip()
+            self.state.input_text = ""
+            self.execute_slash(command)
+            return True
+        if key in {"enter", "return"} and not self.state.input_text:
+            return False
+        return self._handle_text_input(key, char, enter_callback=None)
+
+    def _handle_setup_key(self, screen: SetupScreen, key: str, char: str | None) -> bool:
+        if key == "tab":
+            if not self.running:
+                self.state.setup_form_focus = not self.state.setup_form_focus
+                self.state.edit_buffer = ""
+                self.refresh_all()
+            return True
+        if key == "ctrl+a":
+            if not self.running and self.state.setup_rows:
+                self._copy_settings_to_all()
+            return True
+        if key in {"up", "down"} and not self.running:
+            self._navigate_setup(key)
+            return True
+        if self.state.setup_form_focus and not self.running and self._handle_setup_edit(key, char):
+            return True
+        if key in {"enter", "return"}:
+            if self.state.input_text.strip().startswith("/"):
+                command = self.state.input_text.strip()
+                self.state.input_text = ""
+                self.execute_slash(command)
+                return True
+            self.start_training_from_setup()
+            return True
+        return self._handle_text_input(key, char, enter_callback=None)
+
+    def _navigate_setup(self, key: str) -> None:
+        delta = -1 if key == "up" else 1
+        rows = self.state.setup_rows
+        if self.state.setup_form_focus:
+            self.state.setup_field = (self.state.setup_field + delta) % len(SETUP_FIELDS)
+            self.state.edit_buffer = ""
+        elif rows:
+            self.state.setup_selected = max(
+                0, min(self.state.setup_selected + delta, len(rows) - 1)
+            )
+        self.refresh_all()
+
+    def _copy_settings_to_all(self) -> None:
+        rows = self.state.setup_rows
+        if not rows:
+            return
+        source = rows[self.state.setup_selected].settings
+        for index, row in enumerate(rows):
+            if index != self.state.setup_selected:
+                row.settings = copy.deepcopy(source)
+                row.edited = True
+                self.state.dirty_datasets.add(row.name)
+        self.refresh_all()
+
+    def _handle_setup_edit(self, key: str, char: str | None) -> bool:
+        rows = self.state.setup_rows
+        if not rows:
+            return False
+        row = rows[self.state.setup_selected]
+        field_name = SETUP_FIELDS[self.state.setup_field]
+        settings = row.settings
+        if key in {"left", "right"}:
+            direction = -1 if key == "left" else 1
+            settings = self._adjust_choice_or_number(settings, field_name, direction)
+            self._apply_setup_change(row, settings)
+            return True
+        if key == "space":
+            settings = self._adjust_choice_or_number(settings, field_name, 1)
+            self._apply_setup_change(row, settings)
+            return True
+        if key in {"backspace", "enter", "return"} and self.state.edit_buffer:
+            if key == "backspace":
+                self.state.edit_buffer = self.state.edit_buffer[:-1]
+            self._apply_edit_buffer(row, field_name)
+            return True
+        if char and self._is_numeric_char(field_name, char):
+            self.state.edit_buffer += char
+            self._apply_edit_buffer(row, field_name)
+            return True
+        return False
+
+    def _is_numeric_char(self, field_name: str, char: str) -> bool:
+        if field_name in BOOL_FIELDS or field_name in CHOICE_FIELDS:
+            return False
+        if field_name in FLOAT_FIELDS:
+            return char.isdigit() or char == "."
+        return char.isdigit()
+
+    def _apply_edit_buffer(self, row: w.SetupRow, field_name: str) -> None:
+        if not self.state.edit_buffer:
+            return
+        try:
+            value: Any = (
+                float(self.state.edit_buffer)
+                if field_name in FLOAT_FIELDS
+                else int(self.state.edit_buffer)
+            )
+        except ValueError:
+            return
+        settings = replace(row.settings, **{field_name: value})
+        try:
+            settings.validate()
+            self._apply_setup_change(row, settings)
+        except ConfigError:
+            pass
+
+    def _adjust_choice_or_number(
+        self, settings: Settings, field_name: str, direction: int
+    ) -> Settings:
+        if field_name in BOOL_FIELDS:
+            return replace(settings, **{field_name: not getattr(settings, field_name)})
+        if field_name in CHOICE_FIELDS:
+            choices = CHOICE_FIELDS[field_name]
+            current = getattr(settings, field_name)
+            index = choices.index(current) if current in choices else 0
+            return replace(settings, **{field_name: choices[(index + direction) % len(choices)]})
+        if field_name == "batch_size":
+            current = settings.batch_size
+            if current == "auto":
+                return replace(settings, batch_size=1 if direction > 0 else 32)
+            value = int(current) + direction
+            if value < 1:
+                return replace(settings, batch_size="auto")
+            return replace(settings, batch_size=max(1, min(32, value)))
+        if field_name in FLOAT_FIELDS:
+            value = round(max(0.001, float(getattr(settings, field_name)) + 0.01 * direction), 4)
+            return replace(settings, symlog_b=value)
+        minimums = {"epochs": 1, "checkpoint_interval": 1, "crop_size": 1, "seed": 0}
+        current_value = int(getattr(settings, field_name))
+        new_value = max(minimums.get(field_name, 0), current_value + direction)
+        return replace(settings, **{field_name: new_value})
+
+    def _apply_setup_change(self, row: w.SetupRow, settings: Settings) -> None:
+        try:
+            settings.validate()
+        except ConfigError:
+            return
+        changed = settings != row.settings
+        row.settings = settings
+        if changed:
+            row.edited = True
+            self.state.dirty_datasets.add(row.name)
+        self.refresh_all()
+
+    def _handle_resume_key(self, screen: ResumeScreen, key: str, char: str | None) -> bool:
+        state = self.state.resume
+        if state is None:
+            return False
+        if key in {"up", "down"}:
+            state.field_index = (state.field_index + (-1 if key == "up" else 1)) % 2
+            self.state.edit_buffer = ""
+            self.refresh_all()
+            return True
+        if key in {"left", "right"}:
+            delta = -1 if key == "left" else 1
+            if state.field_index == 0:
+                state.new_epochs = max(1, state.new_epochs + delta)
+            else:
+                state.new_interval = max(1, state.new_interval + delta)
+            self.refresh_all()
+            return True
+        if char and char.isdigit():
+            self.state.edit_buffer += char
+            value = int(self.state.edit_buffer)
+            if state.field_index == 0:
+                state.new_epochs = max(1, value)
+            else:
+                state.new_interval = max(1, value)
+            self.refresh_all()
+            return True
+        if key == "backspace":
+            self.state.edit_buffer = self.state.edit_buffer[:-1]
+            self.refresh_all()
+            return True
+        if key in {"enter", "return"}:
+            if self.state.input_text.strip().startswith("/"):
+                command = self.state.input_text.strip()
+                self.state.input_text = ""
+                self.execute_slash(command)
+                return True
+            self.submit_resume()
+            return True
+        return self._handle_text_input(key, char, enter_callback=None)
+
+    def execute_slash(self, line: str) -> None:
+        parts = line.strip().split()
+        if not parts:
+            return
+        command = parts[0]
+        argument = parts[1] if len(parts) > 1 else ""
+        handlers = {
+            "/inspect": lambda: self.command_inspect(),
+            "/train": lambda: self.open_setup(),
+            "/resume": lambda: self.command_resume(argument),
+            "/predict": lambda: self.command_predict(argument),
+            "/verify": lambda: self.command_verify(argument),
+            "/stop": lambda: self.command_stop(),
+            "/preview": lambda: self.command_preview(argument),
+            "/help": lambda: self.open_help(),
+            "/quit": lambda: self.request_quit(),
+        }
+        handler = handlers.get(command)
+        if handler is None:
+            self.push_error("", f"unknown command: {command}")
+            return
+        handler()
+
+    def open_help(self) -> None:
+        self.push_screen(HelpScreen())
+        self.call_after_refresh(self.refresh_all)
+
+    def push_error(self, dataset: str, message: str, hint: str | None = None) -> None:
+        self.push_canvas(
+            ErrorScreen(
+                w.ErrorState(
+                    dataset=dataset, message=message, hint=hint, ascii_mode=self.state.ascii_mode
+                )
+            )
+        )
