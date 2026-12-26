@@ -157,6 +157,7 @@ class PreviewsState:
     sheets: list[PreviewFile] = field(default_factory=list)
     selected: int = 0
     ascii_mode: bool = False
+    input_text: str = ""
 
 
 @dataclass
@@ -556,6 +557,8 @@ def render_inspect(state: InspectState, *, width: int = 92) -> list[str]:
                 ellipsis=ellipsis,
             )
         )
+    if state.input_text:
+        body.append("> " + state.input_text)
     return _boxed(
         width,
         f"exocat ─ INSPECT {g['separator']} _work",
@@ -867,6 +870,8 @@ def render_done(state: DoneState, *, width: int = 92) -> list[str]:
             body.extend(_wrap_path_lines(selected_row.model_path, inner_width))
         if selected_row.can_resume:
             body.append(f"more epochs:  /resume {selected_row.dataset}")
+    if state.input_text:
+        body.append("> " + state.input_text)
     done_count, failed_count, skipped_count = _done_counts(state.rows)
     sep = g["separator"]
     title = (
@@ -905,6 +910,8 @@ def render_previews(state: PreviewsState, *, width: int = 92) -> list[str]:
                 else ""
             )
             body.append("  " + name + desc)
+    if state.input_text:
+        body.append("> " + state.input_text)
     sep = g["separator"]
     title = f"PREVIEWS {sep} {state.dataset}"
     return _boxed(

@@ -138,6 +138,7 @@ class InspectScreen(CanvasScreen):
         state = app.state.inspect
         if state is None:
             return []
+        state.input_text = app.state.input_text
         state.ascii_mode = app.state.ascii_mode
         return w.render_inspect(state, width=width)
 
@@ -182,6 +183,7 @@ class PreviewsScreen(CanvasScreen):
         state = app.state.previews
         if state is None:
             return []
+        state.input_text = app.state.input_text
         state.ascii_mode = app.state.ascii_mode
         return w.render_previews(state, width=width)
 

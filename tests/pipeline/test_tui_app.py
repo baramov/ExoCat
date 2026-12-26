@@ -282,3 +282,31 @@ def test_tui_soft_stop_saves_checkpoint_and_shows_done():
         assert app.return_code == 0
 
     asyncio.run(scenario())
+
+
+def test_inspect_screen_shows_typed_command_and_accepts_it():
+    async def scenario():
+        root = make_workdir()
+        app = ExoCatApp(work_dir=root / "_work")
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await pilot.press(*list("/inspect"), "enter")
+            await wait_for_screen(app, pilot, "InspectScreen", timeout=3.0)
+            await pilot.press(*list("/train"))
+            await pilot.pause(0.1)
+            lines = app.screen.query_one(Canvas).plain_lines
+            assert any("> /train" in line for line in lines)
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "SetupScreen"
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "InspectScreen"
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "StartScreen"
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
