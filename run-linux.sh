@@ -134,7 +134,7 @@ if [ ! -x "$UV_BIN" ]; then
     trap - EXIT INT TERM
 fi
 
-if ! "$UV_BIN" python install 3.13 $OFFLINE_FLAG; then
+if ! "$UV_BIN" python install 3.13 --no-bin --no-registry $OFFLINE_FLAG; then
     if [ "$OFFLINE" = "1" ]; then
         echo "offline mode: Python 3.13 is not installed in runtime/python; run once without --offline" >&2
     fi

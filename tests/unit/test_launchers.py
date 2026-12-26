@@ -90,7 +90,7 @@ def test_posix_launcher_setup_sync_and_environment(tmp_path, name, os_name, arch
     lines = log.read_text().splitlines()
     assert len(lines) == 3
     assert lines[0].startswith(f"CMD|{tmp_path}|")
-    assert "|python install 3.13" in lines[0]
+    assert "|python install 3.13 --no-bin --no-registry" in lines[0]
     assert lines[1].startswith(f"CMD|{tmp_path}")
     assert "|sync --frozen --no-dev" in lines[1]
     assert f"|{tmp_path / 'runtime' / 'main'}|" in lines[1]
@@ -218,7 +218,7 @@ def test_windows_launcher_contains_required_steps_and_no_nuke_references():
     text = (ROOT / "run-windows.bat").read_text()
     for token in (
         "uv.exe",
-        "python install 3.13",
+        "python install 3.13 --no-bin --no-registry",
         "UV_CACHE_DIR",
         "UV_PYTHON_INSTALL_DIR",
         "UV_PROJECT_ENVIRONMENT",

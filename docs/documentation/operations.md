@@ -33,8 +33,9 @@ Each launcher (`run-macos.command`, `run-linux.sh`, `run-windows.bat`):
    supports x86_64 and aarch64; Windows selects x86_64 or arm64 uv asset.
 3. Ensures `uv` exists in `runtime/uv`, downloading the official uv release binary when missing (curl on
    macOS/Linux; curl.exe or PowerShell on Windows).
-4. Installs Python 3.13 into `runtime/python` with `UV_PYTHON_INSTALL_DIR`; forces managed Python by
-   default (`UV_PYTHON_PREFERENCE=only-managed`).
+4. Installs Python 3.13 into `runtime/python` with `UV_PYTHON_INSTALL_DIR` and
+   `uv python install 3.13 --no-bin --no-registry` (no symlinks in `~/.local/bin` and no Windows
+   registry entry); forces managed Python by default (`UV_PYTHON_PREFERENCE=only-managed`).
 5. Runs `uv sync --frozen --no-dev` for the main project into `runtime/main` and for
    `envs/export-torch2.7.1` into `runtime/export`, with `UV_CACHE_DIR=runtime/cache` and
    `UV_PYTHON_INSTALL_DIR=runtime/python`.

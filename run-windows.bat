@@ -85,7 +85,7 @@ if not exist "%UV_BIN%" (
     if exist "!UV_EXTRACT%" rmdir /s /q "!UV_EXTRACT!"
 )
 
-"%UV_BIN%" python install 3.13 %OFFLINE_FLAG%
+"%UV_BIN%" python install 3.13 --no-bin --no-registry %OFFLINE_FLAG%
 if errorlevel 1 (
     if "%OFFLINE%"=="1" echo offline mode: Python 3.13 is not installed in runtime\python; run once without --offline 1>&2
     exit /b 1
