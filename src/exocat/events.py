@@ -174,3 +174,130 @@ class CheckpointSaved(Event):
     @property
     def message(self) -> str:
         return f"epoch {self.epoch:05d} -> {self.model_name}"
+
+
+@dataclass(kw_only=True)
+class RunStarted(Event):
+    type_name: ClassVar[str] = "run_started"
+    tag: str = "run"
+    dataset: str
+    suffix: str
+    resumed: bool = False
+
+    @property
+    def message(self) -> str:
+        suffix = " continued" if self.resumed else ""
+        return f"{self.dataset} {self.suffix}{suffix}"
+
+
+@dataclass(kw_only=True)
+class ProgressEvent(Event):
+    type_name: ClassVar[str] = "progress"
+    tag: str = "train"
+    dataset: str
+    epoch: int
+    total_epochs: int
+    step: int
+    total_steps: int
+    loss: float
+    psnr: float = 0.0
+    baseline_psnr: float = 0.0
+    delta: float = 0.0
+    lr: float = 1e-3
+    speed: float = 0.0
+    eta: float = 0.0
+    stage: int = 3
+    stage_count: int = 3
+    stage_label: str = "full res"
+    batch: int = 1
+    crop: int = 256
+    memory_used_gb: float = 0.0
+    memory_total_gb: float = 0.0
+
+    @property
+    def message(self) -> str:
+        return ""
+
+
+@dataclass(kw_only=True)
+class EpochFinished(Event):
+    type_name: ClassVar[str] = "epoch_finished"
+    tag: str = "train"
+    dataset: str
+    epoch: int
+    total_epochs: int
+    step: int
+    total_steps: int
+    loss: float
+    psnr: float
+    baseline_psnr: float
+    delta: float
+    l1: float = 0.0
+    l2: float = 0.0
+    dice: float = 0.0
+    perceptual: float = 0.0
+    lr: float = 1e-3
+    elapsed: float = 0.0
+    speed: float = 0.0
+    eta: float = 0.0
+    stage: int = 3
+    stage_count: int = 3
+    stage_label: str = "full res"
+    batch: int = 1
+    crop: int = 256
+    memory_used_gb: float = 0.0
+    memory_total_gb: float = 0.0
+
+    @property
+    def message(self) -> str:
+        return (
+            f"epoch {self.epoch:05d}/{self.total_epochs} step {self.step}/{self.total_steps} "
+            f"loss {self.loss:.4f} psnr {self.psnr:.1f} dB "
+            f"baseline {self.baseline_psnr:.1f} dB {self.delta:+.1f}"
+        )
+
+
+@dataclass(kw_only=True)
+class PreviewSaved(Event):
+    type_name: ClassVar[str] = "preview_saved"
+    tag: str = "preview"
+    dataset: str
+    paths: list[str] = field(default_factory=list)
+    epoch: int = 0
+
+    @property
+    def message(self) -> str:
+        return f"epoch {self.epoch:05d}: {len(self.paths)} files updated"
+
+
+@dataclass(kw_only=True)
+class RunFinished(Event):
+    type_name: ClassVar[str] = "run_finished"
+    tag: str = "done"
+    dataset: str
+    status: str
+    reason: str = ""
+    final_model: str = ""
+    epochs_completed: int = 0
+    elapsed: float = 0.0
+    psnr: float = 0.0
+    baseline_psnr: float = 0.0
+    delta: float = 0.0
+
+    @property
+    def message(self) -> str:
+        if self.status == "done":
+            return f"{self.dataset}: done, {self.epochs_completed} epochs, psnr {self.psnr:.1f} dB"
+        if self.reason:
+            return f"{self.dataset}: {self.status}: {self.reason}"
+        return f"{self.dataset}: {self.status}"
+
+
+@dataclass(kw_only=True)
+class ErrorEvent(Event):
+    type_name: ClassVar[str] = "error_event"
+    tag: str = "error"
+    level: str = "error"
+    dataset: str = ""
+    message: str = ""
+    hint: str | None = None

@@ -84,8 +84,11 @@ def epoch_batch_indices(
     steps = max(1, (num_pairs + global_batch - 1) // global_batch)
     rng = np.random.default_rng(seed + epoch * 7919)
     order = rng.permutation(num_pairs).tolist()
-    while len(order) < steps * global_batch:
-        order.extend(rng.integers(0, num_pairs, size=steps * global_batch - len(order)).tolist())
+    if world_size > 1:
+        while len(order) < steps * global_batch:
+            order.extend(
+                rng.integers(0, num_pairs, size=steps * global_batch - len(order)).tolist()
+            )
     return [order[step * global_batch : (step + 1) * global_batch] for step in range(steps)]
 
 

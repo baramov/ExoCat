@@ -46,6 +46,14 @@ def test_global_batch_indices_are_deterministic_and_cover_pairs():
     assert other != first
 
 
+def test_single_process_epoch_batches_associate_each_pair_once_with_partial_last():
+    batches = dist.epoch_batch_indices(7, 4, 1, seed=3, epoch=0)
+    assert len(batches) == 2
+    assert [len(batch) for batch in batches] == [4, 3]
+    flat = [index for batch in batches for index in batch]
+    assert sorted(flat) == list(range(7))
+
+
 def test_rank_slice_extracts_batch_for_rank():
     global_batch = [0, 1, 2, 3, 4, 5, 6, 7]
     assert dist.rank_slice(global_batch, rank=0, world_size=2, batch_size=4) == [0, 1, 2, 3]

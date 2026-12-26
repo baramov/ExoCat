@@ -106,6 +106,7 @@ def save_checkpoint(
     norm_out: dict[str, float],
     amp: dict[str, Any],
     versions: dict[str, str],
+    export_prefix: str | None = None,
 ) -> tuple[Path, Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
     stem = f"checkpoint_epoch_{epoch:05d}_{suffix}"
@@ -141,7 +142,11 @@ def save_checkpoint(
         "channels": {"in": list(channels_in), "out": list(channels_out)},
         "norm": {"in": dict(norm_in), "out": dict(norm_out)},
         "ema": dict(ema_state),
-        "export_prefix": "ema." if ema_model is not None else "model.",
+        "export_prefix": (
+            export_prefix
+            if export_prefix is not None
+            else ("ema." if ema_model is not None else "model.")
+        ),
         "scaler": scaler.state_dict() if scaler is not None else None,
         "amp": dict(amp),
         "optimizer": {
