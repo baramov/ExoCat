@@ -52,4 +52,4 @@ artifact.
 
 ## Technical log
 
-Dated development notes and spike measurements live in [`_doc/log/2026-12-26.md`](../log/2026-12-26.md).
+Dated development notes and spike measurements live in [`docs/log/20261226.md`](../log/20261226.md).

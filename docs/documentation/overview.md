@@ -64,7 +64,7 @@ development tests, not part of the installed package or release zip.
 
 - **Users:** unpack `exocat-1.0.0.zip`, run a launcher, put datasets in `_work/`, train and export.
 - **Developers:** clone the repository and use `uv sync`; tests live under `tests/` and `tests_nuke/`;
-  documentation lives under `_doc/documentation/`.
+  documentation lives under `docs/documentation/`.
 
 ## Further reading
 

@@ -196,7 +196,7 @@ uv run ruff format --check .
 ```
 
 Local-only host parity tests live in `tests_nuke/` and are marked `nuke`; they are not part of CI
-and require the host application installed. Detailed documentation is in `_doc/documentation/` in
+and require the host application installed. Detailed documentation is in `docs/documentation/` in
 the repository.
 
 ---

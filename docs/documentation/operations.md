@@ -21,7 +21,7 @@ exocat-<version>/
   envs/export-torch2.7.1/
 ```
 
-Not shipped: `tests/`, `tests_nuke/`, `_doc/`, `_hangoff/`, `.git`, caches. `_env/` and `_work/`
+Not shipped: `tests/`, `tests_nuke/`, `docs/`, `_hangoff/`, `.git`, caches. `_env/` and `_work/`
 are created inside the unpacked folder on first launch.
 
 ## Launcher behaviour
