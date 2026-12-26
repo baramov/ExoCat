@@ -312,3 +312,52 @@ def test_inspect_screen_shows_typed_command_and_accepts_it():
         assert app.return_code == 0
 
     asyncio.run(scenario())
+
+
+def test_setup_digit_entry_and_crop_size_steps():
+    async def scenario():
+        root = make_workdir()
+        create_dataset(root, "shot01")
+        app = ExoCatApp(work_dir=root / "_work")
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await pilot.press(*list("/train"), "enter")
+            await pilot.pause(0.2)
+            rows = app.state.setup_rows
+            await pilot.press("tab")
+            await pilot.press("1", "0")
+            await pilot.pause(0.1)
+            assert rows[0].settings.epochs == 10
+            for _ in range(3):
+                await pilot.press("right")
+            assert app.state.setup_field == 3
+            await pilot.press("2", "5")
+            await pilot.pause(0.1)
+            assert rows[0].settings.checkpoint_interval == 25
+            for _ in range(3):
+                await pilot.press("right")
+            assert app.state.setup_field == 6
+            assert rows[0].settings.crop_size == 256
+            await pilot.press("space")
+            assert rows[0].settings.crop_size == 512
+            await pilot.press("space")
+            assert rows[0].settings.crop_size == 1024
+            await pilot.press("space")
+            assert rows[0].settings.crop_size == 1024
+            await pilot.press("-")
+            assert rows[0].settings.crop_size == 512
+            await pilot.press("-")
+            assert rows[0].settings.crop_size == 256
+            await pilot.press("9")
+            await pilot.pause(0.1)
+            assert rows[0].settings.crop_size == 256
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            await pilot.press("q")
+            await pilot.pause(0.2)
+            if type(app.screen).__name__ == "ConfirmQuitScreen":
+                await pilot.press("y")
+                await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())

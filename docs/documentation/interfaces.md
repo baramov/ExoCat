@@ -102,7 +102,7 @@ asserted in `tests/unit/test_tui_mockups.py`.
   `checkpoint every`, `batch size`, `EMA`, `crop size`, `loss domain`, `resolution stages`, `seed`,
   `symlog b`, `cache`, `augmentations`, `device`. `↑↓` always select a dataset (also while the form
   is focused); `tab` moves between the list and the form; in the form `←→` select a field and
-  `space`/`+`/`-` cycle, toggle or step the value; digits and `.` edit numeric values; `ctrl+a`
+  `space`/`+`/`-` cycle, toggle or step the value; digits edit numeric values and `.` is accepted for `symlog b`; `crop size` steps through `32, 64, 128, 256, 512, 1024`; `ctrl+a`
   copies selected settings to all rows; edited rows show `*`; settings are locked while a run is
   active.
 - **Resume form:** only `epochs` and `checkpoint interval` are editable; all other settings are shown

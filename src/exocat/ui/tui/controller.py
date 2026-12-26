@@ -53,6 +53,7 @@ CHOICE_FIELDS = {
 }
 BOOL_FIELDS = {"perceptual_loss", "ema", "resolution_stages", "cache", "augmentations"}
 FLOAT_FIELDS = {"symlog_b"}
+CROP_STEPS = (32, 64, 128, 256, 512, 1024)
 
 
 class KeyActionsMixin:
@@ -319,16 +320,20 @@ class KeyActionsMixin:
             self.refresh_all()
             return True
         if key == "space" or char in {"+", "="}:
+            self.state.edit_buffer = ""
             settings = self._adjust_choice_or_number(row.settings, field_name, 1)
             self._apply_setup_change(row, settings)
             return True
         if char in {"-", "_"}:
+            self.state.edit_buffer = ""
             settings = self._adjust_choice_or_number(row.settings, field_name, -1)
             self._apply_setup_change(row, settings)
             return True
-        if key in {"backspace", "enter", "return"} and self.state.edit_buffer:
-            if key == "backspace":
-                self.state.edit_buffer = self.state.edit_buffer[:-1]
+        if key in {"enter", "return"} and self.state.edit_buffer:
+            self.state.edit_buffer = ""
+            return False
+        if key == "backspace" and self.state.edit_buffer:
+            self.state.edit_buffer = self.state.edit_buffer[:-1]
             self._apply_edit_buffer(row, field_name)
             return True
         if char and self._is_numeric_char(field_name, char):
@@ -338,7 +343,7 @@ class KeyActionsMixin:
         return False
 
     def _is_numeric_char(self, field_name: str, char: str) -> bool:
-        if field_name in BOOL_FIELDS or field_name in CHOICE_FIELDS:
+        if field_name in BOOL_FIELDS or field_name in CHOICE_FIELDS or field_name == "crop_size":
             return False
         if field_name in FLOAT_FIELDS:
             return char.isdigit() or char == "."
@@ -383,7 +388,17 @@ class KeyActionsMixin:
         if field_name in FLOAT_FIELDS:
             value = round(max(0.001, float(getattr(settings, field_name)) + 0.01 * direction), 4)
             return replace(settings, symlog_b=value)
-        minimums = {"epochs": 1, "checkpoint_interval": 1, "crop_size": 1, "seed": 0}
+        if field_name == "crop_size":
+            current = int(settings.crop_size)
+            if direction > 0:
+                step = next((item for item in CROP_STEPS if item > current), CROP_STEPS[-1])
+            else:
+                step = next(
+                    (item for item in reversed(CROP_STEPS) if item < current),
+                    CROP_STEPS[0],
+                )
+            return replace(settings, crop_size=step)
+        minimums = {"epochs": 1, "checkpoint_interval": 1, "seed": 0}
         current_value = int(getattr(settings, field_name))
         new_value = max(minimums.get(field_name, 0), current_value + direction)
         return replace(settings, **{field_name: new_value})
