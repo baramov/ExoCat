@@ -80,7 +80,17 @@ class SessionActionsMixin:
             self.push_error("", "a training run is active")
             return
         self._refresh_datasets()
-        rows = [self._build_setup_row(name) for name in self.state.datasets]
+        dirty = {
+            row.name: row for row in self.state.setup_rows if row.name in self.state.dirty_datasets
+        }
+        rows = []
+        for name in self.state.datasets:
+            row = self._build_setup_row(name)
+            previous = dirty.get(name)
+            if previous is not None:
+                row.settings = copy.deepcopy(previous.settings)
+                row.edited = previous.edited
+            rows.append(row)
         self.state.setup_rows = rows
         self.state.setup_selected = 0
         self.state.setup_form_focus = False
