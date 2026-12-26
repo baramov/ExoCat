@@ -1,0 +1,143 @@
+# Interfaces
+
+This document is the contract reference for the CLI, settings/flags, event stream, TUI commands and
+the exported model. The product never imports or references a host compositing application; the export
+contract is a generic TorchScript single-input/single-output model.
+
+## Command line
+
+Entry point: `exocat = exocat.cli:main` ([`cli.py`](../../src/exocat/cli.py)). No command takes a
+dataset path; all datasets are resolved under `_work/` in the current working directory.
+
+| Command | Purpose | Exit code |
+|---|---|---|
+| `exocat` | Open the TUI in an interactive terminal; outside a terminal or with `--no-tui` prints a hint. | 0 |
+| `exocat doctor` | Report torch, device, OpenImageIO/OCIO, export pin and dataset count. | 0 if export pin matches `2.7.1`, else 1 |
+| `exocat inspect` | Scan all datasets in `_work/` without moving files; print pairs/channels/ranges/norm and notes. | 0 |
+| `exocat train` | Train every non-empty dataset in alphabetical order, then print a summary. | 0, 1 if any failed, 130 if stopped |
+| `exocat train --only <dataset>` | Train a single dataset; useful as a farm job. | same |
+| `exocat resume <dataset>` | Continue the newest run of a dataset from its highest checkpoint. | same |
+| `exocat predict <dataset>` | Run the final model of the newest run on test frames (or input frames if no tests) and write EXR results. | 0 / 1 |
+| `exocat verify <dataset>` | Run all export gates on the final model of the newest run. | 0 / 1 |
+
+Global flags (accepted before or after the subcommand): `--no-tui`, `--json`, `--no-color`,
+`--ascii`; `--version` prints `exocat <version>`.
+
+`--json` writes one JSON object per event line (including progress events). Without a TTY the plain
+reporter is used. `--no-color` disables ANSI colouring.
+
+### Training flags
+
+All setting fields in [data-model.md](data-model.md#settings) have matching flags on `train`:
+`--epochs`, `--checkpoint-interval`, `--model-size`, `--batch-size`, `--crop-size`, `--loss-domain`,
+`--symlog-b`, `--perceptual-loss/--no-perceptual-loss`, `--perceptual-weights`, `--ema/--no-ema`,
+`--resolution-stages/--no-resolution-stages`, `--cache/--no-cache`,
+`--augmentations/--no-augmentations`, `--seed`, `--device`, `--quality-threshold`,
+`--residual/--no-residual`, and repeatable `--channel-class NAME=CLASS`. Also `--only DATASET` and
+`--rebuild-cache`.
+
+Base settings for each dataset are taken from its newest run record if one exists, otherwise from
+`Settings()` defaults; explicit CLI flags override the corresponding fields for every dataset trained
+by the command. `resume` accepts only `--epochs`, `--checkpoint-interval` and `--rebuild-cache`; any
+other setting is locked by the run record.
+
+### Exit codes and signals
+
+- `0`: success.
+- `1`: configuration/data/export/verification failure, including any failed dataset in a multi-run.
+- `130`: soft stop requested by the first `Ctrl+C` (checkpoint and `.pt` are saved). A second
+  `Ctrl+C` exits immediately with 130.
+- Argparse usage errors exit with 2.
+
+### Plain output
+
+`PlainReporter` ([`ui/plain.py`](../../src/exocat/ui/plain.py)) prints events with fixed columns (see
+[data-model.md](data-model.md#events)). Progress events are suppressed in plain text and included in
+JSON mode. `--color` is used only when stdout is a TTY and `--no-color` is absent.
+
+## Event stream
+
+All events live in [`events.py`](../../src/exocat/events.py). Core functions accept an `emit(event)`
+callback; the plain reporter and TUI subscribe to it. Main event types:
+
+| Type | Tag | Key fields |
+|---|---|---|
+| `dataset_scanned` | `scan` | `dataset`, `pairs`, `tests`, `width`, `height`, `dtype` |
+| `input_moved` | `input` | `dataset`, `count` |
+| `channels_reported` | `channels` | `channels_in`, `channels_out`, `norm_in`, `norm_out` |
+| `model_selected` | `model` | `size`, `residual`, `batch`, `crop` |
+| `training_config` | `loss` | `loss_domain`, `lr`, `amp` |
+| `checkpoint_saved` | `ckpt` | `epoch`, `model_name`, `path` |
+| `progress` | `train` | `epoch`, `total_epochs`, `step`, `total_steps`, `loss`, `psnr`, `baseline_psnr`, `delta`, `lr`, `speed`, `eta`, `stage`, `stage_label`, `batch`, `crop`, memory |
+| `epoch_finished` | `train` | same metrics plus `l1`, `l2`, `dice`, `perceptual`, `elapsed` |
+| `preview_saved` | `preview` | `epoch`, `paths` |
+| `warning` | `warn` | `dataset`, `message` (`level="warn"`) |
+| `error_event` | `error` | `dataset`, `message`, `hint` (`level="error"`) |
+| `run_finished` | `done` | `dataset`, `status`, `reason`, `final_model`, `epochs_completed`, `elapsed`, `psnr`, `baseline_psnr`, `delta` |
+| `log` | arbitrary | free-form `message` |
+
+`format_log_lines(event, width=...)` returns the physical log lines; the TUI passes the pane width,
+the plain reporter passes terminal width, and the training log file uses width 88.
+
+## TUI interface
+
+Implemented in [`ui/tui/app.py`](../../src/exocat/ui/tui/app.py) with pure renderers in
+[`ui/tui/widgets.py`](../../src/exocat/ui/tui/widgets.py); exact mockups live in the handoff and are
+asserted in `tests/unit/test_tui_mockups.py`.
+
+- **Layout:** start screen with logo and idle line; run setup; resume form; inspect table; training
+  dashboard (log pane, six-row progress/datasets panel, input line, footer); done table; error box;
+  previews list; verify/predict log screen; help overlay; quit confirmation.
+- **Width:** full layout is designed at 92 columns; narrower terminals drop table columns in order
+  `SIZE`, `TEST`, `MODEL`, `DTYPE`; every screen fits 80, 92 and 120 columns without overflow.
+- **Keys:** `ctrl+c` soft-stops a run or exits when idle (second press exits hard), `ctrl+p` opens
+  the Textual command palette, `ctrl+l` focuses/scrolls the log, `tab` moves between panels/form,
+  `ctrl+a` copies the selected dataset settings to all datasets, `ctrl+r` opens resume on the done
+  screen, `↑↓` navigate, `enter` confirms/starts/executes input, `esc` cancels/backs/closes help,
+  `?` help, `q` quits (asks confirmation if edited settings were never used).
+- **Slash commands:** `/inspect`, `/train`, `/resume <dataset>`, `/predict <dataset>`,
+  `/verify <dataset>`, `/stop`, `/preview`, `/help`, `/quit`. `/predict` and `/verify` also work
+  without a dataset argument from the command palette, using the last dataset.
+- **Run setup form fields (in navigation order):** `epochs`, `model size`, `perceptual loss`,
+  `checkpoint every`, `batch size`, `EMA`, `crop size`, `loss domain`, `resolution stages`, `seed`,
+  `symlog b`, `cache`, `augmentations`, `device`. Arrow keys/space adjust values; digits and `.`
+  edit numeric values; `ctrl+a` copies selected settings to all rows; edited rows show `*`; settings
+  are locked while a run is active.
+- **Resume form:** only `epochs` and `checkpoint interval` are editable; all other settings are shown
+  as locked from the run record.
+
+## Model export contract (`.pt`)
+
+The exported file is produced by `torch.jit.script` (never `trace`) under torch 2.7.1 in the export
+environment. The wrapper is a top-level `nn.Module` containing the U-Net as an attribute; it uses
+only standard modules, buffers and operations.
+
+- Input: one tensor `1 x Cin x H x W`, any `H`/`W`; float32 or float16; CPU or GPU/MPS.
+- Output: one tensor `1 x Cout x H x W`, same spatial size, same dtype as input, same device.
+- `forward()`: multiplies by `norm_in`, pads bottom/right with replicate padding to a multiple of
+  `frame_multiple` (16/32/64 for `S`/`M`/`L`), runs the U-Net, crops back, optionally adds
+  residual-normalised input mapped by `residual_map`, divides by `norm_out`, casts to `input.dtype`.
+- No input/output clamp; no symlog or loss code in `forward()`.
+- Wrong tensor rank or wrong `Cin` raises an error.
+- Attributes are created in `__init__`; tensors created in `forward()` inherit dtype/device from the
+  input via buffered tensors. `eval()` is set before scripting.
+- Export is JSON-metadata driven (`model`, `export_prefix`) and includes a light check: script
+  compiles, file loads, output shape/dtype match and `max|delta| <= 1e-4` on one deterministic crop.
+
+## Export verification gates (`exocat verify`)
+
+| Gate | Checks |
+|---|---|
+| Parity | At least 20 real crops from the dataset plus one full frame; eager vs scripted fp32 on CPU; `max|delta| <= 1e-4`. |
+| Device/dtype matrix | CPU fp32; GPU/MPS fp32 and fp16 when available; no exceptions, output dtype equals input dtype; fp16 deviation vs fp32 reported separately. Skipped with reason when no GPU/MPS exists. |
+| Size matrix | Odd `37x53`, a multiple of `2^depth` (`frame_multiple x 2*frame_multiple`), very small `1x1`, `2x3`, `3x5`, 2K `2048x1080`, 4K `3840x2160`; reports time and peak memory; failure on exception/shape mismatch. |
+| Contract | Batch 1 input yields batch 1 output with exact `Cin`/`Cout`; wrong channel count is rejected. |
+
+`--skip-size-matrix` exists in the export subprocess for fast local fixtures; the CLI `verify`
+always runs the full matrix.
+
+## Scripting entry points (development)
+
+- `python -m exocat.cli ...` is equivalent to `exocat ...` (used for `torchrun`).
+- `python -m exocat.export.torchscript export|verify|pin ...` runs inside the export environment.
+- `tests_nuke/run_inference_parity.py` runs inside `Nuke -t` for development checks only.

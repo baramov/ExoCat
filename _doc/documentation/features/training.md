@@ -1,0 +1,119 @@
+# Feature: Training
+
+Purpose: train an EXR-to-EXR U-Net per dataset with resumable checkpoints, automatic model/batch
+selection, optional EMA and perceptual loss, and live typed events.
+
+Related code: [`training/loop.py`](../../../src/exocat/training/loop.py),
+[`training/losses.py`](../../../src/exocat/training/losses.py),
+[`training/metrics.py`](../../../src/exocat/training/metrics.py),
+[`training/checkpoint.py`](../../../src/exocat/training/checkpoint.py),
+[`training/preview.py`](../../../src/exocat/training/preview.py),
+[`training/auto.py`](../../../src/exocat/training/auto.py),
+[`training/dist.py`](../../../src/exocat/training/dist.py),
+[`models/`](../../../src/exocat/models/).
+
+## Model
+
+- Sizes (from [`models/sizes.py`](../../../src/exocat/models/sizes.py)):
+
+| Size | Levels | Base | Channels | Frame multiple |
+|---|---|---|---|---|
+| S | 4 | 32 | 32, 64, 128, 256 | 16 |
+| M | 5 | 48 | 48, 96, 192, 384, 768 | 32 |
+| L | 6 | 64 | 64, 128, 256, 512, 1024, 2048 | 64 |
+
+- Three explicit TorchScript-friendly U-Net classes (`UNetS`, `UNetM`, `UNetL`) composed of
+  `ConvBlock` (3x3 conv → GroupNorm(8) → ReLU twice), `F.max_pool2d` downsampling,
+  `nn.Upsample(nearest)` + concat + `ConvBlock` upsampling, and a 1x1 head.
+- Three wrapper classes (`ExoCatModelS/M/L`) contain the U-Net and the normalisation/residual
+  buffers. `forward_norm()` returns normalised prediction; `forward()` denormalises and casts to
+  `input.dtype`. Residual learning adds `index_select(normalised_input, residual_map)` when enabled.
+- Padding uses replicate padding to a multiple of `frame_multiple`.
+
+## Auto size and batch
+
+`resolve_auto()` in [`auto.py`](../../../src/exocat/training/auto.py):
+
+- If both size and batch are explicit, no probe runs.
+- With `auto` size and batch: `L` if it fits with batch ≥ 8, else `M` if it fits with batch ≥ 4,
+  else `S`; batch is the largest fitting value from 1 to 32.
+- Memory budget is `0.85 × available device memory` (CUDA free memory; MPS recommended max capped by
+  system available; CPU system available) — about 15% headroom.
+- Selection uses an analytic estimator (`estimate_memory_bytes`) with binary search; on CUDA/MPS the
+  chosen candidate is validated with one real forward/backward/AdamW probe step and reduced if
+  over budget, falling back to a smaller size when required.
+- Resolved `model_size` and `batch_size` are stored in the run record as effective settings.
+- During training, an OOM `RuntimeError` reduces the batch by half (minimum 1), emits a warning,
+  restarts the epoch with the new batch and rebuilds the schedule; batch 1 OOM fails the dataset.
+
+## Epoch and schedule
+
+- An epoch is one pass over all pairs with one random crop per pair; `steps_per_epoch =
+  ceil(pairs / (batch × world_size))` (single process: `ceil(pairs / batch)`). A partial last batch
+  is kept in single-process mode; distributed ranks receive padded equal-length slices.
+- Fixed optimizer: AdamW, base learning rate `1e-3`, warm-up over the first 5% of total steps,
+  cosine decay to 0, gradient clipping threshold `1.0`, no gradient accumulation.
+- Multi-resolution stages (flag on by default): first 30% of steps at 1/4 resolution, next 30% at
+  1/2, final 40% at full resolution. Crops are area-downscaled in the linear domain with
+  `F.interpolate(mode="area")` before normalisation.
+- Mixed precision: fp32 master weights, autocast fp16 on MPS, fp16 or bf16 on CUDA, CPU fp32. Loss is
+  computed in fp32; `torch.amp.GradScaler` is used on the training device. A non-finite loss or
+  gradient disables AMP and retries the step in fp32; persistent non-finite values fail the dataset.
+- Seeds: `random`, numpy and torch are seeded from `Settings.seed`; per-epoch crop/augmentation plans
+  are derived from `seed + epoch * 1000003`; byte-level reproducibility is promised only on CPU.
+
+## Losses
+
+Implemented in [`losses.py`](../../../src/exocat/training/losses.py):
+
+- Default domain `symlog`: `sign(x) * log1p(|x| / b)` with `b = 0.18`; alternative `linear`.
+- Matte channels use the linear domain for L1/L2 and add `soft_dice_loss` (mean over matte channels).
+- Default weights L1 = 1, L2 = 0; total = L1 + L2 (0) + soft-Dice.
+- Perceptual loss (off by default): VGG16 features loaded from a user-supplied weights file (no
+  automatic download), layers relu1_2, relu2_2, relu3_3, relu4_3, weight 0.1, colour channels only,
+  evaluated on the fixed view-transformed frame (`symlog` b=0.18 scaled by `symlog(4)` + sRGB OETF)
+  with ImageNet mean/std normalisation. Colour channels are truncated or repeated to 3 if the
+  dataset does not have exactly 3 colour channels.
+
+## Metrics and previews
+
+- Eight metric crops on up to eight distinct frames chosen once from the seed (`choose_metric_crops`);
+  markers compute them once per epoch in normalised linear space.
+- `psnr` is mean per-channel PSNR with peak 1; baseline uses input channel value for output channels
+  present in the input and 0 for absent channels. `delta = psnr - baseline_psnr`.
+- Optional `quality_threshold` emits a warning when PSNR is below it; it never blocks.
+- Contact sheets at checkpoint epochs show up to 4 rows of input | gt | output. Test previews show
+  input | output PNG plus a scene-linear EXR of model output. View transform is OCIO `sRGB - Display`
+  with an ACES view when available (default config `$OCIO` or `ocio://default`), otherwise fixed
+  symlog + sRGB; the chosen label is stored in the run record.
+
+## Checkpoints, EMA and resume
+
+- Checkpoints are always written at `checkpoint_interval` epochs and at the last epoch, plus a
+  soft-stop checkpoint. Each checkpoint writes safetensors (model, EMA, optimizer) and JSON metadata
+  atomically, then exports `model_epoch_<5d>_<ts>.pt` via the torch 2.7.1 subprocess.
+- EMA (off by default): coefficient 0.999, starts after the first 10% of total steps; when it starts
+  the EMA weights are copied from the model, then updated each step; EMA weights are exported once
+  started. Both weight sets live in the checkpoint.
+- Soft stop: first `Ctrl+C` in CLI or TUI (or `/stop` in TUI) sets the stop event; the loop stops at
+  the next step/epoch boundary, saves a checkpoint and `.pt` for the last completed epoch, marks the
+  run record `stopped`. CLI exits 130; TUI exits 130 after `Ctrl+C`, stays on done for `/stop`.
+- Resume: loads newest run record and latest checkpoint of its suffix; allows only `epochs` and
+  `checkpoint_interval` changes; requires new `epochs > current epoch`; restores model, EMA,
+  optimizer, scaler, step; rebuilds warm-up/cosine for the new total steps evaluated from the current
+  step; appends metrics and log to the same files; records a resume event in the run record.
+
+## Distributed training
+
+`training/dist.py` detects `torchrun` environment variables. With `WORLD_SIZE > 1` it initialises
+NCCL on CUDA or gloo on CPU, wraps the model in `DistributedDataParallel`, uses deterministic global
+batches split across ranks, and only rank 0 scans/moves files, builds the cache, evaluates metrics,
+writes checkpoints/previews/logs/records. All ranks participate in barriers. A pure CPU gloo test
+(`tests/pipeline/test_ddp.py`, marker `slow`) verifies two ranks match a single process within noise.
+
+## Failure semantics
+
+- Dataset errors (validation, corrupt EXR, collision, OOM at batch 1, non-finite loss, export
+  failure) mark the run record `failed`, emit `error_event` and `run_finished(failed)`, and return a
+  failed `TrainResult`; other datasets in a multi-run continue.
+- Early errors before a run record exists (e.g. dataset validation) do not create output artifacts.
