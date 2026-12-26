@@ -537,6 +537,7 @@ def _checkpoint_and_previews(session: _Session, epoch: int) -> Path:
     from exocat.export.torchscript import export_checkpoint
 
     export_checkpoint(json_path, weights_path, model_path)
+    checkpoint.prune_checkpoints(session.output_dir, session.suffix, epoch)
     _emit_event(
         session,
         CheckpointSaved(

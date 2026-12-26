@@ -13,8 +13,8 @@ into a host-specific package is left to the user.
    `input/`, validates channel sets and resolution, and computes per-channel normalisation.
 3. Trains a U-Net (`S`, `M` or `L`) with AdamW, warm-up and cosine learning rate, optional
    multi-resolution stages, optional EMA and optional VGG16 perceptual loss.
-4. Saves resumable checkpoints (safetensors plus JSON metadata) and exports every checkpoint as a
-   TorchScript `.pt` under torch 2.7.1 in an isolated environment.
+4. Saves the latest resumable checkpoint (safetensors plus JSON metadata) per run and exports a
+   TorchScript `.pt` under torch 2.7.1 in an isolated environment every interval.
 5. Generates contact sheets and test-frame previews, and provides full export verification gates.
 6. Presents all of this through a Textual TUI or through plain/JSON command-line output.
 

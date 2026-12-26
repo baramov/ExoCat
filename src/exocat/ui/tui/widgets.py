@@ -245,6 +245,8 @@ def _fit_columns(
             if col.key in {"name", "dataset", "note", "in", "out"}:
                 if col.key in {"note", "out", "in", "status"}:
                     text = fit_tail(value, col.width, ellipsis=ellipsis, align=align)
+                elif col.key in {"name", "dataset"}:
+                    text = fit_middle(value, max(1, col.width - 1), ellipsis=ellipsis) + " "
                 else:
                     text = fit_middle(value, col.width, ellipsis=ellipsis)
             else:

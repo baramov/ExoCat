@@ -716,3 +716,28 @@ def test_setup_form_marks_selected_field_only_when_focused():
     lines = w.render_setup(focused, width=92)
     assert "model size        [auto]" in "\n".join(lines)
     assert "batch size        auto" in "\n".join(lines)
+
+
+def test_long_dataset_name_keeps_gap_before_next_column():
+    long_name = "shot_with_a_very_long_name_01"
+    state = w.SetupState(
+        rows=[w.SetupRow(long_name, "ready", 10, 1, 1920, 1080, Settings(), "mps", True)],
+        selected=0,
+    )
+    lines = w.render_setup(state, width=92)
+    row = next(line for line in lines if "ready" in line and "…" in line)
+    cell = row.split("│")[1]
+    assert "…name_01 ready" in cell
+    inspect_state = w.InspectState(
+        entries=[
+            InspectEntry(
+                long_name, "ready", 10, 1, 1920, 1080, "float", ["R", "G", "B"], ["R", "G", "B"], {}
+            )
+        ]
+    )
+    inspect_line = next(
+        line
+        for line in w.render_inspect(inspect_state, width=92)
+        if "ready" in line and "…" in line
+    )
+    assert "…name_01 ready" in inspect_line

@@ -277,6 +277,17 @@ def restore_checkpoint(json_path: Path, *, device: str | torch.device) -> Restor
     )
 
 
+def prune_checkpoints(output_dir: Path, suffix: str, keep_epoch: int) -> None:
+    if not output_dir.is_dir():
+        return
+    pattern = re.compile(rf"^checkpoint_epoch_(\d+)_{re.escape(suffix)}\.(json|safetensors)$")
+    for path in output_dir.iterdir():
+        match = pattern.match(path.name)
+        if match is None or int(match.group(1)) == keep_epoch:
+            continue
+        path.unlink(missing_ok=True)
+
+
 def latest_checkpoint(output_dir: Path, suffix: str) -> tuple[Path, Path] | None:
     if not output_dir.is_dir():
         return None

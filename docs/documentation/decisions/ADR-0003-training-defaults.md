@@ -29,7 +29,8 @@ must stay deterministic, resumable and testable on CPU fixtures.
   baseline input-for-matching-channels/0-otherwise; quality threshold warns only.
 - EMA 0.999 starts after 10% steps by copying current model into EMA then decaying; exported model
   uses EMA only once started; both sets stored in checkpoint.
-- Checkpoints: every interval and last epoch plus soft stop; safetensors prefixes `model.`, `ema.`,
+- Checkpoints: every interval and last epoch plus soft stop; only the latest checkpoint pair per run
+  is kept; safetensors prefixes `model.`, `ema.`,
   `optimizer.<i>.<field>`; JSON carries model spec, optimizer groups, scaler, amp, ema state.
 - Resume: newest run record + highest checkpoint of suffix; only epochs and interval may change;
   new epochs must exceed current; schedule rebuilt for new total steps evaluated at current step.

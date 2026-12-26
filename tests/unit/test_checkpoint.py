@@ -175,3 +175,19 @@ def test_save_is_atomic_and_no_temp_files_left(tmp_path):
     )
     leftovers = [p for p in tmp_path.iterdir() if "tmp" in p.name]
     assert leftovers == []
+
+
+def test_prune_checkpoints_keeps_only_latest_pair_for_suffix(tmp_path):
+    for epoch in (10, 50, 20):
+        for ext in ("json", "safetensors"):
+            (tmp_path / f"checkpoint_epoch_{epoch:05d}_s1.{ext}").write_text("x")
+    for ext in ("json", "safetensors"):
+        (tmp_path / f"checkpoint_epoch_00050_other.{ext}").write_text("x")
+    (tmp_path / "model_epoch_00050_s1.pt").write_text("x")
+    checkpoint.prune_checkpoints(tmp_path, "s1", keep_epoch=50)
+    kept = sorted(p.name for p in tmp_path.glob("checkpoint_epoch_*.json"))
+    assert kept == ["checkpoint_epoch_00050_other.json", "checkpoint_epoch_00050_s1.json"]
+    assert (tmp_path / "checkpoint_epoch_00050_s1.safetensors").is_file()
+    assert not (tmp_path / "checkpoint_epoch_00010_s1.safetensors").exists()
+    assert not (tmp_path / "checkpoint_epoch_00020_s1.json").exists()
+    assert (tmp_path / "model_epoch_00050_s1.pt").is_file()

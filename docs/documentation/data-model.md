@@ -153,7 +153,8 @@ the new epoch count to be strictly greater than the checkpoint's epoch.
 
 ## Checkpoint and export metadata
 
-`training/checkpoint.py` writes two atomic files per checkpoint:
+`training/checkpoint.py` writes two atomic files per checkpoint; only the latest checkpoint pair for
+a run suffix is kept (older pairs are pruned after a newer checkpoint is exported):
 
 - `checkpoint_epoch_<5d>_<ts>.safetensors`: flat tensor map with prefixes `model.` (all model and
   buffer tensors), `ema.` (when EMA is enabled), and `optimizer.<index>.<field>` (AdamW state).

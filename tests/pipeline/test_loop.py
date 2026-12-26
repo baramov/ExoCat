@@ -73,9 +73,13 @@ def test_train_dataset_writes_checkpoints_models_metrics_and_log(tmp_path):
     assert record.channels_out == ["R", "G", "B", "A"]
     output = root / "output"
     ckpts = sorted(p.name for p in output.glob("checkpoint_epoch_*.json"))
-    assert len(ckpts) == 2
-    assert ckpts[0].startswith("checkpoint_epoch_00002_")
-    assert ckpts[1].startswith("checkpoint_epoch_00003_")
+    assert len(ckpts) == 1
+    assert ckpts[0].startswith("checkpoint_epoch_00003_")
+    assert len(list(output.glob("checkpoint_epoch_*.safetensors"))) == 1
+    models = sorted(p.name for p in output.glob("model_epoch_*.pt"))
+    assert len(models) == 2
+    assert models[0].startswith("model_epoch_00002_")
+    assert models[1].startswith("model_epoch_00003_")
     metrics_csv = output / f"metrics_{result.run_suffix}.csv"
     lines = metrics_csv.read_text().strip().splitlines()
     assert len(lines) == 4
@@ -138,7 +142,9 @@ def test_soft_stop_saves_checkpoint_and_resume_extends_run(tmp_path):
     assert len(metrics_lines) == 4
     checkpoints = sorted((root / "output").glob(f"checkpoint_epoch_*_{suffix}.json"))
     epochs = [int(p.name.split("_")[2]) for p in checkpoints]
-    assert 1 in epochs and 3 in epochs
+    assert epochs == [3]
+    models = sorted((root / "output").glob(f"model_epoch_*_{suffix}.pt"))
+    assert [int(p.name.split("_")[2]) for p in models] == [1, 2, 3]
 
 
 def test_resume_rejects_epoch_not_above_current(tmp_path):
