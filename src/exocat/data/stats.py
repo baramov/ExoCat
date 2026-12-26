@@ -15,6 +15,7 @@ class NormResult:
     norms: dict[str, float]
     percentiles: dict[str, float]
     warnings: list[str] = field(default_factory=list)
+    ranges: dict[str, tuple[float, float]] = field(default_factory=dict)
 
 
 def nice_round(value: float) -> float:
@@ -50,8 +51,9 @@ class NormAccumulator:
         self._counts = np.zeros(len(self.channels), dtype=np.int64)
         self._mins = np.full(len(self.channels), np.inf, dtype=np.float64)
         self._maxs = np.full(len(self.channels), -np.inf, dtype=np.float64)
+        self._signed_mins = np.full(len(self.channels), np.inf, dtype=np.float64)
+        self._signed_maxs = np.full(len(self.channels), -np.inf, dtype=np.float64)
         self._samples: list[list[np.ndarray]] = [[] for _ in self.channels]
-        self._frame_stride: dict[int, int] = {}
 
     def add_frame(self, frame: np.ndarray) -> None:
         array = np.asarray(frame, dtype=np.float32)
@@ -62,7 +64,8 @@ class NormAccumulator:
         height, width, count = array.shape
         pixels_per_channel = height * width
         for index in range(count):
-            values = np.abs(array[:, :, index]).reshape(-1)
+            raw = array[:, :, index].reshape(-1)
+            values = np.abs(raw)
             if values.size == 0:
                 continue
             self._counts[index] += values.size
@@ -70,6 +73,8 @@ class NormAccumulator:
             prev_max = float(self._maxs[index])
             self._mins[index] = min(prev_min, float(values.min()))
             self._maxs[index] = max(prev_max, float(values.max()))
+            self._signed_mins[index] = min(float(self._signed_mins[index]), float(raw.min()))
+            self._signed_maxs[index] = max(float(self._signed_maxs[index]), float(raw.max()))
             budget = max(1024, self.max_samples // 64)
             stride = max(1, pixels_per_channel // budget)
             self._samples[index].append(values[::stride])
@@ -78,10 +83,12 @@ class NormAccumulator:
         norms: dict[str, float] = {}
         percentiles: dict[str, float] = {}
         warnings: list[str] = []
+        ranges: dict[str, tuple[float, float]] = {}
         for index, name in enumerate(self.channels):
             if self._counts[index] == 0:
                 norms[name] = 1.0
                 percentiles[name] = 0.0
+                ranges[name] = (0.0, 0.0)
                 warnings.append(f"constant channel {name}: norm 1")
                 continue
             sample = np.concatenate(self._samples[index]) if self._samples[index] else np.zeros(1)
@@ -90,12 +97,13 @@ class NormAccumulator:
                 sample = sample[::step]
             p995 = float(np.percentile(np.abs(sample), 99.5))
             percentiles[name] = p995
-            is_constant = bool(self._mins[index] == self._maxs[index])
+            ranges[name] = (float(self._signed_mins[index]), float(self._signed_maxs[index]))
+            is_constant = bool(self._signed_mins[index] == self._signed_maxs[index])
             norm, warning = _norm_from_percentile(name, p995, is_constant)
             norms[name] = norm
             if warning:
                 warnings.append(warning)
-        return NormResult(norms=norms, percentiles=percentiles, warnings=warnings)
+        return NormResult(norms=norms, percentiles=percentiles, warnings=warnings, ranges=ranges)
 
 
 def compute_norms(
