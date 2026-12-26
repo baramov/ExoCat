@@ -739,7 +739,7 @@ def _panel_row_line(entry: tuple[str, str, str], right_width: int, ascii_mode: b
         "queued": "   ",
     }
     gap = gaps.get(status, "   ")
-    name_field = fit_middle(name, 9, ellipsis=_ellipsis(ascii_mode))
+    name_field = fit_middle(name, 8, ellipsis=_ellipsis(ascii_mode)) + " "
     text = f"{glyph} {name_field}{status}{gap}{detail}"
     return fit_tail(text, right_width, ellipsis=_ellipsis(ascii_mode))
 

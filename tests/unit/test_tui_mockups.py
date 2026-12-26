@@ -741,3 +741,12 @@ def test_long_dataset_name_keeps_gap_before_next_column():
         if "ready" in line and "…" in line
     )
     assert "…name_01 ready" in inspect_line
+
+
+def test_training_panel_long_dataset_name_keeps_gap_before_status():
+    state = make_training3()
+    state.dataset = "cln_0400_comp_v002"
+    state.datasets[1] = w.TrainingDatasetRow("cln_0400_comp_v002", "training", "50%")
+    lines = w.render_training(state, width=92, height=19)
+    right = next(line.split("│")[2] for line in lines if "…" in line and "training" in line)
+    assert "…v002 training" in right
