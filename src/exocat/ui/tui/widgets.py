@@ -17,14 +17,9 @@ BOX_CHARS = set("╭╮╰╯│├┤─┬┴┼")
 STATUS_ROLES = {
     "✓": "success",
     "✗": "error",
-    "!": "warning",
     "●": "accent",
     "○": "muted",
     "▸": "accent",
-    "v": "success",
-    "x": "error",
-    "*": "accent",
-    "o": "muted",
 }
 
 
@@ -964,36 +959,39 @@ def _column_split(left: str, right: str, left_width: int, right_width: int) -> s
     return fit_tail(left, left_width) + "│ " + fit_tail(right, right_width)
 
 
+def _style_role_at(line: str, index: int, char: str) -> str | None:
+    if char in BOX_CHARS:
+        return "border"
+    if char in STATUS_ROLES:
+        return STATUS_ROLES[char]
+    if char == "!" and (index == 2 or (line.startswith("╭─ ") and index == 3)):
+        return "warning"
+    return None
+
+
+def _style_for_role(role: str | None) -> Style:
+    if role is None:
+        return Style(color=PALETTE["text"])
+    if role == "border":
+        return Style(color=PALETTE["border"])
+    return Style(color=PALETTE.get(role, PALETTE["text"]))
+
+
 def style_lines(lines: list[str]) -> list[Text]:
     styled: list[Text] = []
-    border_style = Style(color=PALETTE["border"])
     for line in lines:
         text = Text(no_wrap=True, overflow="ignore")
-        current = ""
+        current: str | None = None
         buffer = ""
-        for char in line:
-            role = None
-            if char in BOX_CHARS:
-                role = "border"
-            elif char in STATUS_ROLES:
-                role = STATUS_ROLES[char]
+        for index, char in enumerate(line):
+            role = _style_role_at(line, index, char)
             if role != current:
                 if buffer:
-                    text.append(
-                        buffer,
-                        style=border_style
-                        if current == "border"
-                        else Style(color=PALETTE.get(current, PALETTE["text"])),
-                    )
+                    text.append(buffer, style=_style_for_role(current))
                 buffer = ""
-                current = role or ""
+                current = role
             buffer += char
         if buffer:
-            text.append(
-                buffer,
-                style=border_style
-                if current == "border"
-                else Style(color=PALETTE.get(current, PALETTE["text"])),
-            )
+            text.append(buffer, style=_style_for_role(current))
         styled.append(text)
     return styled

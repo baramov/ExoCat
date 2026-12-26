@@ -677,3 +677,21 @@ def test_styled_lines_keep_plain_text_and_apply_palette():
     assert any(text.spans for text in styled)
     setup_styled = w.style_lines(w.render_setup(make_setup3(), width=92))
     assert any(text.spans for text in setup_styled)
+
+
+def test_style_lines_does_not_colour_ordinary_ascii_letters():
+    plain = w.style_lines(["  v1.0.0 every export one x o * !"])[0]
+    assert len(plain.spans) == 1
+    assert w.PALETTE["success"].lower() not in str(plain.spans[0].style).lower()
+    assert w.PALETTE["error"].lower() not in str(plain.spans[0].style).lower()
+    assert w.PALETTE["muted"].lower() not in str(plain.spans[0].style).lower()
+    done = w.style_lines(["│ ✓ shot01 │"])[0]
+    assert any(w.PALETTE["success"].lower() in str(span.style).lower() for span in done.spans)
+    warning = w.style_lines(["│ ! shot03 note"])[0]
+    assert any(w.PALETTE["warning"].lower() in str(span.style).lower() for span in warning.spans)
+    ascii_line = w.style_lines(["│ v shot01 x o *"])[0]
+    for span in ascii_line.spans:
+        style = str(span.style).lower()
+        assert w.PALETTE["success"].lower() not in style
+        assert w.PALETTE["error"].lower() not in style
+        assert w.PALETTE["muted"].lower() not in style
