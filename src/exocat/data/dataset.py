@@ -324,6 +324,84 @@ def _validate_minimum_size(
         )
 
 
+@dataclass
+class InspectEntry:
+    name: str
+    status: str
+    pairs: int | None = None
+    tests: int | None = None
+    width: int | None = None
+    height: int | None = None
+    dtype: str | None = None
+    channels_in: list[str] = field(default_factory=list)
+    channels_out: list[str] = field(default_factory=list)
+    norm_in: dict[str, float] = field(default_factory=dict)
+    norm_out: dict[str, float] = field(default_factory=dict)
+    ranges_in: dict[str, tuple[float, float]] = field(default_factory=dict)
+    ranges_out: dict[str, tuple[float, float]] = field(default_factory=dict)
+    notes: list[str] = field(default_factory=list)
+    error: str | None = None
+
+
+def _inspect_notes(scan: DatasetScan) -> list[str]:
+    notes: list[str] = []
+    for warning in scan.warnings:
+        if warning == "no test frames: previews disabled":
+            text = "no test frames, previews disabled"
+        else:
+            text = warning
+        if text not in notes:
+            notes.append(text)
+    for side, norms in (("in", scan.norm_in), ("out", scan.norm_out)):
+        entries = [f"{name} {value:g}" for name, value in norms.items() if value != 1.0]
+        if entries:
+            note = f"norm {side} " + ", ".join(entries)
+            if note not in notes:
+                notes.append(note)
+    if len(scan.channels_out) > 6:
+        note = f"{len(scan.channels_out)} output channels, full list in the log"
+        if note not in notes:
+            notes.append(note)
+    return notes
+
+
+def inspect_datasets(work_dir: Path) -> list[InspectEntry]:
+    entries: list[InspectEntry] = []
+    scan_settings = Settings(crop_size=1)
+    for dataset_dir in shots.list_datasets(work_dir):
+        name = dataset_dir.name
+        status = shots.dataset_root_status(dataset_dir)
+        if status == "empty":
+            entries.append(InspectEntry(name=name, status="empty", notes=["empty, skipped"]))
+            continue
+        try:
+            scan = DatasetScan.scan(name, dataset_dir, settings=scan_settings, prepare=False)
+        except DatasetError as exc:
+            entries.append(
+                InspectEntry(name=name, status="failed", notes=[exc.message], error=exc.message)
+            )
+            continue
+        entries.append(
+            InspectEntry(
+                name=name,
+                status=status,
+                pairs=len(scan.pairs),
+                tests=len(scan.test_files),
+                width=scan.width,
+                height=scan.height,
+                dtype=scan.dtype,
+                channels_in=list(scan.channels_in),
+                channels_out=list(scan.channels_out),
+                norm_in=dict(scan.norm_in),
+                norm_out=dict(scan.norm_out),
+                ranges_in=dict(scan.ranges_in),
+                ranges_out=dict(scan.ranges_out),
+                notes=_inspect_notes(scan),
+            )
+        )
+    return entries
+
+
 class CropLoader:
     def __init__(self, dataset: DatasetScan, cache: FrameCache | None = None) -> None:
         self.dataset = dataset

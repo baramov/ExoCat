@@ -124,6 +124,99 @@ def _fmt_norm(value: float) -> str:
     return f"{value:g}"
 
 
+def _wrap_tokens(tokens: list[str], max_width: int | None, separator: str = " ") -> list[str]:
+    if not tokens:
+        return [""]
+    if max_width is None:
+        return [separator.join(tokens)]
+    lines: list[str] = []
+    current = ""
+    for token in tokens:
+        candidate = token if not current else current + separator + token
+        if len(candidate) <= max_width or not current:
+            current = candidate
+        else:
+            lines.append(current)
+            current = token
+    if current:
+        lines.append(current)
+    return lines
+
+
+def _wrap_paragraph(text: str, max_width: int | None) -> list[str]:
+    if max_width is None or len(text) <= max_width:
+        return [text]
+    words = text.split(" ")
+    lines: list[str] = []
+    current = ""
+    for word in words:
+        if len(word) > max_width:
+            if current:
+                lines.append(current)
+                current = ""
+            while len(word) > max_width:
+                lines.append(word[:max_width])
+                word = word[max_width:]
+            current = word
+        elif not current:
+            current = word
+        elif len(current) + 1 + len(word) <= max_width:
+            current += " " + word
+        else:
+            lines.append(current)
+            current = word
+    if current:
+        lines.append(current)
+    return lines or [""]
+
+
+def _format_channel_block(
+    event: ChannelsReported,
+    *,
+    prefix_cols: int,
+    width: int | None,
+) -> list[str]:
+    names_width = None if width is None else max(8, width - prefix_cols - 5)
+    lines: list[str] = []
+    for label, names in (
+        ("in  ", event.channels_in),
+        ("out ", event.channels_out),
+    ):
+        wrapped = _wrap_tokens(names, names_width)
+        lines.append(f"{label} {wrapped[0]}")
+        lines.extend("     " + extra for extra in wrapped[1:])
+    for side, norms in (("in", event.norm_in), ("out", event.norm_out)):
+        entries = [f"{name} {_fmt_norm(value)}" for name, value in norms.items() if value != 1.0]
+        if not entries:
+            continue
+        label = f"norm {side} "
+        entries_width = None if width is None else max(8, width - prefix_cols - len(label))
+        wrapped = _wrap_tokens(entries, entries_width, separator=", ")
+        lines.append(label + wrapped[0])
+        lines.extend(" " * len(label) + extra for extra in wrapped[1:])
+    return lines
+
+
+def format_log_lines(
+    event: Event,
+    *,
+    width: int | None = None,
+    prefix_cols: int = 20,
+) -> list[str]:
+    prefix = f"{event.timestamp}  {event.tag:<9} "
+    indent = " " * len(prefix)
+    if isinstance(event, ChannelsReported):
+        body = _format_channel_block(event, prefix_cols=prefix_cols, width=width)
+    else:
+        available = None if width is None else max(8, width - prefix_cols)
+        body = []
+        for line in event.message.splitlines() or [""]:
+            body.extend(_wrap_paragraph(line, available))
+    output = [prefix + body[0]]
+    output.extend(indent + line for line in body[1:])
+    return output
+
+
 @dataclass(kw_only=True)
 class ModelSelected(Event):
     type_name: ClassVar[str] = "model_selected"

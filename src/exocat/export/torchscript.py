@@ -189,6 +189,24 @@ def _verify_command(args: argparse.Namespace) -> int:
     return verify_command(args)
 
 
+def _pin_command(_args: argparse.Namespace) -> int:
+    import torch
+
+    payload = {
+        "ok": True,
+        "torch": torch.__version__,
+        "pin_ok": torch.__version__.split("+")[0] == "2.7.1",
+        "mps": bool(torch.backends.mps.is_available()),
+        "cuda": bool(torch.cuda.is_available()),
+    }
+    print(json.dumps(payload))
+    return 0
+
+
+def probe_export_env(timeout: float = 120) -> dict[str, Any]:
+    return run_in_export_env(["pin"], timeout=timeout)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="exocat.export.torchscript")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -203,12 +221,15 @@ def main(argv: list[str] | None = None) -> int:
     verify_parser.add_argument("--crops", required=True)
     verify_parser.add_argument("--report", required=False)
     verify_parser.add_argument("--skip-size-matrix", action="store_true")
+    subparsers.add_parser("pin")
     args = parser.parse_args(argv)
     try:
         if args.command == "export":
             return _export_command(args)
         if args.command == "verify":
             return _verify_command(args)
+        if args.command == "pin":
+            return _pin_command(args)
     except Exception as exc:  # pragma: no cover - subprocess boundary
         print(json.dumps({"ok": False, "error": str(exc)}), file=sys.stderr)
         return 1

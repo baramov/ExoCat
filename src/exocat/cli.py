@@ -1,0 +1,440 @@
+"""Command-line entry point for ExoCat."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import platform
+import signal
+import sys
+import threading
+from pathlib import Path
+from typing import Any
+
+from exocat import __version__
+from exocat.config import Settings, apply_cli_overrides, newest_run_record
+from exocat.data import shots
+from exocat.data.dataset import InspectEntry, inspect_datasets
+from exocat.errors import ConfigError, ExoCatError
+from exocat.events import (
+    ChannelsReported,
+    DatasetScanned,
+    ErrorEvent,
+    LogEvent,
+    RunFinished,
+    WarningEvent,
+)
+from exocat.export.torchscript import probe_export_env
+from exocat.training.loop import TrainResult, resume_dataset, train_dataset
+from exocat.ui.plain import PlainReporter
+
+TRAIN_SETTING_FLAGS = (
+    "epochs",
+    "checkpoint_interval",
+    "model_size",
+    "batch_size",
+    "crop_size",
+    "loss_domain",
+    "symlog_b",
+    "perceptual_loss",
+    "perceptual_weights",
+    "ema",
+    "resolution_stages",
+    "cache",
+    "augmentations",
+    "seed",
+    "device",
+    "quality_threshold",
+    "residual",
+)
+
+
+def _add_common(parser: argparse.ArgumentParser, *, suppress_defaults: bool) -> None:
+    def default(value: Any) -> Any:
+        return argparse.SUPPRESS if suppress_defaults else value
+
+    parser.add_argument("--no-tui", action="store_true", default=default(False))
+    parser.add_argument("--json", action="store_true", default=default(False))
+    parser.add_argument("--no-color", action="store_true", default=default(False))
+    parser.add_argument("--ascii", action="store_true", default=default(False))
+
+
+def _add_setting_flags(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--epochs", type=int, default=None)
+    parser.add_argument("--checkpoint-interval", type=int, default=None)
+    parser.add_argument("--model-size", choices=["auto", "S", "M", "L"], default=None)
+    parser.add_argument("--batch-size", default=None)
+    parser.add_argument("--crop-size", type=int, default=None)
+    parser.add_argument("--loss-domain", choices=["symlog", "linear"], default=None)
+    parser.add_argument("--symlog-b", type=float, default=None)
+    parser.add_argument("--perceptual-loss", action=argparse.BooleanOptionalAction, default=None)
+    parser.add_argument("--perceptual-weights", default=None)
+    parser.add_argument("--ema", action=argparse.BooleanOptionalAction, default=None)
+    parser.add_argument("--resolution-stages", action=argparse.BooleanOptionalAction, default=None)
+    parser.add_argument("--cache", action=argparse.BooleanOptionalAction, default=None)
+    parser.add_argument("--augmentations", action=argparse.BooleanOptionalAction, default=None)
+    parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument("--device", choices=["auto", "cpu", "mps", "cuda"], default=None)
+    parser.add_argument("--quality-threshold", type=float, default=None)
+    parser.add_argument("--residual", action=argparse.BooleanOptionalAction, default=None)
+    parser.add_argument(
+        "--channel-class",
+        action="append",
+        metavar="NAME=CLASS",
+        default=None,
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    common_main = argparse.ArgumentParser(add_help=False)
+    _add_common(common_main, suppress_defaults=False)
+    common_sub = argparse.ArgumentParser(add_help=False)
+    _add_common(common_sub, suppress_defaults=True)
+    parser = argparse.ArgumentParser(prog="exocat", parents=[common_main])
+    parser.add_argument("--version", action="version", version=f"exocat {__version__}")
+    subparsers = parser.add_subparsers(dest="command")
+
+    subparsers.add_parser("doctor", parents=[common_sub])
+
+    subparsers.add_parser("inspect", parents=[common_sub])
+
+    train_parser = subparsers.add_parser("train", parents=[common_sub])
+    _add_setting_flags(train_parser)
+    train_parser.add_argument("--only", default=None, metavar="DATASET")
+    train_parser.add_argument("--rebuild-cache", action="store_true")
+
+    resume_parser = subparsers.add_parser("resume", parents=[common_sub])
+    resume_parser.add_argument("dataset")
+    resume_parser.add_argument("--epochs", type=int, default=None)
+    resume_parser.add_argument("--checkpoint-interval", type=int, default=None)
+    resume_parser.add_argument("--rebuild-cache", action="store_true")
+
+    predict_parser = subparsers.add_parser("predict", parents=[common_sub])
+    predict_parser.add_argument("dataset")
+
+    verify_parser = subparsers.add_parser("verify", parents=[common_sub])
+    verify_parser.add_argument("dataset")
+
+    return parser
+
+
+def _work_dir() -> Path:
+    return Path.cwd() / "_work"
+
+
+def _make_reporter(args: argparse.Namespace) -> PlainReporter:
+    return PlainReporter(
+        json_mode=bool(getattr(args, "json", False)),
+        no_color=bool(getattr(args, "no_color", False)),
+    )
+
+
+def _documented_device() -> str:
+    import torch
+
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+def _doctor(args: argparse.Namespace, reporter: PlainReporter) -> int:
+    import OpenImageIO as oiio
+    import torch
+
+    reporter(
+        LogEvent(tag="doctor", message=f"exocat {__version__}, python {platform.python_version()}")
+    )
+    reporter(
+        LogEvent(
+            tag="doctor",
+            message=f"torch {torch.__version__}, device {_documented_device()}",
+        )
+    )
+    reporter(
+        LogEvent(
+            tag="doctor",
+            message=f"openimageio {oiio.VERSION_STRING}, ocio {'yes' if oiio.supportsOpenColorIO else 'no'}",
+        )
+    )
+    pin_ok = False
+    try:
+        pin = probe_export_env()
+        version = str(pin.get("torch", "unknown"))
+        pin_ok = bool(pin.get("pin_ok", version.startswith("2.7.1")))
+        reporter(
+            LogEvent(
+                tag="doctor", message=f"export pin torch {version} {'ok' if pin_ok else 'mismatch'}"
+            )
+        )
+    except ExoCatError as exc:
+        reporter(ErrorEvent(dataset="", message=exc.message, hint=exc.hint))
+    datasets = shots.list_datasets(_work_dir())
+    reporter(LogEvent(tag="doctor", message=f"datasets in _work: {len(datasets)}"))
+    return 0 if pin_ok else 1
+
+
+def _emit_inspect(entries: list[InspectEntry], reporter: PlainReporter) -> None:
+    if not entries:
+        reporter(WarningEvent(dataset="", message="no datasets in _work"))
+        return
+    for entry in entries:
+        if entry.status == "empty":
+            reporter(WarningEvent(dataset=entry.name, message="empty, skipped"))
+            continue
+        if entry.status == "failed":
+            reporter(ErrorEvent(dataset=entry.name, message=entry.error or "failed"))
+            continue
+        reporter(
+            DatasetScanned(
+                dataset=entry.name,
+                pairs=int(entry.pairs or 0),
+                tests=int(entry.tests or 0),
+                width=int(entry.width or 0),
+                height=int(entry.height or 0),
+                dtype=str(entry.dtype or ""),
+            )
+        )
+        reporter(
+            ChannelsReported(
+                dataset=entry.name,
+                channels_in=entry.channels_in,
+                channels_out=entry.channels_out,
+                norm_in=entry.norm_in,
+                norm_out=entry.norm_out,
+            )
+        )
+        for note in entry.notes:
+            reporter(WarningEvent(dataset=entry.name, message=note))
+        for side, ranges in (("in", entry.ranges_in), ("out", entry.ranges_out)):
+            if ranges:
+                text = ", ".join(
+                    f"{name} {low:.4g}..{high:.4g}" for name, (low, high) in ranges.items()
+                )
+                reporter(LogEvent(tag="ranges", message=f"{side} {text}"))
+
+
+def _inspect(args: argparse.Namespace, reporter: PlainReporter) -> int:
+    entries = inspect_datasets(_work_dir())
+    _emit_inspect(entries, reporter)
+    return 0
+
+
+def _parse_channel_classes(values: list[str] | None) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for item in values or []:
+        if "=" not in item:
+            raise ConfigError(f"channel class must look like NAME=CLASS, got {item!r}")
+        name, cls = item.split("=", 1)
+        if not name or cls not in {"colour", "matte", "data"}:
+            raise ConfigError(f"invalid channel class {item!r}")
+        result[name] = cls
+    return result
+
+
+def _setting_overrides(args: argparse.Namespace) -> dict[str, Any]:
+    overrides: dict[str, Any] = {}
+    for name in TRAIN_SETTING_FLAGS:
+        value = getattr(args, name, None)
+        if value is not None:
+            overrides[name] = value
+    classes = _parse_channel_classes(getattr(args, "channel_class", None))
+    if classes:
+        overrides["channel_classes"] = classes
+    return overrides
+
+
+def _sigint_handler(stop_event: threading.Event):
+    state = {"count": 0}
+
+    def handler(_signum, _frame):
+        state["count"] += 1
+        if state["count"] == 1:
+            stop_event.set()
+        else:
+            os._exit(130)
+
+    return handler
+
+
+def _summary(results: list[TrainResult], reporter: PlainReporter) -> int:
+    done = sum(1 for r in results if r.status == "done")
+    failed = sum(1 for r in results if r.status == "failed")
+    skipped = sum(1 for r in results if r.status == "skipped")
+    stopped = sum(1 for r in results if r.status == "stopped")
+    reporter(
+        LogEvent(
+            tag="summary",
+            message=f"{done} done, {failed} failed, {skipped} skipped, {stopped} stopped",
+        )
+    )
+    for result in results:
+        if result.status in {"failed", "skipped"}:
+            reason = result.error.message if result.error is not None else result.message
+            reporter(LogEvent(tag="summary", message=f"{result.status} {result.dataset}: {reason}"))
+    if failed:
+        return 1
+    if stopped:
+        return 130
+    return 0
+
+
+def _train(args: argparse.Namespace, reporter: PlainReporter) -> int:
+    work_dir = _work_dir()
+    all_datasets = shots.list_datasets(work_dir)
+    if args.only:
+        name = args.only
+        selected = [p for p in all_datasets if p.name == name]
+        if not selected:
+            reporter(
+                ErrorEvent(
+                    dataset=name,
+                    message=f"dataset {name!r} not found in _work",
+                    hint="put the dataset folder into _work",
+                )
+            )
+            reporter(
+                RunFinished(
+                    dataset=name, status="failed", reason=f"dataset {name!r} not found in _work"
+                )
+            )
+            return 1
+    else:
+        selected = all_datasets
+    if not selected:
+        reporter(WarningEvent(dataset="", message="no datasets in _work"))
+        return 0
+    try:
+        overrides = _setting_overrides(args)
+        apply_cli_overrides(Settings(), overrides)
+    except ConfigError as exc:
+        reporter(ErrorEvent(dataset="", message=exc.message, hint=exc.hint))
+        return 1
+    stop_event = threading.Event()
+    previous_handler = None
+    try:
+        previous_handler = signal.signal(signal.SIGINT, _sigint_handler(stop_event))
+    except ValueError:  # pragma: no cover - not main thread
+        previous_handler = None
+    results: list[TrainResult] = []
+    try:
+        for dataset_dir in selected:
+            name = dataset_dir.name
+            if shots.dataset_root_status(dataset_dir) == "empty":
+                reporter(WarningEvent(dataset=name, message="no EXR files, skipped"))
+                reporter(RunFinished(dataset=name, status="skipped", reason="no EXR files"))
+                results.append(TrainResult(dataset=name, status="skipped", message="no EXR files"))
+                continue
+            newest = newest_run_record(dataset_dir / "output", name)
+            base = newest[0].settings if newest is not None else Settings()
+            try:
+                settings = apply_cli_overrides(base, overrides)
+            except ConfigError as exc:
+                reporter(ErrorEvent(dataset=name, message=exc.message, hint=exc.hint))
+                reporter(RunFinished(dataset=name, status="failed", reason=exc.message))
+                results.append(
+                    TrainResult(
+                        dataset=name,
+                        status="failed",
+                        error=exc,
+                        message=exc.message,
+                    )
+                )
+                continue
+            result = train_dataset(
+                name,
+                dataset_dir,
+                settings,
+                emit=reporter,
+                stop_event=stop_event,
+                rebuild_cache=bool(args.rebuild_cache),
+            )
+            results.append(result)
+    finally:
+        if previous_handler is not None:
+            signal.signal(signal.SIGINT, previous_handler)
+    return _summary(results, reporter)
+
+
+def _resume(args: argparse.Namespace, reporter: PlainReporter) -> int:
+    dataset_dir = _work_dir() / args.dataset
+    if not dataset_dir.is_dir():
+        reporter(
+            ErrorEvent(
+                dataset=args.dataset,
+                message=f"dataset {args.dataset!r} not found in _work",
+            )
+        )
+        return 1
+    stop_event = threading.Event()
+    previous_handler = None
+    try:
+        previous_handler = signal.signal(signal.SIGINT, _sigint_handler(stop_event))
+    except ValueError:  # pragma: no cover - not main thread
+        previous_handler = None
+    try:
+        result = resume_dataset(
+            args.dataset,
+            dataset_dir,
+            epochs=args.epochs,
+            checkpoint_interval=args.checkpoint_interval,
+            emit=reporter,
+            stop_event=stop_event,
+            rebuild_cache=bool(args.rebuild_cache),
+        )
+    finally:
+        if previous_handler is not None:
+            signal.signal(signal.SIGINT, previous_handler)
+    return _summary([result], reporter)
+
+
+def _default_command(args: argparse.Namespace, reporter: PlainReporter) -> int:
+    if bool(getattr(args, "no_tui", False)) or bool(getattr(args, "json", False)):
+        reporter.write_raw(
+            "exocat: interactive TUI disabled; use one of: doctor, inspect, train, resume, predict, verify"
+        )
+        return 0
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        reporter.write_raw(
+            "exocat: not a terminal; use one of: doctor, inspect, train, resume, predict, verify"
+        )
+        return 0
+    from exocat.ui.tui.app import run_tui
+
+    return run_tui(
+        work_dir=_work_dir(),
+        no_color=bool(getattr(args, "no_color", False)),
+        ascii_mode=bool(getattr(args, "ascii", False)),
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    reporter = _make_reporter(args)
+    try:
+        if args.command == "doctor":
+            return _doctor(args, reporter)
+        if args.command == "inspect":
+            return _inspect(args, reporter)
+        if args.command == "train":
+            return _train(args, reporter)
+        if args.command == "resume":
+            return _resume(args, reporter)
+        if args.command == "predict":
+            from exocat.predict import run_predict_cli
+
+            return run_predict_cli(args.dataset, reporter=reporter, work_dir=_work_dir())
+        if args.command == "verify":
+            from exocat.export.verify import run_verify_cli
+
+            return run_verify_cli(args.dataset, reporter=reporter, work_dir=_work_dir())
+        return _default_command(args, reporter)
+    except ExoCatError as exc:
+        reporter(ErrorEvent(dataset="", message=exc.message, hint=exc.hint))
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

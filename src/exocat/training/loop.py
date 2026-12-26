@@ -45,6 +45,7 @@ from exocat.events import (
     RunFinished,
     TrainingConfig,
     WarningEvent,
+    format_log_lines,
 )
 from exocat.models.wrapper import ModelSpec
 from exocat.training import checkpoint, dist
@@ -181,22 +182,9 @@ def _append_log_event(path: Path, event: Event) -> None:
     if isinstance(event, ProgressEvent):
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    message = event.message
-    if isinstance(event, ChannelsReported):
-        lines = []
-        for line in message.splitlines():
-            if line.startswith("in "):
-                lines.append("in   " + line[3:])
-            elif line.startswith("out "):
-                lines.append("out  " + line[4:])
-            else:
-                lines.append(line)
-    else:
-        lines = message.splitlines() or [""]
+    lines = format_log_lines(event, width=88)
     with path.open("a", encoding="utf-8") as handle:
-        handle.write(f"{event.timestamp}  {event.tag:<9} {lines[0]}\n")
-        for extra in lines[1:]:
-            handle.write(" " * 20 + extra + "\n")
+        handle.write("\n".join(lines) + "\n")
 
 
 def _emit(
