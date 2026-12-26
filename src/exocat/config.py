@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from dataclasses import dataclass, field, fields, replace
 from datetime import datetime
 from pathlib import Path
@@ -13,6 +14,7 @@ from exocat.contract import CHANNEL_CLASSES, DEVICES, LOSS_DOMAINS, MODEL_SIZES
 from exocat.errors import ConfigError
 
 MAX_BATCH_SIZE = 32
+SETTINGS_FILENAME = "settings.json"
 
 
 def _check(condition: bool, message: str) -> None:
@@ -357,6 +359,34 @@ def _suffix_sort_key(suffix: str) -> tuple[str, int]:
     base = "_".join(parts[:2]) if len(parts) >= 2 else suffix
     counter = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else 1
     return base, counter
+
+
+def dataset_settings_path(dataset_dir: Path) -> Path:
+    return dataset_dir / SETTINGS_FILENAME
+
+
+def load_dataset_settings(dataset_dir: Path) -> Settings | None:
+    path = dataset_settings_path(dataset_dir)
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return None
+        settings = Settings.from_dict(data)
+        settings.validate()
+        return settings
+    except (OSError, json.JSONDecodeError, TypeError, ConfigError):
+        return None
+
+
+def save_dataset_settings(dataset_dir: Path, settings: Settings) -> None:
+    settings.validate()
+    path = dataset_settings_path(dataset_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(settings.to_dict(), indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
 
 
 def newest_run_record(output_dir: Path, dataset: str) -> tuple[RunRecord, Path] | None:

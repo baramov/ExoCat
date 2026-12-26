@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from exocat.config import RunRecord, Settings
+from exocat.config import RunRecord, Settings, load_dataset_settings
 from exocat.data import exr
 from exocat.ui.tui.app import Canvas, ExoCatApp
 
@@ -124,7 +124,7 @@ def test_tui_navigation_help_palette_and_quit():
     asyncio.run(scenario())
 
 
-def test_tui_setup_edit_copy_and_quit_confirmation():
+def test_tui_setup_edit_copy_and_persistence():
     async def scenario():
         root = make_workdir()
         create_dataset(root, "shot01")
@@ -153,7 +153,7 @@ def test_tui_setup_edit_copy_and_quit_confirmation():
             await pilot.pause(0.1)
             assert rows[0].settings.epochs == 501
             assert rows[0].edited is True
-            assert "shot01" in app.state.dirty_datasets
+            assert load_dataset_settings(root / "_work" / "shot01").epochs == 501
             await pilot.press("down")
             await pilot.pause(0.1)
             assert app.state.setup_form_focus is True
@@ -165,7 +165,7 @@ def test_tui_setup_edit_copy_and_quit_confirmation():
             await pilot.pause(0.1)
             assert rows[1].settings == rows[0].settings
             assert rows[1].edited is True
-            assert app.state.dirty_datasets == {"shot01", "shot02"}
+            assert load_dataset_settings(root / "_work" / "shot02").epochs == 501
             await pilot.press("1")
             await pilot.press("2")
             await pilot.pause(0.1)
@@ -183,25 +183,28 @@ def test_tui_setup_edit_copy_and_quit_confirmation():
             await pilot.press("down")
             await pilot.pause(0.1)
             assert app.state.setup_selected == 1
+            saved = load_dataset_settings(root / "_work" / "shot01")
+            assert saved is not None and saved.epochs == 2
             await pilot.press("escape")
             await pilot.pause(0.1)
             assert type(app.screen).__name__ == "StartScreen"
             await pilot.press("q")
-            await pilot.pause(0.2)
-            assert type(app.screen).__name__ == "ConfirmQuitScreen"
-            confirm_lines = app.screen.query_one(Canvas).plain_lines
-            assert any("unsaved settings" in line for line in confirm_lines)
-            assert any("press y to quit" in line for line in confirm_lines)
-            await pilot.press("n")
-            await pilot.pause(0.1)
-            assert type(app.screen).__name__ == "StartScreen"
-            await pilot.press("q")
-            await pilot.pause(0.2)
-            assert type(app.screen).__name__ == "ConfirmQuitScreen"
-            assert app.screen.query_one(Canvas).plain_lines
-            await pilot.press("y")
             await pilot.pause(0.1)
         assert app.return_code == 0
+        reopened = ExoCatApp(work_dir=root / "_work")
+        async with reopened.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await pilot.press(*list("/train"), "enter")
+            await pilot.pause(0.2)
+            restored = reopened.state.setup_rows
+            assert restored[0].settings.epochs == 2
+            assert restored[1].settings.epochs == 501
+            assert restored[0].edited is True
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert reopened.return_code == 0
 
     asyncio.run(scenario())
 
@@ -355,22 +358,24 @@ def test_setup_digit_entry_and_crop_size_steps():
             await pilot.press("9")
             await pilot.pause(0.1)
             assert rows[0].settings.crop_size == 256
+            saved = load_dataset_settings(root / "_work" / "shot01")
+            assert saved is not None
+            assert saved.epochs == 10 and saved.checkpoint_interval == 25
+            assert saved.crop_size == 256
             await pilot.press("escape")
             await pilot.pause(0.1)
             await pilot.press("q")
-            await pilot.pause(0.2)
-            if type(app.screen).__name__ == "ConfirmQuitScreen":
-                await pilot.press("y")
-                await pilot.pause(0.1)
+            await pilot.pause(0.1)
         assert app.return_code == 0
 
     asyncio.run(scenario())
 
 
-def test_setup_edits_survive_escape_and_cancelled_quit():
+def test_setup_settings_persist_and_ctrl_r_resets_selected():
     async def scenario():
         root = make_workdir()
         create_dataset(root, "shot01")
+        create_dataset(root, "shot02")
         app = ExoCatApp(work_dir=root / "_work")
         async with app.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
@@ -379,30 +384,46 @@ def test_setup_edits_survive_escape_and_cancelled_quit():
             await pilot.press("tab", "1", "0")
             await pilot.pause(0.1)
             assert app.state.setup_rows[0].settings.epochs == 10
-            assert app.state.dirty_datasets == {"shot01"}
+            assert load_dataset_settings(root / "_work" / "shot01").epochs == 10
+            await pilot.press("ctrl+a")
+            await pilot.pause(0.1)
+            assert load_dataset_settings(root / "_work" / "shot02").epochs == 10
+            await pilot.press("down")
+            await pilot.pause(0.1)
+            assert app.state.setup_selected == 1
+            await pilot.press("ctrl+r")
+            await pilot.pause(0.1)
+            assert app.state.setup_rows[1].settings == Settings()
+            assert app.state.setup_rows[1].edited is False
+            assert load_dataset_settings(root / "_work" / "shot02") == Settings()
+            assert load_dataset_settings(root / "_work" / "shot01").epochs == 10
             await pilot.press("escape")
             await pilot.pause(0.1)
             assert type(app.screen).__name__ == "StartScreen"
             await pilot.press("q")
-            await pilot.pause(0.1)
-            assert type(app.screen).__name__ == "ConfirmQuitScreen"
-            await pilot.press("n")
-            await pilot.pause(0.1)
-            assert type(app.screen).__name__ == "StartScreen"
-            await pilot.press(*list("/train"), "enter")
-            await pilot.pause(0.2)
-            assert type(app.screen).__name__ == "SetupScreen"
-            assert app.state.setup_rows[0].settings.epochs == 10
-            assert app.state.setup_rows[0].edited is True
-            assert app.state.dirty_datasets == {"shot01"}
-            lines = app.screen.query_one(Canvas).plain_lines
-            assert any("*" in line and "shot01" in line for line in lines)
-            await pilot.press("escape")
-            await pilot.pause(0.1)
-            await pilot.press("q")
-            await pilot.pause(0.1)
-            await pilot.press("y")
             await pilot.pause(0.1)
         assert app.return_code == 0
+        reopened = ExoCatApp(work_dir=root / "_work")
+        async with reopened.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await pilot.press(*list("/train"), "enter")
+            await pilot.pause(0.2)
+            rows = reopened.state.setup_rows
+            assert rows[0].settings.epochs == 10
+            assert rows[0].edited is True
+            assert rows[1].settings == Settings()
+            assert rows[1].edited is False
+            lines = reopened.screen.query_one(Canvas).plain_lines
+            assert any("*" in line and "shot01" in line for line in lines)
+            await pilot.press("ctrl+r")
+            await pilot.pause(0.1)
+            assert rows[0].settings == Settings()
+            assert rows[0].edited is False
+            assert load_dataset_settings(root / "_work" / "shot01") == Settings()
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert reopened.return_code == 0
 
     asyncio.run(scenario())

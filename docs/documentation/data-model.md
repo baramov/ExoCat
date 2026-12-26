@@ -7,6 +7,7 @@ The only writable dataset root is `_work/`.
 
 ```
 _work/<dataset>/
+  settings.json                           persisted per-dataset run settings (written on TUI edit/train)
   input/                                  created on first train; root EXRs are moved here
     <prefix>_in_<frame>.exr
     <prefix>_gt_<frame>.exr

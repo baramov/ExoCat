@@ -20,7 +20,7 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
   `#E6C36A`, error `#F08A8A`. Background stays transparent; `--no-color` disables styling.
 - **Screens** are Textual `Screen` subclasses (`StartScreen`, `SetupScreen`, `ResumeScreen`,
   `InspectScreen`, `TrainingScreen`, `DoneScreen`, `ErrorScreen`, `PreviewsScreen`, `LogScreen`) plus
-  `ModalScreen`s `HelpScreen` and `ConfirmQuitScreen`. Keys are handled in `CanvasScreen.on_key` and
+  `ModalScreen` `HelpScreen`. Keys are handled in `CanvasScreen.on_key` and
   dispatched through `ExoCatApp.handle_key`; the app also provides a Textual command palette
   (`Ctrl+P`) with its own provider.
 - **Text input** is rendered inside the screens at mockup positions (no separate Textual `Input`
@@ -47,15 +47,18 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
 
 ## Run setup and resume
 
-- Setup rows are built from datasets in `_work/`: settings pre-fill from the newest run record if
-  present else defaults; status is `empty`, `new exr`, `ready`, `done` or `failed`; pairs/test/size
-  come from a fast file-header summary without full decode.
-- Editing marks the row with `*` and adds its name to `dirty_datasets`; settings live only in the
-  TUI session until a run starts. `Ctrl+A` deep-copies the selected row settings to all rows.
-- Starting validates every non-empty row and clears dirty marks; training launches in the worker.
+- Setup rows are built from datasets in `_work/`: settings load from `_work/<dataset>/settings.json`
+  if present, else from the newest run record, else defaults; status is `empty`, `new exr`, `ready`,
+  `done` or `failed`; pairs/test/size come from a fast file-header summary without full decode.
+- Edits are persisted to `_work/<dataset>/settings.json` atomically on every change, so they survive
+  leaving the screen, quitting and restarting the app; rows whose settings differ from defaults are
+  marked `*`. `Ctrl+A` deep-copies the selected row settings to all rows; `Ctrl+R` resets the
+  selected row to defaults and persists them. Training start also saves the chosen settings for each
+  trained dataset, and resume updates the persisted epochs/interval.
+- Starting validates every non-empty row; training launches in the worker.
 - `resume` loads the newest run record and checkpoint, shows old epochs as `(was N)`, allows editing
   only epochs and checkpoint interval, and validates the new target against the checkpoint epoch.
-- If the user quits while dirty settings were never used, `ConfirmQuitScreen` asks for `y`/`n`.
+- Quitting is immediate; there are no unsaved settings to confirm because every edit is on disk.
 
 ## Training dashboard and keys
 

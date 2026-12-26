@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import threading
 import time
 from dataclasses import replace
@@ -14,8 +15,10 @@ import torch.nn as nn
 from exocat.config import (
     RunRecord,
     Settings,
+    load_dataset_settings,
     newest_run_record,
     record_filename,
+    save_dataset_settings,
     validate_resume_change,
 )
 from exocat.contract import format_timestamp
@@ -290,6 +293,9 @@ def train_dataset(
             )
         effective = replace(effective, device=_device_kind(ctx.device))
         effective.validate()
+        if dist.is_main(ctx):
+            with contextlib.suppress(OSError, ConfigError):
+                save_dataset_settings(dataset_dir, settings)
         output_dir = _create_output_paths(dataset_dir)
         suffix = RunRecord.next_suffix(output_dir, format_timestamp())
         record_path = output_dir / record_filename(dataset, suffix)
@@ -451,6 +457,18 @@ def resume_dataset(
         record.settings = settings
         if dist.is_main(ctx):
             record.save(record_path)
+            saved = load_dataset_settings(dataset_dir)
+            persisted = (
+                replace(
+                    saved,
+                    epochs=settings.epochs,
+                    checkpoint_interval=settings.checkpoint_interval,
+                )
+                if saved is not None
+                else settings
+            )
+            with contextlib.suppress(OSError, ConfigError):
+                save_dataset_settings(dataset_dir, persisted)
         _seed_everything(settings.seed)
         log_path = output_dir / f"train_{suffix}.log"
         metrics_path = output_dir / f"metrics_{suffix}.csv"

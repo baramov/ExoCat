@@ -26,7 +26,7 @@ uv run pytest -q -m "not slow and not gpu and not model_eval and not nuke"
 - `tests/pipeline/`: export in torch 2.7.1 with light check, training loop (checkpoints, last epoch,
   soft stop, resume, cache, EMA, OOM batch reduction), CLI (doctor, inspect, train, resume, failed
   dataset summary, JSON mode), predict, verify gates, Textual TUI flows (navigation, setup editing,
-  dirty quit confirmation, end-to-end training done screen, previews, resume screen, soft stop), DDP
+  settings persistence and reset, immediate quit, end-to-end training done screen, previews, resume screen, soft stop), DDP
   two-process CPU gloo parity (`slow`), L-model forward (`slow`).
 - `tests_nuke/`: `test_nuke_parity.py` (marker `nuke`) trains a tiny fixture, runs `predict`, invokes
   `/Applications/Nuke17.0v4/.../Nuke17.0 -t run_inference_parity.py` to create a `.cat` via

@@ -235,38 +235,6 @@ class HelpScreen(ModalScreen[None]):
             event.stop()
 
 
-class ConfirmQuitScreen(ModalScreen[None]):
-    def __init__(self, datasets: list[str]) -> None:
-        super().__init__()
-        self.datasets = datasets
-
-    def compose(self) -> ComposeResult:
-        yield Canvas()
-
-    def on_mount(self) -> None:
-        self.query_one(Canvas).focus()
-        self.call_after_refresh(self.refresh_screen)
-
-    def refresh_screen(self) -> None:
-        app = self.app  # type: ignore[assignment]
-        width = app.size.width
-        n = len(self.datasets)
-        message = f"{n} dataset(s) have unsaved settings that were never used."
-        hint = "Quit anyway? press y to quit, n or esc to cancel"
-        lines = w.render_error(
-            w.ErrorState("quit", message, hint, ascii_mode=app.state.ascii_mode), width=width
-        )
-        self.query_one(Canvas).set_lines(lines)
-
-    def on_key(self, event: events.Key) -> None:
-        if event.key in {"y"} or getattr(event, "character", "") == "y":
-            self.app.exit(0)
-            event.stop()
-        elif event.key in {"n", "escape"} or getattr(event, "character", "") == "n":
-            self.app.pop_screen()
-            event.stop()
-
-
 def _top_border(label: str, width: int) -> str:
     from rich.cells import cell_len
 

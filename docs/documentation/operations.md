@@ -86,6 +86,8 @@ The export project is needed for any test or command that scripts or verifies a 
 ## Observability and artifacts
 
 - Console: plain fixed-column events or JSON lines; TUI screens and log pane.
+- Per dataset in `<dataset>/`: `settings.json` with the current run settings (updated immediately on
+  TUI edits and on train/resume).
 - Per run in `<dataset>/output/`: run record JSON, metrics CSV, training log, checkpoints, `.pt`
   files, contact sheets, previews.
 - `exocat doctor` reports versions, device, OIIO/OCIO availability and export pin.

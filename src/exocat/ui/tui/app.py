@@ -46,7 +46,6 @@ class AppState:
     resume_record: RunRecord | None = None
     resume_current_epoch: int = 0
     log_screen_state: tuple[str, str, list[Event]] | None = None
-    dirty_datasets: set[str] = field(default_factory=set)
     focus_log: bool = False
     edit_buffer: str = ""
     last_results: list[loop.TrainResult] = field(default_factory=list)

@@ -191,6 +191,8 @@ def _bottom_border(width: int, left: str = "", right: str = "") -> str:
     if not left and not right:
         return "╰" + "─" * max(0, width - 2) + "╯"
     if not right:
+        available = max(0, width - 5)
+        left = fit_tail(left, available, ellipsis="…").rstrip()
         prefix = "╰─ " + left + " "
         fill = max(0, width - cell_len(prefix) - 1)
         return prefix + "─" * fill + "╯"
@@ -433,10 +435,13 @@ def render_setup(state: SetupState, *, width: int = 92) -> list[str]:
     if state.form_focus:
         footer = (
             f"↑↓ dataset {g['separator']} ←→ field {g['separator']} space/+/- change "
-            f"{g['separator']} digits type {g['separator']} enter start {g['separator']} esc cancel"
+            f"{g['separator']} ctrl+r reset {g['separator']} enter start {g['separator']} esc"
         )
     else:
-        footer = f"↑↓ dataset {g['separator']} tab settings {g['separator']} ctrl+a copy to all {g['separator']} enter start {g['separator']} esc cancel"
+        footer = (
+            f"↑↓ dataset {g['separator']} tab settings {g['separator']} ctrl+a copy "
+            f"{g['separator']} ctrl+r reset {g['separator']} enter start {g['separator']} esc"
+        )
     lines = [_top_border(f"exocat ─ {title}", width)]
     lines.extend(_box_line(line, width) for line in table)
     lines.append(_divider(width))
@@ -948,7 +953,7 @@ HELP_KEYS = [
     ("ctrl+l", "focus log"),
     ("tab", "next panel"),
     ("ctrl+a", "copy settings to all datasets"),
-    ("ctrl+r", "resume last run"),
+    ("ctrl+r", "reset settings / resume on done"),
     ("↑↓", "select dataset"),
     ("?", "this help"),
     ("q", "quit"),

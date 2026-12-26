@@ -85,9 +85,9 @@ Each dataset has its own settings, selected on the TUI run setup screen:
 * the screen lists datasets with status and a settings summary; `↑↓` selects a dataset, `tab`
   moves between the list and the form, `ctrl+a` copies the selected settings to all datasets,
   `enter` starts, `esc` cancels;
-* settings are prefilled from the dataset's newest run record if one exists, otherwise defaults;
-* edited datasets are marked `*`; unsaved settings live only in the TUI session and the TUI asks
-  before quitting if edited settings were never used;
+* settings load from `_work/<dataset>/settings.json` if present, otherwise from the newest run record,
+  otherwise defaults; every edit is saved there immediately and survives quitting/restarting;
+  `ctrl+r` resets the selected dataset settings to defaults; datasets differing from defaults show `*`;
 * the form covers epochs, checkpoint interval, model size, batch size, crop size, loss domain,
   symlog b, perceptual loss, EMA, resolution stages, cache, augmentations, seed and device;
 * settings are locked while a run is active; resume edits only epoch count and checkpoint interval.
@@ -119,8 +119,9 @@ command trains:
 Plus `train --only <dataset>`, `--rebuild-cache` on train/resume, and for `resume` only `--epochs`,
 `--checkpoint-interval` and `--rebuild-cache`.
 
-The effective settings of each run are written to its run record
-`<dataset>/output/<dataset>_<timestamp>.json` when the run starts. There is no separate config file.
+The current settings of each dataset live in `_work/<dataset>/settings.json`; the effective settings
+of each run are also written to its run record `<dataset>/output/<dataset>_<timestamp>.json` when the
+run starts.
 
 ### Command line
 
@@ -145,7 +146,8 @@ Run `exocat` in an interactive terminal. The start screen shows the logo and com
 starts a slash command input. The interface has a run setup screen, inspect table, training
 dashboard (log pane, progress, datasets panel, hardware), done table, error box, previews list and
 help overlay. Keys: `ctrl+c`, `ctrl+p` command palette, `ctrl+l` log, `tab` next panel, `ctrl+a`
-copy settings, `ctrl+r` resume on done, `↑↓`, `enter`, `esc`, `?`, `q`. Slash commands: `/inspect`,
+copy settings, `ctrl+r` reset setup settings / resume on done, `↑↓`, `enter`, `esc`, `?`, `q`. Slash
+commands: `/inspect`,
 `/train`, `/resume <dataset>`, `/predict <dataset>`, `/verify <dataset>`, `/stop`, `/preview`,
 `/help`, `/quit`. Mouse is not supported. All interface text is English.
 

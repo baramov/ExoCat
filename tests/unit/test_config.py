@@ -4,6 +4,8 @@ from exocat.config import (
     RunRecord,
     Settings,
     apply_cli_overrides,
+    load_dataset_settings,
+    save_dataset_settings,
     validate_resume_change,
 )
 from exocat.errors import ConfigError
@@ -142,3 +144,15 @@ def test_run_suffix_counter_avoids_overwrite(tmp_path):
     assert RunRecord.next_suffix(tmp_path, "20261226_183520") == "20261226_183520_2"
     (tmp_path / "shot01_20261226_183520_2.json").write_text("{}")
     assert RunRecord.next_suffix(tmp_path, "20261226_183520") == "20261226_183520_3"
+
+
+def test_dataset_settings_roundtrip_and_corrupt_fallback(tmp_path):
+    assert load_dataset_settings(tmp_path) is None
+    settings = Settings(epochs=12, crop_size=512, model_size="M")
+    save_dataset_settings(tmp_path, settings)
+    assert (tmp_path / "settings.json").is_file()
+    assert load_dataset_settings(tmp_path) == settings
+    (tmp_path / "settings.json").write_text("{not json", encoding="utf-8")
+    assert load_dataset_settings(tmp_path) is None
+    (tmp_path / "settings.json").write_text('{"unknown": 1}', encoding="utf-8")
+    assert load_dataset_settings(tmp_path) is None

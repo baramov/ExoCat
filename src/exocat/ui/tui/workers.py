@@ -11,7 +11,12 @@ from pathlib import Path
 from typing import Any
 
 from exocat import __version__
-from exocat.config import Settings, newest_run_record, validate_resume_change
+from exocat.config import (
+    Settings,
+    load_dataset_settings,
+    newest_run_record,
+    validate_resume_change,
+)
 from exocat.contract import parse_shot_filename
 from exocat.data import exr, shots
 from exocat.data.dataset import inspect_datasets
@@ -80,17 +85,7 @@ class SessionActionsMixin:
             self.push_error("", "a training run is active")
             return
         self._refresh_datasets()
-        dirty = {
-            row.name: row for row in self.state.setup_rows if row.name in self.state.dirty_datasets
-        }
-        rows = []
-        for name in self.state.datasets:
-            row = self._build_setup_row(name)
-            previous = dirty.get(name)
-            if previous is not None:
-                row.settings = copy.deepcopy(previous.settings)
-                row.edited = previous.edited
-            rows.append(row)
+        rows = [self._build_setup_row(name) for name in self.state.datasets]
         self.state.setup_rows = rows
         self.state.setup_selected = 0
         self.state.setup_form_focus = False
@@ -102,7 +97,13 @@ class SessionActionsMixin:
         status = shots.dataset_root_status(dataset_dir)
         output_dir = dataset_dir / "output"
         newest = newest_run_record(output_dir, name)
-        settings = newest[0].settings if newest is not None else Settings()
+        saved = load_dataset_settings(dataset_dir)
+        if saved is not None:
+            settings = saved
+        elif newest is not None:
+            settings = newest[0].settings
+        else:
+            settings = Settings()
         if status == "empty":
             status_label = "empty"
         elif newest is not None and newest[0].status == "completed":
@@ -127,7 +128,7 @@ class SessionActionsMixin:
             height=height,
             settings=copy.deepcopy(settings),
             device=device,
-            edited=False,
+            edited=settings != Settings(),
         )
 
     def _quick_summary(
@@ -168,11 +169,7 @@ class SessionActionsMixin:
                 except ConfigError as exc:
                     self.push_error(row.name, exc.message, exc.hint)
                     return
-        started = [row for row in rows]
-        self.state.dirty_datasets.clear()
-        for row in rows:
-            row.edited = False
-        self.begin_training(started)
+        self.begin_training(rows)
 
     def begin_training(self, rows: list[w.SetupRow]) -> None:
         self.running = True

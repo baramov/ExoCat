@@ -52,7 +52,7 @@ SETUP3 = [
     "│     flip 0.5 · rot90 0.5 · exposure ±1 stop 0.5                                          │",
     "│                                                                                          │",
     "│ >                                                                                        │",
-    "╰─ ↑↓ dataset · tab settings · ctrl+a copy to all · enter start · esc cancel ──────────────╯",
+    "╰─ ↑↓ dataset · tab settings · ctrl+a copy · ctrl+r reset · enter start · esc ─────────────╯",
 ]
 SETUP20 = [
     "╭─ exocat ─ SETUP · 20 datasets in _work ──────────────────────────────────────────────────╮",
@@ -74,7 +74,7 @@ SETUP20 = [
     "│     flip 0.5 · rot90 0.5 · exposure ±1 stop 0.5                                          │",
     "│                                                                                          │",
     "│ >                                                                                        │",
-    "╰─ ↑↓ dataset · tab settings · ctrl+a copy to all · enter start · esc cancel ──────────────╯",
+    "╰─ ↑↓ dataset · tab settings · ctrl+a copy · ctrl+r reset · enter start · esc ─────────────╯",
 ]
 RESUME = [
     "╭─ exocat ─ RESUME · shot07 · run 20261226_183520 ─────────────────────────────────────────╮",
@@ -188,7 +188,7 @@ HELP = [
     "│ ctrl+l    focus log                                      │ /resume <dataset>             │",
     "│ tab       next panel                                     │ /predict <dataset>            │",
     "│ ctrl+a    copy settings to all datasets                  │ /verify <dataset>             │",
-    "│ ctrl+r    resume last run                                │ /preview                      │",
+    "│ ctrl+r    reset settings / resume on done                │ /preview                      │",
     "│ ↑↓        select dataset                                 │ /quit                         │",
     "│ ?         this help                                      │                               │",
     "│ q         quit                                           │                               │",

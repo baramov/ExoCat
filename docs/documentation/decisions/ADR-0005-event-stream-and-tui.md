@@ -21,7 +21,7 @@ command palette and async updates. The core must not depend on the interface.
 - The Textual app renders those lines through a single focusable `Canvas` widget using Rich `Text`
   with no-wrap; styling is applied by `style_lines` using the approved palette, disabled by
   `--no-color`. Terminal background stays transparent.
-- Each flow is a Textual `Screen` (or `ModalScreen` for help/quit confirmation); key dispatch lives in
+- Each flow is a Textual `Screen` (`ModalScreen` for help); key dispatch lives in
   the app state machine for list/form navigation, digit/arrow editing, slash commands and palette.
 - Training/inspect/verify/predict run in worker threads and push tagged tuples to a `queue.Queue`;
   a 0.1 s timer drains the queue and refreshes the UI (≤10 redraws/s), keeping the event log bounded
@@ -33,5 +33,8 @@ command palette and async updates. The core must not depend on the interface.
 - Mockup correctness is directly testable without a terminal or screenshot comparison.
 - Some Textual widgets (DataTable, Input, RichLog, ProgressBar, Sparkline) are not used for layout;
   Textual is still the screen/runtime/palette/key infrastructure and tests use `App.run_test`.
-- Screen edits and dirty tracking live in `AppState`; settings are persisted only by run records when
-  a run starts, matching the session-only settings rule.
+- Screen edits are persisted immediately to `_work/<dataset>/settings.json` and never discarded on
+  screen leave or app quit; `Ctrl+R` on the setup screen resets the selected dataset to defaults.
+  Run records still store effective settings for each run, and resume keeps the persisted settings
+  in sync for epochs and checkpoint interval. (Revised after user feedback replacing session-only
+  settings and the quit confirmation.)

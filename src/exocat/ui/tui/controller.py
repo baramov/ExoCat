@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import os
 import subprocess
@@ -13,12 +14,11 @@ from typing import Any
 from textual import events
 from textual.screen import ModalScreen
 
-from exocat.config import Settings
+from exocat.config import Settings, save_dataset_settings
 from exocat.errors import ConfigError
 from exocat.ui.tui import widgets as w
 from exocat.ui.tui.screens import (
     CanvasScreen,
-    ConfirmQuitScreen,
     DoneScreen,
     ErrorScreen,
     HelpScreen,
@@ -59,7 +59,7 @@ CROP_STEPS = (32, 64, 128, 256, 512, 1024)
 class KeyActionsMixin:
     def refresh_all(self) -> None:
         for screen in self.screen_stack:
-            if isinstance(screen, (CanvasScreen, HelpScreen, ConfirmQuitScreen)):
+            if isinstance(screen, (CanvasScreen, HelpScreen)):
                 screen.refresh_screen()
 
     def screen_changed(self, screen: CanvasScreen) -> None:
@@ -92,10 +92,6 @@ class KeyActionsMixin:
 
     def request_quit(self) -> None:
         if self.running:
-            return
-        if self.state.dirty_datasets:
-            self.push_screen(ConfirmQuitScreen(sorted(self.state.dirty_datasets)))
-            self.call_after_refresh(self.refresh_all)
             return
         self.exit(0)
 
@@ -267,9 +263,12 @@ class KeyActionsMixin:
                 self.state.edit_buffer = ""
                 self.refresh_all()
             return True
-        if key == "ctrl+a":
+        if key in {"ctrl+a", "ctrl+r"}:
             if not self.running and self.state.setup_rows:
-                self._copy_settings_to_all()
+                if key == "ctrl+a":
+                    self._copy_settings_to_all()
+                else:
+                    self._reset_selected_settings()
             return True
         if key in {"up", "down"} and not self.running:
             self._navigate_setup(key)
@@ -300,13 +299,29 @@ class KeyActionsMixin:
         rows = self.state.setup_rows
         if not rows:
             return
-        source = rows[self.state.setup_selected].settings
+        source = copy.deepcopy(rows[self.state.setup_selected].settings)
+        defaults = Settings()
         for index, row in enumerate(rows):
-            if index != self.state.setup_selected:
+            if index != self.state.setup_selected and row.settings != source:
                 row.settings = copy.deepcopy(source)
-                row.edited = True
-                self.state.dirty_datasets.add(row.name)
+                row.edited = source != defaults
+                self._save_row_settings(row)
         self.refresh_all()
+
+    def _reset_selected_settings(self) -> None:
+        row = self.state.setup_rows[self.state.setup_selected]
+        row.settings = Settings()
+        row.edited = False
+        self.state.edit_buffer = ""
+        self._save_row_settings(row)
+        self.refresh_all()
+
+    def _save_row_settings(self, row: w.SetupRow) -> None:
+        dataset_dir = self._dataset_dir(row.name)
+        if dataset_dir is None:
+            return
+        with contextlib.suppress(OSError, ConfigError):
+            save_dataset_settings(dataset_dir, row.settings)
 
     def _handle_setup_edit(self, key: str, char: str | None) -> bool:
         rows = self.state.setup_rows
@@ -412,8 +427,8 @@ class KeyActionsMixin:
         changed = settings != row.settings
         row.settings = settings
         if changed:
-            row.edited = True
-            self.state.dirty_datasets.add(row.name)
+            row.edited = settings != Settings()
+            self._save_row_settings(row)
         self.refresh_all()
 
     def _handle_resume_key(self, screen: ResumeScreen, key: str, char: str | None) -> bool:

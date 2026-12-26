@@ -36,9 +36,10 @@ All setting fields in [data-model.md](data-model.md#settings) have matching flag
 `--residual/--no-residual`, and repeatable `--channel-class NAME=CLASS`. Also `--only DATASET` and
 `--rebuild-cache`.
 
-Base settings for each dataset are taken from its newest run record if one exists, otherwise from
-`Settings()` defaults; explicit CLI flags override the corresponding fields for every dataset trained
-by the command. `resume` accepts only `--epochs`, `--checkpoint-interval` and `--rebuild-cache`; any
+Base settings for each dataset are taken from `_work/<dataset>/settings.json` if it exists, otherwise
+from its newest run record if one exists, otherwise from `Settings()` defaults; explicit CLI flags
+override the corresponding fields for every dataset trained by the command. Training writes the
+requested settings to `settings.json` (and resume updates `epochs`/`checkpoint_interval` there). `resume` accepts only `--epochs`, `--checkpoint-interval` and `--rebuild-cache`; any
 other setting is locked by the run record.
 
 ### Exit codes and signals
@@ -87,14 +88,14 @@ asserted in `tests/unit/test_tui_mockups.py`.
 
 - **Layout:** start screen with logo and idle line; run setup; resume form; inspect table; training
   dashboard (log pane, six-row progress/datasets panel, input line, footer); done table; error box;
-  previews list; verify/predict log screen; help overlay; quit confirmation.
+  previews list; verify/predict log screen; help overlay.
 - **Width:** full layout is designed at 92 columns; narrower terminals drop table columns in order
   `SIZE`, `TEST`, `MODEL`, `DTYPE`; every screen fits 80, 92 and 120 columns without overflow.
 - **Keys:** `ctrl+c` soft-stops a run or exits when idle (second press exits hard), `ctrl+p` opens
   the Textual command palette, `ctrl+l` focuses/scrolls the log, `tab` moves between panels/form,
-  `ctrl+a` copies the selected dataset settings to all datasets, `ctrl+r` opens resume on the done
-  screen, `↑↓` navigate, `enter` confirms/starts/executes input, `esc` cancels/backs/closes help,
-  `?` help, `q` quits (asks confirmation if edited settings were never used).
+  `ctrl+a` copies the selected dataset settings to all datasets, `ctrl+r` resets the selected setup
+  dataset settings to defaults and opens resume on the done screen, `↑↓` navigate, `enter`
+  confirms/starts/executes input, `esc` cancels/backs/closes help, `?` help, `q` quits immediately.
 - **Slash commands:** `/inspect`, `/train`, `/resume <dataset>`, `/predict <dataset>`,
   `/verify <dataset>`, `/stop`, `/preview`, `/help`, `/quit`. `/predict` and `/verify` also work
   without a dataset argument from the command palette, using the last dataset.
@@ -103,8 +104,9 @@ asserted in `tests/unit/test_tui_mockups.py`.
   `symlog b`, `cache`, `augmentations`, `device`. `↑↓` always select a dataset (also while the form
   is focused); `tab` moves between the list and the form; in the form `←→` select a field and
   `space`/`+`/`-` cycle, toggle or step the value; digits edit numeric values and `.` is accepted for `symlog b`; `crop size` steps through `32, 64, 128, 256, 512, 1024`; `ctrl+a`
-  copies selected settings to all rows; edited rows show `*`; settings are locked while a run is
-  active.
+  copies selected settings to all rows; `ctrl+r` resets the selected row to defaults; settings are
+  saved to `_work/<dataset>/settings.json` immediately on each change, so they persist across
+  restarts (rows differing from defaults show `*`); settings are locked while a run is active.
 - **Resume form:** only `epochs` and `checkpoint interval` are editable; all other settings are shown
   as locked from the run record.
 
