@@ -8,7 +8,7 @@
 | Test frame | `<prefix>_test_<frame>.exr` input-only frame for previews/predict/checks; never trained on. |
 | `input/` | Folder created on first train; root EXR files are moved here; never overwritten. |
 | Output (`output/`) | Folder next to `input/` holding run record, checkpoints, models, metrics, logs, previews, predict results. |
-| Run suffix `<ts>` | `YYYYMMDD_HHMMSS` (with `_2`, `_3` counter on collision); shared by all files of one run, preserved on resume. |
+| Run suffix `<ts>` | `YYYYMMDD_HHMMSS` (with `_2`, `_3` counter on collision) of run start; names the run record, log and metrics CSV, preserved on resume. |
 | Run record | `<dataset>_<ts>.json` storing effective settings, channels, norms, versions, status, resume history. |
 | Effective settings | Settings after resolving `auto` model/batch/device and OOM batch reductions; stored in run record. |
 | Channel class | `colour` (R/G/B), `matte` (A) or `data` (other), overridable per name. |
@@ -21,8 +21,8 @@
 | Resolution stages | 30% steps at 1/4, 30% at 1/2, 40% at full crop resolution with linear area downscaling. |
 | EMA | Exponential moving average of weights, coefficient 0.999, starts after 10% of steps; optional. |
 | Perceptual loss | Optional VGG16 feature L1 loss on view-transformed colour channels, weight 0.1; needs user weights file. |
-| Checkpoint | `checkpoint_epoch_<5d>_<ts>.safetensors` + `.json` holding weights, optimizer, scaler, EMA, metadata. |
-| Final model | `model_epoch_<5d>_<ts>.pt` with the highest epoch number for the newest run suffix. |
+| Checkpoint | `checkpoint_epoch_<5d>_<ts>.safetensors` + `.json` holding weights, optimizer, scaler, EMA, metadata; `<ts>` is current time at save. |
+| Final model | `model_epoch_<5d>_<ts>.pt` with the highest epoch number for the newest run; `<ts>` matches its checkpoint save time. |
 | Export prefix | Tensor prefix in safetensors used for `.pt` (`model.` or `ema.`). |
 | Light check | Export-time load and single-crop eager/scripted comparison (`max|delta| <= 1e-4`). |
 | Export gates | Full `verify` checks: parity, device/dtype matrix, size matrix, contract. |

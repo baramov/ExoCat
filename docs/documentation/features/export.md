@@ -27,8 +27,8 @@ There is no manifest, channel sidecar or host-script snippet: the deliverable is
 
 ## Verification gates (`exocat verify <dataset>`)
 
-Main environment finds the newest run record, the final `.pt` for its suffix, and the matching
-checkpoint JSON/safetensors. It scans the dataset without moving files, extracts 20 real crops of
+Main environment finds the newest run record, its final `.pt` (recorded in the run record), and the
+matching checkpoint JSON/safetensors (same epoch and save timestamp). It scans the dataset without moving files, extracts 20 real crops of
 the training crop size plus one full input frame into a temporary `.npz` under `_temporary/`, then
 runs the verification command in the export environment. The temporary directory is removed after
 the call.

@@ -107,6 +107,7 @@ def save_checkpoint(
     amp: dict[str, Any],
     versions: dict[str, str],
     export_prefix: str | None = None,
+    run_suffix: str | None = None,
 ) -> tuple[Path, Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
     stem = f"checkpoint_epoch_{epoch:05d}_{suffix}"
@@ -134,6 +135,7 @@ def save_checkpoint(
     param_names = [name for name, _ in model.named_parameters()]
     metadata: dict[str, Any] = {
         "schema": 1,
+        "run_suffix": run_suffix if run_suffix is not None else suffix,
         "epoch": int(epoch),
         "step": int(step),
         "seed": int(settings.seed),
@@ -277,26 +279,53 @@ def restore_checkpoint(json_path: Path, *, device: str | torch.device) -> Restor
     )
 
 
+def _checkpoint_parts(path: Path) -> tuple[int, str] | None:
+    match = CHECKPOINT_RE.match(path.name)
+    if match is None:
+        return None
+    return int(match.group(1)), match.group(2)
+
+
+def _checkpoint_run_suffix(path: Path, filename_suffix: str) -> str:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return filename_suffix
+    if isinstance(data, dict) and isinstance(data.get("run_suffix"), str):
+        return data["run_suffix"]
+    return filename_suffix
+
+
 def prune_checkpoints(output_dir: Path, suffix: str, keep_epoch: int) -> None:
     if not output_dir.is_dir():
         return
-    pattern = re.compile(rf"^checkpoint_epoch_(\d+)_{re.escape(suffix)}\.(json|safetensors)$")
-    for path in output_dir.iterdir():
-        match = pattern.match(path.name)
-        if match is None or int(match.group(1)) == keep_epoch:
+    for path in output_dir.glob("checkpoint_epoch_*.json"):
+        parts = _checkpoint_parts(path)
+        if parts is None:
+            continue
+        epoch, filename_suffix = parts
+        if epoch == keep_epoch:
+            continue
+        if _checkpoint_run_suffix(path, filename_suffix) != suffix:
             continue
         path.unlink(missing_ok=True)
+        path.with_suffix(".safetensors").unlink(missing_ok=True)
 
 
 def latest_checkpoint(output_dir: Path, suffix: str) -> tuple[Path, Path] | None:
     if not output_dir.is_dir():
         return None
-    pattern = re.compile(rf"^checkpoint_epoch_(\d+)_{re.escape(suffix)}\.json$")
     candidates: list[tuple[int, Path]] = []
-    for path in output_dir.iterdir():
-        match = pattern.match(path.name)
-        if match and path.with_suffix(".safetensors").is_file():
-            candidates.append((int(match.group(1)), path))
+    for path in output_dir.glob("checkpoint_epoch_*.json"):
+        parts = _checkpoint_parts(path)
+        if parts is None:
+            continue
+        epoch, filename_suffix = parts
+        if not path.with_suffix(".safetensors").is_file():
+            continue
+        if _checkpoint_run_suffix(path, filename_suffix) != suffix:
+            continue
+        candidates.append((epoch, path))
     if not candidates:
         return None
     candidates.sort(key=lambda item: (item[0], item[1].name))
@@ -304,9 +333,30 @@ def latest_checkpoint(output_dir: Path, suffix: str) -> tuple[Path, Path] | None
     return json_path, json_path.with_suffix(".safetensors")
 
 
+def _record_latest_model(output_dir: Path, suffix: str) -> Path | None:
+    for path in output_dir.glob("*.json"):
+        if path.name.startswith("checkpoint_epoch_"):
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(data, dict) or data.get("suffix") != suffix:
+            continue
+        name = data.get("latest_model")
+        if isinstance(name, str):
+            candidate = output_dir / name
+            if candidate.is_file():
+                return candidate
+    return None
+
+
 def final_model_path(output_dir: Path, suffix: str) -> Path | None:
     if not output_dir.is_dir():
         return None
+    recorded = _record_latest_model(output_dir, suffix)
+    if recorded is not None:
+        return recorded
     pattern = re.compile(rf"^model_epoch_(\d+)_{re.escape(suffix)}\.pt$")
     candidates: list[tuple[int, Path]] = []
     for path in output_dir.iterdir():

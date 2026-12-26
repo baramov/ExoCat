@@ -93,8 +93,9 @@ sequenceDiagram
 
 Key invariants:
 
-- A run record is written before training starts; `checkpoint.py` and `export/torchscript.py` share the
-  same suffix so a checkpoint and its `.pt` can be matched.
+- A run record is written before training starts; at each checkpoint save `checkpoint.py` and
+  `export/torchscript.py` share the current timestamp as suffix so a checkpoint and its `.pt` can be
+  matched; checkpoint metadata also records the stable run suffix.
 - `DatasetScan.scan()` validates headers before decoding frames; normalisation is computed from
   paired training frames only (test frames never enter statistics).
 - In distributed mode only rank 0 moves files, builds the cache, writes checkpoints, previews, logs

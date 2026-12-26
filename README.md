@@ -68,7 +68,8 @@ Put each dataset into its own folder inside `_work/`:
 ```
 _work/<dataset>/
   input/        created by the tool; EXR files are moved here on first training start
-  output/       run records, checkpoints, models, logs, metrics, contact sheets, previews
+  output/       run records, checkpoints, models, logs, metrics, contact sheets, previews (timestamps
+              reflect each artifact save time; run record/log/metrics use the run start time)
   _cache/       optional decoded-frame cache
 ```
 

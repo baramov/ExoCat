@@ -28,9 +28,12 @@ _work/<dataset>/
     frames/<sha1>.npy
 ```
 
-`<ts>` is `YYYYMMDD_HHMMSS`; if the timestamp already exists, `_2`, `_3`, ... is appended to the run
-suffix so no run overwrites another (see `RunRecord.next_suffix` in
-[`config.py`](../../src/exocat/config.py)). All files of one run share the same suffix.
+`<ts>` is `YYYYMMDD_HHMMSS` captured when the artifact is created: the run record/log/metrics use
+the run start timestamp (with `_2`, `_3`, ... appended on collision, see `RunRecord.next_suffix`),
+each checkpoint and its exported `.pt` share the current save timestamp, `contact_sheets_<ts>/` and
+`previews_<ts>/` use the timestamp when the first previews of a session are written, and
+`predict_<ts>/` uses the call time. The stable run suffix is stored in checkpoint metadata as
+`run_suffix`.
 
 ## File-name markers and pairing
 
@@ -114,14 +117,17 @@ Computed per channel over all paired training frames from `_in` and `_gt` separa
   ],
   "probe": { "mode": "auto", "memory_budget_bytes": 123 },
   "last_metrics": { "psnr": 30.0, "baseline_psnr": 20.0, "...": 0.0 },
+  "latest_model": "model_epoch_00002_20261227_130005.pt",
+  "previews_folder": "previews_20261227_130005",
+  "contact_sheets_folder": "contact_sheets_20261227_130005",
   "elapsed_seconds": 12.5
 }
 ```
 
 Status values: `running`, `completed`, `stopped`, `failed`. Effective settings store the resolved
 `model_size` (`S`/`M`/`L`), resolved `batch_size` (integer), resolved `device` kind and the probed
-values; `extra` fields (`probe`, `last_metrics`, `elapsed_seconds`, `error`) are passed through by
-`RunRecord.from_dict`.
+values; `extra` fields (`probe`, `last_metrics`, `latest_model`, `previews_folder`,
+`contact_sheets_folder`, `elapsed_seconds`, `error`) are passed through by `RunRecord.from_dict`.
 
 ## Settings
 
@@ -158,7 +164,7 @@ a run suffix is kept (older pairs are pruned after a newer checkpoint is exporte
 
 - `checkpoint_epoch_<5d>_<ts>.safetensors`: flat tensor map with prefixes `model.` (all model and
   buffer tensors), `ema.` (when EMA is enabled), and `optimizer.<index>.<field>` (AdamW state).
-- `checkpoint_epoch_<5d>_<ts>.json`: `schema`, `epoch`, `step`, `seed`, `settings`, `model`
+- `checkpoint_epoch_<5d>_<ts>.json`: `schema`, `run_suffix`, `epoch`, `step`, `seed`, `settings`, `model`
   (`ModelSpec`: `size`, `cin`, `cout`, `norm_in`, `norm_out`, `residual`, `residual_map`),
   `channels`, `norm`, `ema` (`enabled`, `decay`, `started`, `updates`), `export_prefix`
   (`model.` or `ema.`), `scaler` state, `amp` (`enabled`, `dtype`, `device_type`), `optimizer`
@@ -190,7 +196,9 @@ float32 HWC `.npy`; a corrupt `.npy` is re-decoded on read.
 
 ## Invariants across artifacts
 
-- A `.pt` is only valid next to a checkpoint JSON/safetensors with the same epoch and suffix.
-- `model_epoch_*` names are zero-padded; the highest epoch for a suffix is the final model.
-- Every run owns its suffix; a resume keeps the suffix, output folder, log and metrics CSV.
+- A `.pt` is only valid next to a checkpoint JSON/safetensors with the same epoch and save timestamp.
+- `model_epoch_*` names are zero-padded; the highest epoch for a run (recorded as `latest_model` in
+  the run record) is the final model.
+- Every run owns its start suffix; a resume keeps the run record suffix, output folder, log and
+  metrics CSV, while new checkpoints/models/preview folders use their own current timestamps.
 - `_temporary/` holds only transient verification crop files and is removed after subprocess use.

@@ -32,7 +32,7 @@ must stay deterministic, resumable and testable on CPU fixtures.
 - Checkpoints: every interval and last epoch plus soft stop; only the latest checkpoint pair per run
   is kept; safetensors prefixes `model.`, `ema.`,
   `optimizer.<i>.<field>`; JSON carries model spec, optimizer groups, scaler, amp, ema state.
-- Resume: newest run record + highest checkpoint of suffix; only epochs and interval may change;
+- Resume: newest run record + latest checkpoint of that run; only epochs and interval may change;
   new epochs must exceed current; schedule rebuilt for new total steps evaluated at current step.
 - OOM: reduce batch by half and restart epoch; batch 1 OOM fails cleanly.
 - DDP via torchrun: rank 0 prepares files/cache/artifacts; all ranks scan read-only after barrier,

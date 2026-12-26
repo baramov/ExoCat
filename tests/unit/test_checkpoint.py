@@ -70,6 +70,7 @@ def test_save_and_restore_checkpoint_roundtrip(tmp_path):
     assert json_path.name == "checkpoint_epoch_00100_20261226_183520.json"
     assert weights_path.name == "checkpoint_epoch_00100_20261226_183520.safetensors"
     meta = json.loads(json_path.read_text())
+    assert meta["run_suffix"] == "20261226_183520"
     assert meta["epoch"] == 100
     assert meta["step"] == 400
     assert meta["seed"] == 1337
@@ -191,3 +192,35 @@ def test_prune_checkpoints_keeps_only_latest_pair_for_suffix(tmp_path):
     assert not (tmp_path / "checkpoint_epoch_00010_s1.safetensors").exists()
     assert not (tmp_path / "checkpoint_epoch_00020_s1.json").exists()
     assert (tmp_path / "model_epoch_00050_s1.pt").is_file()
+
+
+def test_latest_and_prune_support_per_save_timestamp_names(tmp_path):
+    for name, run_suffix, epoch in (
+        ("20261227_120000", "run1", 10),
+        ("20261227_120010", "run1", 20),
+        ("20261227_120005", "run2", 5),
+    ):
+        json_path = tmp_path / f"checkpoint_epoch_{epoch:05d}_{name}.json"
+        json_path.write_text(json.dumps({"epoch": epoch, "run_suffix": run_suffix}))
+        json_path.with_suffix(".safetensors").write_text("x")
+    found = checkpoint.latest_checkpoint(tmp_path, "run1")
+    assert found is not None
+    assert found[0].name == "checkpoint_epoch_00020_20261227_120010.json"
+    checkpoint.prune_checkpoints(tmp_path, "run1", keep_epoch=20)
+    kept = sorted(p.name for p in tmp_path.glob("checkpoint_epoch_*.json"))
+    assert kept == [
+        "checkpoint_epoch_00005_20261227_120005.json",
+        "checkpoint_epoch_00020_20261227_120010.json",
+    ]
+    assert isinstance(checkpoint.final_model_path(tmp_path, "run1"), type(None))
+
+
+def test_final_model_path_uses_record_latest_model(tmp_path):
+    model_name = "model_epoch_00020_20261227_120010.pt"
+    (tmp_path / model_name).write_text("x")
+    (tmp_path / "shot01_run1.json").write_text(
+        json.dumps({"dataset": "shot01", "suffix": "run1", "latest_model": model_name})
+    )
+    found = checkpoint.final_model_path(tmp_path, "run1")
+    assert found is not None
+    assert found.name == model_name

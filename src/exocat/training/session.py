@@ -19,6 +19,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from exocat.config import RunRecord, Settings
+from exocat.contract import format_timestamp
 from exocat.data.augment import (
     SpatialChoice,
     apply_exposure,
@@ -231,6 +232,8 @@ class _Session:
     step_times: list[float] = field(default_factory=list)
     epoch_stage: tuple[int, int, str] = (3, 1, "full res")
     epoch_lr: float = BASE_LR
+    preview_suffix: str | None = None
+    last_checkpoint_epoch: int = -1
 
 
 def _emit_event(session: _Session, event: Event) -> None:
@@ -508,9 +511,11 @@ def _checkpoint_and_previews(session: _Session, epoch: int) -> Path:
         if session.ema_model is not None and session.ema_state.get("started", False)
         else "model."
     )
+    stamp = format_timestamp()
     json_path, weights_path = checkpoint.save_checkpoint(
         output_dir=session.output_dir,
-        suffix=session.suffix,
+        suffix=stamp,
+        run_suffix=session.suffix,
         epoch=epoch,
         step=session.steps_done,
         settings=session.settings,
@@ -532,12 +537,15 @@ def _checkpoint_and_previews(session: _Session, epoch: int) -> Path:
         versions=session.record.versions,
         export_prefix=prefix,
     )
-    model_name = f"model_epoch_{epoch:05d}_{session.suffix}.pt"
+    model_name = f"model_epoch_{epoch:05d}_{stamp}.pt"
     model_path = session.output_dir / model_name
     from exocat.export.torchscript import export_checkpoint
 
     export_checkpoint(json_path, weights_path, model_path)
     checkpoint.prune_checkpoints(session.output_dir, session.suffix, epoch)
+    session.record.extra["latest_model"] = model_name
+    session.last_checkpoint_epoch = epoch
+    _save_record(session.record, session.record_path)
     _emit_event(
         session,
         CheckpointSaved(
@@ -552,13 +560,15 @@ def _checkpoint_and_previews(session: _Session, epoch: int) -> Path:
         if session.ema_model is not None and session.ema_state.get("started", False)
         else session.model
     )
+    if session.preview_suffix is None:
+        session.preview_suffix = format_timestamp()
     sheet = generate_contact_sheet(
         dataset=session.scan,
         loader=session.loader,
         model=preview_model,
         epoch=epoch,
         output_dir=session.output_dir,
-        suffix=session.suffix,
+        suffix=session.preview_suffix,
         view=session.view,
         device=session.device,
         crops=session.metric_crops,
@@ -569,11 +579,14 @@ def _checkpoint_and_previews(session: _Session, epoch: int) -> Path:
         loader=session.loader,
         model=preview_model,
         output_dir=session.output_dir,
-        suffix=session.suffix,
+        suffix=session.preview_suffix,
         view=session.view,
         device=session.device,
     ):
         paths.extend([str(png_path), str(exr_path)])
+    session.record.extra["previews_folder"] = f"previews_{session.preview_suffix}"
+    session.record.extra["contact_sheets_folder"] = f"contact_sheets_{session.preview_suffix}"
+    _save_record(session.record, session.record_path)
     _emit_event(
         session,
         PreviewSaved(dataset=session.dataset, paths=paths, epoch=epoch),
@@ -718,10 +731,11 @@ def _run_loop(session: _Session) -> TrainResult:
 def _soft_stop_checkpoint(session: _Session, completed_epoch: int) -> None:
     if not dist.is_main(session.ctx):
         return
-    try:
-        _checkpoint_and_previews(session, completed_epoch)
-    except ExoCatError as exc:
-        _error_event(session, exc)
+    if session.last_checkpoint_epoch != completed_epoch:
+        try:
+            _checkpoint_and_previews(session, completed_epoch)
+        except ExoCatError as exc:
+            _error_event(session, exc)
     session.record.epochs_completed = completed_epoch
     session.record.settings = session.settings
     _save_record(session.record, session.record_path)
@@ -738,6 +752,7 @@ def _finish_session(
     session.record.epochs_completed = completed_epoch
     session.record.settings = session.settings
     session.record.extra["elapsed_seconds"] = elapsed
+    final_path: Path | None = None
     if dist.is_main(session.ctx):
         _save_record(session.record, session.record_path)
         final_path = checkpoint.final_model_path(session.output_dir, session.suffix)
@@ -756,7 +771,6 @@ def _finish_session(
                 delta=float(metrics["delta"]) if metrics else 0.0,
             ),
         )
-    final_path = checkpoint.final_model_path(session.output_dir, session.suffix)
     return TrainResult(
         dataset=session.dataset,
         status="done" if status == "completed" else "stopped",

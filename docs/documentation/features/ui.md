@@ -71,7 +71,8 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
   calls `os._exit(130)`. `Ctrl+L` focuses log; up/down scroll it. `/stop` stops without exiting.
 - On completion the done screen shows rows in a six-row window, range line, selected path and resume
   hint; `Ctrl+R` opens resume for the selected/last dataset; `q` quits.
-- Previews screen lists `previews_<ts>/` and `contact_sheets_<ts>/` files; `Enter` opens the selected
+- Previews screen lists the latest `previews_<ts>/` and `contact_sheets_<ts>/` folders recorded in the
+  run record; `Enter` opens the selected
   file with the platform opener (`open`, `xdg-open`, `os.startfile`).
 - Verify and predict emit their log events into a bordered `LogScreen`; help overlay reproduces the
   approved key/command table; `Esc` closes it.

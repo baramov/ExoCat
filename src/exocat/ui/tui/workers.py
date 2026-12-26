@@ -456,8 +456,10 @@ class SessionActionsMixin:
         results = [r for r in self.state.last_results if r.dataset == name]
         if results and results[-1].run_suffix:
             suffix = results[-1].run_suffix
-        preview_dir = output_dir / f"previews_{suffix}"
-        sheets_dir = output_dir / f"contact_sheets_{suffix}"
+        preview_name = record.extra.get("previews_folder") if suffix == record.suffix else None
+        sheets_name = record.extra.get("contact_sheets_folder") if suffix == record.suffix else None
+        preview_dir = output_dir / str(preview_name or f"previews_{suffix}")
+        sheets_dir = output_dir / str(sheets_name or f"contact_sheets_{suffix}")
         previews = (
             [
                 w.PreviewFile(

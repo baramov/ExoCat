@@ -90,11 +90,13 @@ Implemented in [`losses.py`](../../../src/exocat/training/losses.py):
 ## Checkpoints, EMA and resume
 
 - Checkpoints are written at `checkpoint_interval` epochs and at the last epoch, plus a soft-stop
-  checkpoint. Each checkpoint writes safetensors (model, EMA, optimizer) and JSON metadata
-  atomically, then exports `model_epoch_<5d>_<ts>.pt` via the torch 2.7.1 subprocess. Only the latest
-  checkpoint pair (`.safetensors` + `.json`) of a run suffix is kept; older checkpoint pairs are
-  removed after the new one is exported, while all `model_epoch_*.pt`, metrics, logs, contact sheets
-  and previews are still saved every interval.
+  checkpoint. Each checkpoint uses the current timestamp at save time for its filename, writes
+  safetensors (model, EMA, optimizer) and JSON metadata atomically (with the stable `run_suffix` in
+  metadata), then exports `model_epoch_<5d>_<ts>.pt` with the same timestamp via the torch 2.7.1
+  subprocess. Only the latest checkpoint pair (`.safetensors` + `.json`) of a run is kept; older
+  checkpoint pairs are removed after the new one is exported, while all `model_epoch_*.pt`, metrics,
+  logs, contact sheets and previews are still saved every interval. The preview/contact-sheet folder
+  is timestamped when first created.
 - EMA (off by default): coefficient 0.999, starts after the first 10% of total steps; when it starts
   the EMA weights are copied from the model, then updated each step; EMA weights are exported once
   started. Both weight sets live in the checkpoint.

@@ -101,8 +101,7 @@ def test_train_cli_only_and_resume(tmp_path, monkeypatch, capsys):
     record = RunRecord.load(records[0])
     assert record.settings.epochs == 1
     assert record.settings.device == "cpu"
-    suffix = record.suffix
-    assert (output / f"model_epoch_00001_{suffix}.pt").is_file()
+    assert list(output.glob("model_epoch_00001_*.pt"))
 
     code = cli.main(["resume", "shot01", "--epochs", "2", "--checkpoint-interval", "1"])
     out = capsys.readouterr().out
@@ -112,7 +111,7 @@ def test_train_cli_only_and_resume(tmp_path, monkeypatch, capsys):
     record = RunRecord.load(records[0])
     assert record.settings.epochs == 2
     assert len(record.resume_history) == 1
-    assert (output / f"model_epoch_00002_{suffix}.pt").is_file()
+    assert list(output.glob("model_epoch_00002_*.pt"))
 
 
 def test_train_cli_failed_dataset_reports_reason_and_nonzero_exit(tmp_path, monkeypatch, capsys):

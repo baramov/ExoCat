@@ -1,4 +1,5 @@
 import json
+import re
 import threading
 
 import numpy as np
@@ -62,7 +63,7 @@ def test_train_dataset_writes_checkpoints_models_metrics_and_log(tmp_path):
     assert result.status == "done", result.message
     assert result.epochs_completed == 3
     assert result.final_model is not None
-    assert result.final_model.name.endswith("model_epoch_00003_" + result.run_suffix + ".pt")
+    assert re.fullmatch(r"model_epoch_00003_\d{8}_\d{6}\.pt", result.final_model.name)
     assert result.final_model.is_file()
     assert result.run_record is not None and result.run_record.is_file()
     record = RunRecord.load(result.run_record)
@@ -88,8 +89,10 @@ def test_train_dataset_writes_checkpoints_models_metrics_and_log(tmp_path):
     log_text = (output / f"train_{result.run_suffix}.log").read_text()
     assert "scan" in log_text and "channels" in log_text and "ckpt" in log_text
     assert "model_epoch_00002_" in log_text
-    assert len(list((output / f"contact_sheets_{result.run_suffix}").glob("epoch_*.png"))) == 2
-    previews = output / f"previews_{result.run_suffix}"
+    assert record.extra["latest_model"] == result.final_model.name
+    sheets_folder = output / record.extra["contact_sheets_folder"]
+    assert len(list(sheets_folder.glob("epoch_*.png"))) == 2
+    previews = output / record.extra["previews_folder"]
     assert (previews / "shot_test_1050.png").is_file()
     assert (previews / "shot_test_1050.exr").is_file()
     types = [type(e).__name__ for e in events]
@@ -99,10 +102,11 @@ def test_train_dataset_writes_checkpoints_models_metrics_and_log(tmp_path):
     assert "CheckpointSaved" in types
     assert "RunFinished" in types
     assert result.metrics is not None and np.isfinite(result.metrics["psnr"])
-    final_ckpt = output / f"checkpoint_epoch_00003_{result.run_suffix}.json"
+    final_ckpt = output / ckpts[0]
     meta = json.loads(final_ckpt.read_text())
     assert meta["model"]["size"] == "S"
     assert meta["settings"]["epochs"] == 3
+    assert meta["run_suffix"] == result.run_suffix
 
 
 def test_soft_stop_saves_checkpoint_and_resume_extends_run(tmp_path):
@@ -137,13 +141,14 @@ def test_soft_stop_saves_checkpoint_and_resume_extends_run(tmp_path):
     assert final_record.status == "completed"
     final_model = checkpoint.final_model_path(root / "output", suffix)
     assert final_model is not None
-    assert final_model.name == f"model_epoch_00003_{suffix}.pt"
+    assert re.fullmatch(r"model_epoch_00003_\d{8}_\d{6}\.pt", final_model.name)
     metrics_lines = (root / "output" / f"metrics_{suffix}.csv").read_text().strip().splitlines()
     assert len(metrics_lines) == 4
-    checkpoints = sorted((root / "output").glob(f"checkpoint_epoch_*_{suffix}.json"))
-    epochs = [int(p.name.split("_")[2]) for p in checkpoints]
-    assert epochs == [3]
-    models = sorted((root / "output").glob(f"model_epoch_*_{suffix}.pt"))
+    checkpoints = sorted((root / "output").glob("checkpoint_epoch_*.json"))
+    assert len(checkpoints) == 1
+    assert checkpoints[0].name.startswith("checkpoint_epoch_00003_")
+    assert json.loads(checkpoints[0].read_text())["run_suffix"] == suffix
+    models = sorted((root / "output").glob("model_epoch_*.pt"))
     assert [int(p.name.split("_")[2]) for p in models] == [1, 2, 3]
 
 
@@ -181,7 +186,7 @@ def test_ema_run_exports_ema_weights(tmp_path):
         fast_settings(epochs=1, checkpoint_interval=1, batch_size=2, ema=True),
     )
     assert result.status == "done", result.message
-    ckpt = root / "output" / f"checkpoint_epoch_00001_{result.run_suffix}.json"
+    ckpt = next((root / "output").glob("checkpoint_epoch_00001_*.json"))
     meta = json.loads(ckpt.read_text())
     assert meta["ema"]["enabled"] is True
     assert meta["export_prefix"] == "ema."
@@ -212,3 +217,35 @@ def test_oom_reduces_batch_and_completes(tmp_path, monkeypatch):
     record = RunRecord.load(result.run_record)
     assert record.settings.batch_size == 1
     assert any(isinstance(e, WarningEvent) and "batch reduced 2 -> 1" in e.message for e in events)
+
+
+def test_artifacts_use_timestamp_at_save_time(tmp_path, monkeypatch):
+    from exocat.training import session as session_module
+
+    root = make_dataset(tmp_path)
+    monkeypatch.setattr(loop, "format_timestamp", lambda: "20261227_125500")
+    stamps = iter(["20261227_130001", "20261227_131502", "20261227_132003"])
+    monkeypatch.setattr(session_module, "format_timestamp", lambda: next(stamps))
+    result = loop.train_dataset("shot01", root, fast_settings(epochs=2, checkpoint_interval=1))
+    assert result.status == "done", result.message
+    output = root / "output"
+    assert result.run_suffix == "20261227_125500"
+    assert (output / "metrics_20261227_125500.csv").is_file()
+    assert (output / "train_20261227_125500.log").is_file()
+    models = sorted(p.name for p in output.glob("model_epoch_*.pt"))
+    assert models == [
+        "model_epoch_00001_20261227_130001.pt",
+        "model_epoch_00002_20261227_132003.pt",
+    ]
+    checkpoints = sorted(output.glob("checkpoint_epoch_*.json"))
+    assert len(checkpoints) == 1
+    assert checkpoints[0].name == "checkpoint_epoch_00002_20261227_132003.json"
+    record = RunRecord.load(result.run_record)
+    assert record.extra["previews_folder"] == "previews_20261227_131502"
+    assert record.extra["contact_sheets_folder"] == "contact_sheets_20261227_131502"
+    assert record.extra["latest_model"] == "model_epoch_00002_20261227_132003.pt"
+    assert (output / "contact_sheets_20261227_131502" / "epoch_00001.png").is_file()
+    assert (output / "contact_sheets_20261227_131502" / "epoch_00002.png").is_file()
+    assert (output / "previews_20261227_131502" / "shot_test_1050.png").is_file()
+    assert result.final_model is not None
+    assert result.final_model.name == "model_epoch_00002_20261227_132003.pt"
