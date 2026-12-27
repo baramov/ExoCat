@@ -1,8 +1,8 @@
 # Interfaces
 
 This document is the contract reference for the CLI, settings/flags, event stream, TUI commands and
-the exported model. The product never imports or references a host compositing application; the export
-contract is a generic TorchScript single-input/single-output model.
+the exported model. ExoCat is standalone and does not import or require Nuke; the `.pt` contract is a
+generic TorchScript single-input/single-output model compatible with `CatFileCreator` in Nuke 17.
 
 ## Command line
 

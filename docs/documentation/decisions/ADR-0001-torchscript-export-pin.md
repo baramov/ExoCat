@@ -6,14 +6,15 @@ Accepted.
 
 ## Context
 
-The host runtime accepts TorchScript `.pt` files and packages them into `.cat` files; TorchScript
-archives are loadable in newer runtimes but not older ones. Nuke 15.2 ships libtorch 2.1.0 and
-Nuke 17.0 ships libtorch 2.7.1. The main environment tracks torch 2.16.0 for training and general
-tooling, which may script different bytecode than the pinned host runtime.
+The export format targets compatibility with Nuke 17: `CatFileCreator` accepts TorchScript `.pt`
+files and packages them into `.cat` files; TorchScript archives are loadable in newer runtimes but
+not older ones. Nuke 15.2 ships libtorch 2.1.0 and Nuke 17.0 ships libtorch 2.7.1. The main environment tracks torch
+2.16.0 for training and general tooling, which may script different bytecode than the pinned Nuke
+runtime.
 
 ## Decision
 
-- Support host versions with libtorch 2.7.1 or newer only (Nuke 17.0+).
+- Support Nuke 17.0+ (libtorch 2.7.1 or newer) only.
 - Keep the main environment on torch 2.16.0 for training and ordinary tools.
 - Run all TorchScript scripting, saving, light checks and full `verify` gates in a separate uv
   project `envs/export-torch2.7.1` pinned to `torch==2.7.1`, `safetensors==0.8.0`, `numpy>=2.5.5`.

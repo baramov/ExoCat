@@ -3,8 +3,9 @@
 A standalone console tool that trains an image-to-image U-Net on pairs of EXR frames prepared by the
 user and exports a verified TorchScript `.pt` file. Datasets live in `_work/` inside the tool folder,
 results are written next to the data, and the exported model follows a single-input single-output
-tensor contract for host applications that run TorchScript with libtorch 2.7.1 or newer. No host
-application is required to run ExoCat.
+tensor contract compatible with `CatFileCreator` in Nuke 17 (TorchScript, libtorch 2.7.1 or newer).
+No Nuke installation is required to run ExoCat; converting `.pt` to `.cat` is done by the user in
+Nuke 17 `CatFileCreator`.
 
 ---
 
@@ -170,8 +171,8 @@ commands: `/inspect`, `/train`, `/resume <dataset>`, `/predict <dataset>`, `/ver
 
 ## Limitations
 
-* Exported `.pt` files target torch 2.7.1 and host runtimes that support TorchScript archives from
-  that version or newer (17.0+); older runtimes are not supported.
+* Exported `.pt` files target torch 2.7.1 and Nuke 17.0+ (libtorch 2.7.1 or newer); older
+  runtimes are not supported.
 * Inference runs on full frames; internal tiling is not implemented in v1. Reference full-frame
   forward peak memory on Apple Silicon (MPS, torch 2.7.1, fp32) is about 4.5/14.8 GB (S, 2K/4K),
   6.8/22.1 GB (M), 9.9/31.2 GB (L), so large 4K frames with M/L models can exhaust memory.
@@ -179,7 +180,7 @@ commands: `/inspect`, `/train`, `/resume <dataset>`, `/predict <dataset>`, `/ver
   not shipped and not embedded in `.pt`. The weights are ImageNet-trained; the user accepts their
   terms.
 * Models are exported without custom knobs, upscaling or output clamping; matte clamping is left to
-  the host graph.
+  the user (for example a `Clamp` node in Nuke).
 * Resume allows only epoch count and checkpoint interval changes; changing other settings requires
   a new run.
 * Quality threshold never blocks training; it only warns.

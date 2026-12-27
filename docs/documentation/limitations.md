@@ -5,9 +5,9 @@ Known limits, v1 non-goals and technical constraints.
 ## Deferred to later versions
 
 - Internal tiling of large frames during inference.
-- Custom model knobs (top-level attributes mapped to host knobs).
+- Custom model knobs (top-level attributes mapped to Nuke/CatFileCreator knobs).
 - Upscaling models.
-- Output clamping of matte channels (host-side `Clamp` node is left to the user).
+- Output clamping of matte channels (a `Clamp` node in Nuke is left to the user).
 - TensorBoard logging; gradient accumulation; a global configuration file (per-dataset settings are
   stored in `_work/<dataset>/settings.json`).
 - Tiled EXR writing for previews/cache reads (EXR output is scanline format via OpenImageIO).
@@ -30,11 +30,11 @@ synchronisation; peak is `torch.mps.driver_allocated_memory` after the forward p
 
 Peak memory is allocator high-water from the MPS driver and can exceed actual physical use; on
 machines with less unified memory or discrete GPUs, 4K frames with M/L models can fail with
-out-of-memory inside host inference. The `verify` size matrix measures the same full-frame cases
+out-of-memory inside Nuke `Inference`. The `verify` size matrix measures the same full-frame cases
 for the model being verified. Test-frame previews generated during training and `exocat predict`
 also run the model on full frames, so the same memory envelope applies there.
 
-## Host application (Nuke 17.0+)
+## Nuke 17.0+ and `CatFileCreator`
 
 - `CatFileCreator` requires a non-empty `modelId`.
 - Python knob names in Nuke 17.0: `CatFileCreator` exposes `torchScriptFile`, `catFile`,
@@ -47,7 +47,7 @@ also run the model on full frames, so the same memory envelope applies there.
   fewer entries than the model output channels, creation succeeds and outputs map positionally to
   the listed channels (extra model outputs are dropped). List one output channel per model output in
   order.
-- The `Inference` node exposes `tileSize` and `tileOverlap`; ExoCat models do not rely on host
+- The `Inference` node exposes `tileSize` and `tileOverlap`; ExoCat models do not rely on Nuke
   tiling and the full-frame memory bounds above apply.
 
 ## Platform compatibility
@@ -55,8 +55,8 @@ also run the model on full frames, so the same memory envelope applies there.
 - macOS: Apple Silicon only. Intel macOS is not supported because torch publishes no wheel for the
   pinned versions; the macOS launcher stops with a clear message on Intel.
 - Linux x86_64/aarch64 and Windows amd64/arm64 are supported by the provided launchers.
-- Exported `.pt` files target torch 2.7.1 and load in newer runtimes, not older ones. Host
-  application versions older than 17.0 are not supported.
+- Exported `.pt` files target torch 2.7.1 and load in newer runtimes, not older ones. Nuke versions
+  older than 17.0 are not supported.
 
 ## Perceptual loss and weights
 

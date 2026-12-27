@@ -6,7 +6,7 @@ Accepted.
 
 ## Context
 
-The exported TorchScript file is the only artifact handed to the host application. Tensor contract
+The exported TorchScript file is the only artifact handed to the user for Nuke 17 `CatFileCreator`. Tensor contract
 violations (dtype promotion, device mismatch, dynamic shape issues, padding on odd sizes, full-frame
 memory) would only surface in production unless proven earlier. Verification must not require
 importing OpenImageIO in the pinned torch 2.7.1 environment.
@@ -27,13 +27,13 @@ importing OpenImageIO in the pinned torch 2.7.1 environment.
     peak memory;
   - contract: batch 1 shape, exact Cin/Cout, wrong channel count rejected.
 - Verification fails on any non-skipped gate failure; result is one JSON line summarised to events.
-- Deliverable is only `.pt`: no manifest, no channel-name sidecar, no host snippet. Channel names
+- Deliverable is only `.pt`: no manifest, no channel-name sidecar, no Nuke-specific snippet. Channel names
   are recoverable from the run record/checkpoint next to the model.
 
 ## Consequences
 
 - Full-frame verification for M/L models can be heavy (about 31 GB peak for L 4K on MPS in the
   reference measurements); the gate intentionally exposes this risk.
-- Host coupling remains minimal: the wrapper only assumes a single input and output tensor.
+- Nuke integration remains minimal: the wrapper only assumes a single input and output tensor.
 - `verify` takes time on large frames and temporarily uses disk for the crops `.npz`; cleanup is
   automatic.

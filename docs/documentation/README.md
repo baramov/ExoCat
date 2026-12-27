@@ -19,7 +19,7 @@ artifact.
 | [operations.md](operations.md) | Release layout, launchers/flags, updating, Gatekeeper, troubleshooting and release packaging. |
 | [testing.md](testing.md) | Markers, test suites, fixtures, commands, CI, uncovered areas. |
 | [security.md](security.md) | Trust boundaries, input handling, subprocess isolation, licensing, risks. |
-| [limitations.md](limitations.md) | Deferred features, full-frame memory/time reference, host application constraints, platform and data limits. |
+| [limitations.md](limitations.md) | Deferred features, full-frame memory/time reference, Nuke 17 compatibility constraints, platform and data limits. |
 | [open-questions.md](open-questions.md) | Open technical questions outside current contracts. |
 | [glossary.md](glossary.md) | Domain and project terms. |
 | [decisions/](decisions/) | Architectural decision records (ADR-0001..0006). |

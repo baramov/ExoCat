@@ -23,7 +23,7 @@ Related code: [`export/torchscript.py`](../../../src/exocat/export/torchscript.p
    Any mismatch raises and the `.pt` is not replaced.
 5. Output JSON on stdout: `ok`, `max_delta`, `torch`, `size`, `cin`, `cout`, `crop`, `params`, `out`.
 
-There is no manifest, channel sidecar or host-script snippet: the deliverable is only the `.pt`.
+There is no manifest, channel sidecar or Nuke-specific script snippet: the deliverable is only the `.pt`.
 
 ## Verification gates (`exocat verify <dataset>`)
 

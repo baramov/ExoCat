@@ -2,9 +2,9 @@
 
 ExoCat is a standalone Python console application that trains an image-to-image U-Net on pairs of
 scene-linear EXR frames and exports the trained network as a portable TorchScript `.pt` file. The
-tool owns everything from dataset discovery to training checkpoints and export verification. It does
-not link against, import or launch any host compositing application; conversion of the `.pt` file
-into a host-specific package is left to the user.
+tool owns everything from dataset discovery to training checkpoints and export verification. It
+does not require Nuke to run; its `.pt` output is compatible with `CatFileCreator` in Nuke 17
+(TorchScript, libtorch 2.7.1+), and conversion to `.cat` is left to the user.
 
 ## What the tool does
 
@@ -54,11 +54,11 @@ flowchart LR
     E -->|run record, checkpoints, logs, previews| O[("_work/<dataset>/output/")]
     E -->|JSON-RPC-like subprocess via uv run| X[Isolated export env torch 2.7.1]
     X -->|TorchScript .pt| O
-    U -->|CatFileCreator / Inference in host app| H[Host application]
-    O -->|.pt| H
+    U -->|CatFileCreator / Inference in Nuke 17| N[Nuke 17]
+    O -->|.pt| N
 ```
 
-ExoCat never imports the host application.
+ExoCat does not import or depend on Nuke at runtime.
 
 ## Audiences
 
