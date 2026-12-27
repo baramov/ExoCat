@@ -171,7 +171,7 @@ def test_tui_error_screen_shows_exit_hints():
             assert type(app.screen).__name__ == "ErrorScreen"
             lines = app.screen.query_one(Canvas).plain_lines
             assert "SELECT GPU" in lines[0]
-            assert any("no CUDA GPUs detected" in line for line in lines)
+            assert any("no CUDA GPUs detected — selection unavailable" in line for line in lines)
             assert "esc back" in lines[-1] and "q quit" in lines[-1]
             await pilot.press("escape")
             await pilot.pause(0.1)
@@ -816,7 +816,7 @@ def test_tui_selectgpu_screen_reports_no_choice_and_saves_toggle():
             assert type(app.screen).__name__ == "ErrorScreen"
             lines = app.screen.query_one(Canvas).plain_lines
             assert "SELECT GPU" in lines[0]
-            assert any("no CUDA GPUs detected" in line for line in lines)
+            assert any("no CUDA GPUs detected — selection unavailable" in line for line in lines)
             assert "esc back" in lines[-1]
             await pilot.press("escape")
             await pilot.pause(0.1)

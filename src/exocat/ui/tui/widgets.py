@@ -221,6 +221,7 @@ class ErrorState:
     message: str
     hint: str | None = None
     ascii_mode: bool = False
+    centered: bool = False
 
 
 @dataclass
@@ -1168,11 +1169,15 @@ def render_done(state: DoneState, *, width: int = 92) -> list[str]:
 
 def render_error(state: ErrorState, *, width: int = 92) -> list[str]:
     inner_width = max(20, width - 4)
+    label = f"✗ {state.dataset}".rstrip()
+    if state.centered:
+        body = ["", pad_cell(state.message, inner_width, align="center"), ""]
+        return _boxed(width, label, body, footer_left="esc back · q quit")
     body = _wrap_path_lines(state.message, inner_width)
     if state.hint:
         body.append("")
         body.extend(_wrap_path_lines(f"hint: {state.hint}", inner_width))
-    return _boxed(width, f"✗ {state.dataset}", body, footer_left="esc back · q quit")
+    return _boxed(width, label, body, footer_left="esc back · q quit")
 
 
 def render_previews(state: PreviewsState, *, width: int = 92) -> list[str]:

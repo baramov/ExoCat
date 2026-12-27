@@ -594,11 +594,22 @@ class KeyActionsMixin:
             else:
                 state.new_interval = max(1, value)
 
-    def push_error(self, dataset: str, message: str, hint: str | None = None) -> None:
+    def push_error(
+        self,
+        dataset: str,
+        message: str,
+        hint: str | None = None,
+        *,
+        centered: bool = False,
+    ) -> None:
         self.push_canvas(
             ErrorScreen(
                 w.ErrorState(
-                    dataset=dataset, message=message, hint=hint, ascii_mode=self.state.ascii_mode
+                    dataset=dataset,
+                    message=message,
+                    hint=hint,
+                    ascii_mode=self.state.ascii_mode,
+                    centered=centered,
                 )
             )
         )
