@@ -238,8 +238,14 @@ class _Session:
     last_checkpoint_epoch: int = -1
 
 
+def _event_with_gpu(session: _Session, event: Event) -> Event:
+    if not hasattr(event, "gpu") or event.gpu is not None:
+        return event
+    return replace(event, gpu=session.record.gpu)
+
+
 def _emit_event(session: _Session, event: Event) -> None:
-    _emit(session.emit, session.log_path, session.ctx, event)
+    _emit(session.emit, session.log_path, session.ctx, _event_with_gpu(session, event))
 
 
 def _log(session: _Session, tag: str, message: str, level: str = "info") -> None:

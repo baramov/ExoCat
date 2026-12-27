@@ -210,7 +210,10 @@ float32 HWC `.npy`; a corrupt `.npy` is re-decoded on read.
 ## Events
 
 `events.py` defines typed dataclasses serialised with `to_json()` as one line:
-`time`, `level`, `tag`, `type`, `message` plus event-specific fields. Log lines use fixed columns:
+`time`, `level`, `tag`, `type`, `message` plus event-specific fields. Worker/scheduled training
+events (`run_started`, `progress`, `epoch_finished`, `checkpoint_saved`, `preview_saved`,
+`run_finished`) carry an optional `gpu` physical index; `job_started` announces a scheduled dataset
+and its GPU. `event_from_dict()` reconstructs events in the parent process. Log lines use fixed columns:
 8-cell time, two spaces, 9-cell tag, one space, message; continuation lines leave time and tag blank
 (20 cells) and keep the message column. Channel blocks wrap names with a 4-cell label field
 (`in  `, `out `) and a 5-cell hanging indent.

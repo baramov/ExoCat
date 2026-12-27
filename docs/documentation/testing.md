@@ -20,11 +20,13 @@ uv run pytest -q -m "not slow and not gpu and not model_eval and not nuke"
 ## Suites
 
 - `tests/unit/`: contract/name parsing, config/run-record validation, settings overrides, GPU
-  detection/global config/toggle/intersection, events and log formatting, shot discovery/move/
-  pairing, EXR read/write/crop, stats/nice rounding, augment, cache invalidation, model sizes/
-  wrapper math, losses, metrics, checkpoint roundtrip, auto probe logic, preview/view transform,
-  dist helpers, plain reporter, inspect, TUI mockups (including GPU selection and SETUP/RESUME gpu
-  fields), launchers.
+  detection/global config/toggle/intersection, scheduler fake-slot scenarios (1 GPU sequential,
+  parallel/refill, auto/pinned, disabled GPU failure, soft-stop queue clear), runner protocol/env/
+  spawn failure/crash/stop with fake workers, CLI job preparation and scheduler path selection,
+  events/log formatting/roundtrip, shot discovery/move/pairing, EXR read/write/crop, stats/nice
+  rounding, augment, cache invalidation, model sizes/wrapper math, losses, metrics, checkpoint
+  roundtrip, auto probe logic, preview/view transform, dist helpers, plain reporter, inspect, TUI
+  mockups (including GPU selection and SETUP/RESUME gpu fields), launchers.
 - `tests/pipeline/`: export in torch 2.7.1 with light check, training loop (checkpoints, last epoch,
   soft stop, resume, cache, EMA, OOM batch reduction), CLI (doctor, inspect, train, resume, failed
   dataset summary, JSON mode, `--gpu` acceptance/rejection and resume GPU persistence), predict,
@@ -70,7 +72,20 @@ the main project and export environment, runs ruff check/format and the default 
 - Real production datasets and real 4K training runs.
 - Full first-run provisioning on real Linux and Windows hosts; launcher logic is covered by unit
   tests and the Windows batch script is content-checked only.
-- Real multi-GPU CUDA scheduling and execution (hosts without CUDA; scheduler/device logic is
-  covered with fake slots and monkeypatched CUDA checks).
+- Real multi-GPU CUDA scheduling and execution in automated CI (hosts without CUDA; scheduler,
+  runner, worker protocol and monkeypatched CUDA checks are covered with fake slots). Validate on
+  Linux/Windows hosts manually:
+  1. Prepare two or more tiny datasets in `_work/<name>/` (`*_in_*.exr`, `*_gt_*.exr`, 16x16 is
+     enough) and confirm `exocat doctor` reports CUDA.
+  2. Run `exocat train --device cuda --epochs 1 --checkpoint-interval 1 --metrics-interval 1
+     --model-size S --batch-size 1 --crop-size 8 --no-augmentations --no-resolution-stages`.
+  3. Confirm plain/JSON output contains `sched` lines with different physical GPUs, datasets start
+     in parallel (one model per enabled GPU), remaining datasets start when a slot frees, and each
+     run record has the effective top-level `gpu` index.
+  4. Run `/selectgpu`, disable one GPU, restart training with an explicit `--gpu <disabled>` and
+     confirm the dataset fails with the disabled/unavailable GPU error; `--gpu auto` uses enabled
+     GPUs only.
+  5. Send first `Ctrl+C` during active training: active runs save checkpoints/`.pt`, pending
+     datasets show `not started (stopped)`, CLI exits 130. Second `Ctrl+C` terminates children.
 - Nuke GPU/fp16 inference path.
 - Gatekeeper and SmartScreen prompts on downloaded archives.

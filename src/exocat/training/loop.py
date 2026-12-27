@@ -12,6 +12,7 @@ from typing import Any
 import torch
 import torch.nn as nn
 
+from exocat import gpu as gpu_config
 from exocat.config import (
     RunRecord,
     Settings,
@@ -31,10 +32,11 @@ from exocat.events import ErrorEvent, RunFinished
 from exocat.gpu import device_label
 from exocat.models.wrapper import ModelSpec
 from exocat.training import checkpoint, dist
-from exocat.training.auto import resolve_auto
+from exocat.training.auto import resolve_auto, resolve_device
 from exocat.training.losses import LossComputer, PerceptualLoss
 from exocat.training.metrics import MetricEvaluator, choose_metric_crops
 from exocat.training.preview import ViewTransform, detect_view_transform
+from exocat.training.scheduler import check_gpu_preference
 from exocat.training.session import (  # re-exported public helpers
     BASE_LR,
     EMA_DECAY,
@@ -226,6 +228,33 @@ def _scan_dataset_coordinated(
     return DatasetScan.scan(dataset, dataset_dir, settings=settings, prepare=False)
 
 
+def _check_gpu_selection(
+    dataset_dir: Path,
+    device_kind: str,
+    gpu_preference: int | str,
+    physical_gpu: int | None,
+) -> None:
+    if device_kind != "cuda" or physical_gpu is not None or dist.is_torchrun_env():
+        return
+    infos = gpu_config.detect_cuda_gpus()
+    available = [info.index for info in infos]
+    if not available:
+        try:
+            import torch
+
+            if torch.cuda.is_available():
+                available = list(range(int(torch.cuda.device_count())))
+        except Exception:
+            available = []
+    enabled = gpu_config.load_enabled_gpus(dataset_dir.parent, available)
+    reason = check_gpu_preference(device_kind, gpu_preference, enabled)
+    if reason is not None:
+        raise ConfigError(
+            reason,
+            hint="enable the GPU with /selectgpu or choose an enabled GPU in SETUP",
+        )
+
+
 def _create_output_paths(dataset_dir: Path) -> Path:
     output_dir = dataset_dir / "output"
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -284,6 +313,8 @@ def train_dataset(
     stopper = stop_event or threading.Event()
     try:
         settings.validate()
+        requested_kind = resolve_device(settings.device)
+        _check_gpu_selection(dataset_dir, requested_kind, settings.gpu, physical_gpu)
         ctx = dist.init_distributed(
             settings.device,
             gpu=settings.gpu,
@@ -467,6 +498,8 @@ def resume_dataset(
         )
     try:
         requested_gpu = record.settings.gpu if gpu is None else parse_gpu(gpu)
+        requested_kind = resolve_device(record.settings.device)
+        _check_gpu_selection(dataset_dir, requested_kind, requested_gpu, physical_gpu)
         ctx = dist.init_distributed(
             record.settings.device,
             gpu=requested_gpu,

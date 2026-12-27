@@ -14,7 +14,7 @@ dataset path; all datasets are resolved under `_work/` in the current working di
 | `exocat` | Open the TUI in an interactive terminal; outside a terminal or with `--no-tui` prints a hint. | 0 |
 | `exocat doctor` | Report torch, device, OpenImageIO/OCIO, export pin and dataset count. | 0 if export pin matches `2.7.1`, else 1 |
 | `exocat inspect` | Scan all datasets in `_work/` without moving files; print pairs/channels/ranges/norm and notes. | 0 |
-| `exocat train` | Train every non-empty dataset in alphabetical order, then print a summary. | 0, 1 if any failed, 130 if stopped |
+| `exocat train` | Train every non-empty dataset in alphabetical order, then print a summary. On CUDA hosts with two or more available GPUs, enabled GPUs are scheduled one model per GPU with FIFO queueing; on CPU/MPS/single GPU and under `torchrun` the sequential in-process path is used. | 0, 1 if any failed, 130 if stopped or queue cleared by soft stop |
 | `exocat train --only <dataset>` | Train a single dataset; useful as a farm job. | same |
 | `exocat resume <dataset>` | Continue the newest run of a dataset from its highest checkpoint. | same |
 | `exocat predict <dataset>` | Run the final model of the newest run on test frames (or input frames if no tests) and write EXR results. | 0 / 1 |
@@ -71,12 +71,13 @@ callback; the plain reporter and TUI subscribe to it. Main event types:
 | `model_selected` | `model` | `size`, `residual`, `batch`, `crop` |
 | `training_config` | `loss` | `loss_domain`, `lr`, `amp` |
 | `checkpoint_saved` | `ckpt` | `epoch`, `model_name`, `path` |
-| `progress` | `train` | `epoch`, `total_epochs`, `step`, `total_steps`, `loss`, `psnr`, `baseline_psnr`, `delta`, `lr`, `speed`, `eta`, `stage`, `stage_label`, `batch`, `crop`, memory |
-| `epoch_finished` | `train` | same metrics plus `l1`, `l2`, `dice`, `perceptual`, `elapsed` |
-| `preview_saved` | `preview` | `epoch`, `paths` |
+| `job_started` | `sched` | `dataset`, `gpu` effective physical index for scheduled jobs |
+| `progress` | `train` | `epoch`, `total_epochs`, `step`, `total_steps`, `loss`, `psnr`, `baseline_psnr`, `delta`, `lr`, `speed`, `eta`, `stage`, `stage_label`, `batch`, `crop`, memory, optional `gpu` |
+| `epoch_finished` | `train` | same metrics plus `l1`, `l2`, `dice`, `perceptual`, `elapsed`, optional `gpu` |
+| `preview_saved` | `preview` | `epoch`, `paths`, optional `gpu` |
 | `warning` | `warn` | `dataset`, `message` (`level="warn"`) |
 | `error_event` | `error` | `dataset`, `message`, `hint` (`level="error"`) |
-| `run_finished` | `done` | `dataset`, `status`, `reason`, `final_model`, `epochs_completed`, `elapsed`, `psnr`, `baseline_psnr`, `delta` |
+| `run_finished` | `done` | `dataset`, `status`, `reason`, `final_model`, `epochs_completed`, `elapsed`, `psnr`, `baseline_psnr`, `delta`, optional `gpu` |
 | `log` | arbitrary | free-form `message` |
 
 `format_log_lines(event, width=...)` returns the physical log lines; the TUI passes the pane width,

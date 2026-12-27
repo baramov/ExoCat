@@ -2,8 +2,9 @@
 
 ExoCat is split into a pure core (data scanning, model, training, export, verification), a thin
 subscriber layer (plain/JSON reporter and Textual TUI), and an isolated export environment. The core
-emits typed events and does not import UI code; training runs in a worker thread and communicates with
-the TUI through a queue.
+emits typed events and does not import UI code. Multi-GPU CLI training uses a pure scheduler plus one
+child worker process per active GPU; single-device training and the TUI use worker threads and a
+queue.
 
 ## Components
 
@@ -11,6 +12,7 @@ the TUI through a queue.
 flowchart TD
     CLI[exocat.cli] --> CFG[config.Settings / RunRecord]
     CLI --> GPU[gpu detection / .exocat.json]
+    CLI --> SCHED[training.scheduler / runner / worker]
     CLI --> DATA[data.shots / exr / stats / dataset / cache / augment]
     CLI --> TRN[training.loop]
     CLI --> PRED[predict]
@@ -53,6 +55,9 @@ flowchart TD
 | [`src/exocat/training/checkpoint.py`](../../src/exocat/training/checkpoint.py) | Atomic safetensors + JSON checkpoint save/restore. |
 | [`src/exocat/training/preview.py`](../../src/exocat/training/preview.py) | OCIO/fixed view transform, contact sheets, test-frame previews. |
 | [`src/exocat/training/auto.py`](../../src/exocat/training/auto.py) | Auto model/batch selection, analytic memory estimate, device validation, OOM helpers. |
+| [`src/exocat/training/scheduler.py`](../../src/exocat/training/scheduler.py) | Pure GPU slot scheduler: FIFO queue, auto/pinned GPU assignment, disabled-GPU failure, pending clear. |
+| [`src/exocat/training/runner.py`](../../src/exocat/training/runner.py) | Parent orchestration: spawns worker processes with `CUDA_VISIBLE_DEVICES`, forwards events, handles stop and result aggregation. |
+| [`src/exocat/training/worker.py`](../../src/exocat/training/worker.py) | Child process entrypoint: reads job JSON, runs `train_dataset`/`resume_dataset`, streams event/result JSON lines, listens for soft stop. |
 | [`src/exocat/training/dist.py`](../../src/exocat/training/dist.py) | `torchrun` detection, process group lifecycle, DDP wrapping, deterministic batches. |
 | [`src/exocat/export/torchscript.py`](../../src/exocat/export/torchscript.py) | TorchScript script/save/light-check and `uv` subprocess orchestration. |
 | [`src/exocat/export/verify.py`](../../src/exocat/export/verify.py) | Parity, device/dtype, size, and contract gates; verify CLI orchestration. |
@@ -106,6 +111,14 @@ Key invariants:
 
 ## Training worker and UI queue
 
+- On CUDA hosts with two or more available GPUs, `exocat train` (outside `torchrun`) builds a pure
+  `Scheduler` over trainable datasets and enabled GPUs, then `ScheduledRunner` spawns one
+  `python -m exocat.training.worker` process per active job with `CUDA_VISIBLE_DEVICES=<physical
+  gpu>`. Worker stdout carries line-delimited JSON event/result messages back to the parent; stdin
+  carries the soft-stop command. Each worker calls `train_dataset`/`resume_dataset` and writes its
+  own dataset `output/`.
+- On CPU/MPS or single-GPU hosts, and in `torchrun` mode, `train` keeps the existing sequential
+  in-process path.
 - The TUI starts a daemon thread that calls `loop.train_dataset()` or `loop.resume_dataset()`.
 - The thread's `emit` callback pushes `("event", event)` onto a `queue.Queue`.
 - The Textual app drains the queue from a `set_interval(0.1, ...)` timer at most ten times per second,

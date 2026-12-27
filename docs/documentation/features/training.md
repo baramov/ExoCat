@@ -118,6 +118,30 @@ Implemented in [`losses.py`](../../../src/exocat/training/losses.py):
   current step; appends metrics and log to the same files; updates the run record's effective GPU
   and resumes the history entry; persists the new GPU to `settings.json`.
 
+## Multi-GPU scheduler
+
+- `training/scheduler.py` is a pure state machine over ordered `ScheduledJob(dataset, gpu)` entries
+  and enabled CUDA GPU ids. It emits `start`, `wait`, `finish`, `failed`, and `skipped` events and
+  frees slots for re-dispatch when a job finishes.
+- Queue order is the supplied dataset order (alphabetical for `train`). `auto` takes the lowest
+  free enabled GPU; an explicit GPU waits for that GPU even if another is free; a later job may fill
+  a different free GPU while a pinned job waits. An explicit GPU that is not enabled fails with
+  `GPU N is disabled or unavailable in the global GPU selection` and does not occupy a slot.
+  Empty datasets are filtered before scheduling and do not occupy a GPU.
+- `training/runner.py` spawns one `python -m exocat.training.worker` process per active job with
+  `CUDA_VISIBLE_DEVICES=<physical gpu>`; the worker receives `physical_gpu` so its process uses
+  `cuda:0` while run records/logs keep the original physical index. Workers exchange line-delimited
+  JSON events/results on stdout and accept `stop` on stdin. Each worker limits PyTorch/OpenMP threads
+  to `max(1, cpu_count // 4)` (2 on 8 cores, 4 on 16 cores) through thread env vars and
+  `torch.set_num_threads`.
+- Soft stop (first `Ctrl+C` or `/stop`) sends `stop` to all active workers, clears the pending queue
+  as skipped/not-started, and waits for active workers to save checkpoints/`.pt` and return;
+  second `Ctrl+C` terminates children and exits hard. The parent aggregates results in original
+  dataset order and exit code is 1 if any failed, 130 if stopped/cleared, else 0.
+- `exocat train` uses the scheduler only when not under `torchrun` and at least two CUDA GPUs are
+  available; otherwise it keeps the sequential in-process path. In-process training/resume also
+  rejects an explicit GPU disabled in `_work/.exocat.json`.
+
 ## Distributed training
 
 `training/dist.py` detects `torchrun` environment variables. With `WORLD_SIZE > 1` it initialises

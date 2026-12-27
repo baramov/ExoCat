@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import platform
 import signal
@@ -11,7 +12,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from exocat import __version__
+from exocat import __version__, gpu
 from exocat.config import Settings, apply_cli_overrides, newest_run_record
 from exocat.data import shots
 from exocat.data.dataset import InspectEntry, inspect_datasets
@@ -25,7 +26,9 @@ from exocat.events import (
     WarningEvent,
 )
 from exocat.export.torchscript import probe_export_env
+from exocat.training import auto, dist
 from exocat.training.loop import TrainResult, resume_dataset, train_dataset
+from exocat.training.runner import WorkerJob, run_scheduled_jobs
 from exocat.ui.plain import PlainReporter
 
 TRAIN_SETTING_FLAGS = (
@@ -266,7 +269,10 @@ def _setting_overrides(args: argparse.Namespace) -> dict[str, Any]:
     return overrides
 
 
-def _sigint_handler(stop_event: threading.Event):
+def _sigint_handler(
+    stop_event: threading.Event,
+    active_processes: list[Any] | None = None,
+):
     state = {"count": 0}
 
     def handler(_signum, _frame):
@@ -274,12 +280,20 @@ def _sigint_handler(stop_event: threading.Event):
         if state["count"] == 1:
             stop_event.set()
         else:
+            for process in list(active_processes or []):
+                with contextlib.suppress(Exception):
+                    process.terminate()
             os._exit(130)
 
     return handler
 
 
-def _summary(results: list[TrainResult], reporter: PlainReporter) -> int:
+def _summary(
+    results: list[TrainResult],
+    reporter: PlainReporter,
+    *,
+    forced_stopped: bool = False,
+) -> int:
     done = sum(1 for r in results if r.status == "done")
     failed = sum(1 for r in results if r.status == "failed")
     skipped = sum(1 for r in results if r.status == "skipped")
@@ -296,9 +310,89 @@ def _summary(results: list[TrainResult], reporter: PlainReporter) -> int:
             reporter(LogEvent(tag="summary", message=f"{result.status} {result.dataset}: {reason}"))
     if failed:
         return 1
-    if stopped:
+    if stopped or forced_stopped:
         return 130
     return 0
+
+
+def _scheduler_gpu_preference(settings: Settings) -> int | str:
+    try:
+        device_kind = auto.resolve_device(settings.device)
+    except ExoCatError:
+        return "auto"
+    if device_kind != "cuda":
+        return "auto"
+    return settings.gpu
+
+
+def _prepare_train_jobs(
+    selected: list[Path],
+    overrides: dict[str, Any],
+    reporter: PlainReporter,
+    *,
+    rebuild_cache: bool,
+) -> tuple[dict[str, TrainResult], list[WorkerJob]]:
+    results: dict[str, TrainResult] = {}
+    jobs: list[WorkerJob] = []
+    for dataset_dir in selected:
+        name = dataset_dir.name
+        if shots.dataset_root_status(dataset_dir) == "empty":
+            reporter(WarningEvent(dataset=name, message="no EXR files, skipped"))
+            reporter(RunFinished(dataset=name, status="skipped", reason="no EXR files"))
+            results[name] = TrainResult(dataset=name, status="skipped", message="no EXR files")
+            continue
+        newest = newest_run_record(dataset_dir / "output", name)
+        base = newest[0].settings if newest is not None else Settings()
+        try:
+            settings = apply_cli_overrides(base, overrides)
+        except ConfigError as exc:
+            reporter(ErrorEvent(dataset=name, message=exc.message, hint=exc.hint))
+            reporter(RunFinished(dataset=name, status="failed", reason=exc.message))
+            results[name] = TrainResult(
+                dataset=name,
+                status="failed",
+                error=exc,
+                message=exc.message,
+            )
+            continue
+        jobs.append(
+            WorkerJob(
+                dataset=name,
+                dataset_dir=dataset_dir,
+                settings=settings,
+                gpu_preference=_scheduler_gpu_preference(settings),
+                rebuild_cache=rebuild_cache,
+            )
+        )
+    return results, jobs
+
+
+def _run_sequential_jobs(
+    jobs: list[WorkerJob],
+    reporter: PlainReporter,
+    stop_event: threading.Event,
+) -> dict[str, TrainResult]:
+    results: dict[str, TrainResult] = {}
+    for job in jobs:
+        if stop_event.is_set():
+            reason = "not started (stopped)"
+            reporter(WarningEvent(dataset=job.dataset, message=reason))
+            reporter(RunFinished(dataset=job.dataset, status="skipped", reason=reason))
+            results[job.dataset] = TrainResult(
+                dataset=job.dataset,
+                status="skipped",
+                message=reason,
+            )
+            continue
+        results[job.dataset] = train_dataset(
+            job.dataset,
+            job.dataset_dir,
+            job.settings if job.settings is not None else Settings(),
+            emit=reporter,
+            stop_event=stop_event,
+            rebuild_cache=job.rebuild_cache,
+        )
+    return results
 
 
 def _train(args: argparse.Namespace, reporter: PlainReporter) -> int:
@@ -333,49 +427,41 @@ def _train(args: argparse.Namespace, reporter: PlainReporter) -> int:
         reporter(ErrorEvent(dataset="", message=exc.message, hint=exc.hint))
         return 1
     stop_event = threading.Event()
+    active_processes: list[Any] = []
     previous_handler = None
     try:
-        previous_handler = signal.signal(signal.SIGINT, _sigint_handler(stop_event))
+        previous_handler = signal.signal(
+            signal.SIGINT,
+            _sigint_handler(stop_event, active_processes),
+        )
     except ValueError:  # pragma: no cover - not main thread
         previous_handler = None
-    results: list[TrainResult] = []
+    available_ids = [info.index for info in gpu.detect_cuda_gpus()]
+    enabled_gpus = gpu.load_enabled_gpus(work_dir, available_ids) if available_ids else []
+    use_scheduler = not dist.is_torchrun_env() and len(available_ids) >= 2
     try:
-        for dataset_dir in selected:
-            name = dataset_dir.name
-            if shots.dataset_root_status(dataset_dir) == "empty":
-                reporter(WarningEvent(dataset=name, message="no EXR files, skipped"))
-                reporter(RunFinished(dataset=name, status="skipped", reason="no EXR files"))
-                results.append(TrainResult(dataset=name, status="skipped", message="no EXR files"))
-                continue
-            newest = newest_run_record(dataset_dir / "output", name)
-            base = newest[0].settings if newest is not None else Settings()
-            try:
-                settings = apply_cli_overrides(base, overrides)
-            except ConfigError as exc:
-                reporter(ErrorEvent(dataset=name, message=exc.message, hint=exc.hint))
-                reporter(RunFinished(dataset=name, status="failed", reason=exc.message))
-                results.append(
-                    TrainResult(
-                        dataset=name,
-                        status="failed",
-                        error=exc,
-                        message=exc.message,
-                    )
-                )
-                continue
-            result = train_dataset(
-                name,
-                dataset_dir,
-                settings,
+        results_map, jobs = _prepare_train_jobs(
+            selected,
+            overrides,
+            reporter,
+            rebuild_cache=bool(args.rebuild_cache),
+        )
+        if use_scheduler and jobs:
+            scheduled = run_scheduled_jobs(
+                jobs,
+                enabled_gpus,
                 emit=reporter,
                 stop_event=stop_event,
-                rebuild_cache=bool(args.rebuild_cache),
+                process_registry=active_processes,
             )
-            results.append(result)
+            results_map.update({result.dataset: result for result in scheduled})
+        else:
+            results_map.update(_run_sequential_jobs(jobs, reporter, stop_event))
     finally:
         if previous_handler is not None:
             signal.signal(signal.SIGINT, previous_handler)
-    return _summary(results, reporter)
+    results = [results_map[path.name] for path in selected if path.name in results_map]
+    return _summary(results, reporter, forced_stopped=stop_event.is_set())
 
 
 def _resume(args: argparse.Namespace, reporter: PlainReporter) -> int:

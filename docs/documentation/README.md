@@ -33,7 +33,7 @@ artifact.
 | Events/formatting | `events.py` | [data-model.md](data-model.md#events), [interfaces.md](interfaces.md#event-stream) |
 | Data layer | `data/{shots,exr,stats,dataset,augment,cache}.py` | [features/data.md](features/data.md), [data-model.md](data-model.md) |
 | Models | `models/{sizes,blocks,unet,wrapper}.py` | [features/training.md](features/training.md), [interfaces.md](interfaces.md#model-export-contract-pt) |
-| Training | `training/{loop,session,losses,metrics,checkpoint,preview,auto,dist}.py` | [features/training.md](features/training.md) |
+| Training | `training/{loop,session,losses,metrics,checkpoint,preview,auto,dist,scheduler,runner,worker}.py` | [features/training.md](features/training.md) |
 | Export/verify/predict | `export/{torchscript,verify}.py`, `predict.py` | [features/export.md](features/export.md) |
 | UI plain/theme/logo | `ui/{plain,theme,logo}.py` | [features/ui.md](features/ui.md) |
 | TUI | `ui/tui/{app,screens,controller,workers,widgets}.py` | [features/ui.md](features/ui.md) |

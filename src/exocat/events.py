@@ -264,6 +264,7 @@ class CheckpointSaved(Event):
     epoch: int
     model_name: str
     path: str = ""
+    gpu: int | None = None
 
     @property
     def message(self) -> str:
@@ -277,11 +278,25 @@ class RunStarted(Event):
     dataset: str
     suffix: str
     resumed: bool = False
+    gpu: int | None = None
 
     @property
     def message(self) -> str:
         suffix = " continued" if self.resumed else ""
         return f"{self.dataset} {self.suffix}{suffix}"
+
+
+@dataclass(kw_only=True)
+class JobStarted(Event):
+    type_name: ClassVar[str] = "job_started"
+    tag: str = "sched"
+    dataset: str
+    gpu: int | None = None
+
+    @property
+    def message(self) -> str:
+        target = f"cuda:{self.gpu}" if self.gpu is not None else "training"
+        return f"{self.dataset} -> {target}"
 
 
 @dataclass(kw_only=True)
@@ -307,6 +322,7 @@ class ProgressEvent(Event):
     crop: int = 256
     memory_used_gb: float = 0.0
     memory_total_gb: float = 0.0
+    gpu: int | None = None
 
     @property
     def message(self) -> str:
@@ -341,6 +357,7 @@ class EpochFinished(Event):
     crop: int = 256
     memory_used_gb: float = 0.0
     memory_total_gb: float = 0.0
+    gpu: int | None = None
 
     @property
     def message(self) -> str:
@@ -358,6 +375,7 @@ class PreviewSaved(Event):
     dataset: str
     paths: list[str] = field(default_factory=list)
     epoch: int = 0
+    gpu: int | None = None
 
     @property
     def message(self) -> str:
@@ -377,6 +395,7 @@ class RunFinished(Event):
     psnr: float = 0.0
     baseline_psnr: float = 0.0
     delta: float = 0.0
+    gpu: int | None = None
 
     @property
     def message(self) -> str:
@@ -395,3 +414,21 @@ class ErrorEvent(Event):
     dataset: str = ""
     message: str = ""
     hint: str | None = None
+
+
+_EVENT_TYPES = {cls.type_name: cls for cls in Event.__subclasses__()}
+
+
+def event_from_dict(data: dict[str, Any]) -> Event:
+    type_name = data.get("type")
+    cls = _EVENT_TYPES.get(str(type_name))
+    if cls is None:
+        raise ValueError(f"unknown event type {type_name!r}")
+    known = {item.name for item in fields(cls)}
+    kwargs: dict[str, Any] = {}
+    for name in known:
+        if name in data:
+            kwargs[name] = data[name]
+    if "timestamp" in known and "timestamp" not in kwargs and "time" in data:
+        kwargs["timestamp"] = data["time"]
+    return cls(**kwargs)
