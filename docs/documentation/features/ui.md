@@ -12,20 +12,28 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
 ## Structure
 
 - **Pure renderers** in `widgets.py` take state dataclasses and a width and return exact plain-text
-  lines. They render the start screen, setup (3 and 20 datasets), resume, GPU selection, inspect,
-  training (20 and 3 datasets), done, error, previews and help with fixed cell geometry.
+  lines. They render the start menu, setup (3 and 20 datasets), dataset picker, resume (single and
+  multiple datasets), GPU selection, inspect, training (20 and 3 datasets), done, error, previews,
+  commands and help with fixed cell geometry.
 - **Canvas widget** renders styled `rich.text.Text` lines with `no_wrap=True`, using the palette:
   text `#D7D7D7`, muted `#7C7C7C`, border `#3A3A3A`, accent `#58C4DD`, success `#7FD18B`, warning
   `#E6C36A`, error `#F08A8A`. Background stays transparent; `--no-color` disables styling.
-- **Screens** are Textual `Screen` subclasses (`StartScreen`, `SetupScreen`, `ResumeScreen`,
-  `GpuSelectScreen`, `InspectScreen`, `TrainingScreen`, `DoneScreen`, `ErrorScreen`,
-  `PreviewsScreen`, `LogScreen`, `CommandPalette`) plus `ModalScreen` `HelpScreen`. Keys are handled in
-  `CanvasScreen.on_key` and dispatched through `ExoCatApp.handle_key`; the built-in Textual command
-  palette is disabled and `Ctrl+P` opens the custom `CommandPalette` canvas screen rendered by
-  `render_commands` in the ExoCat design (search query, list, arrows, enter, esc).
+- **Screens** are Textual `Screen` subclasses (`StartScreen`, `SetupScreen`, `DatasetPickerScreen`,
+  `ResumeScreen`, `GpuSelectScreen`, `InspectScreen`, `TrainingScreen`, `DoneScreen`,
+  `ErrorScreen`, `PreviewsScreen`, `LogScreen`, `CommandPalette`) plus `ModalScreen` `HelpScreen`.
+  Keys are handled in `CanvasScreen.on_key` and dispatched through `ExoCatApp.handle_key`; the
+  built-in Textual command palette is disabled and `Ctrl+P` opens the custom `CommandPalette` canvas
+  screen rendered by `render_commands` in the ExoCat design (search query, list, arrows, enter, esc).
+- **Main menu:** the start screen renders a keyboard menu (`Inspect`, `Train`, `Resume`, `Predict`,
+  `Verify`, `Select GPU`, `Previews`, `Help`, `Quit`) with `↑↓`/`Enter` and keeps slash command
+  input as an optional accelerator (`/` starts the input line).
 - **Text input** is rendered inside the screens at fixed screen positions (no separate Textual
   `Input` widget on the canvas). Commands start with `/`; at an empty prompt `/` starts input, `q` quits and
   `?` opens help. `Backspace` edits, `Enter` executes slash commands or confirms the current screen.
+- **Dataset pickers:** `Resume`, `Predict` and `Verify` share `DatasetPickerScreen` with per-row
+  availability reasons (`no run record`, `no checkpoint`, `no final model`), `space` toggling,
+  `ctrl+a` toggle-all and `Enter` launching the next step. Predict keeps the input-frame fallback
+  when no test frames exist. SETUP uses `ctrl+d` to copy settings so `ctrl+a` is free for pickers.
 - **Workers and queue:** training runs through multi-job state with per-GPU progress blocks: on
   multi-CUDA hosts the TUI uses `ScheduledRunner` worker processes in a daemon thread, otherwise a
   local sequential daemon thread calls `train_dataset`/`resume_dataset`. Events and sentinels enter a
@@ -95,8 +103,12 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
 - Previews screen lists the latest `previews_<ts>/` and `contact_sheets_<ts>/` folders recorded in the
   run record; `Enter` opens the selected file with the platform opener (`open`, `xdg-open`,
   `os.startfile`).
-- Verify and predict emit their log events into a bordered `LogScreen`; the help overlay shows the
+- Verify and predict run every selected dataset sequentially and emit their events into one shared
+  bordered `LogScreen` (dataset-prefixed when several are selected); the help overlay shows the
   key/command table; `Esc` closes it.
+- Resume of several selected datasets opens the RESUME form with per-record defaults and optional
+  common `epochs`/`checkpoint interval`/`gpu` overrides; on multi-CUDA hosts it uses the same
+  `ScheduledRunner` queue as training.
 
 ## Plain and JSON output
 

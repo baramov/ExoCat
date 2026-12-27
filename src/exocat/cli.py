@@ -4,16 +4,24 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import os
 import platform
 import signal
 import sys
 import threading
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from exocat import __version__, gpu
-from exocat.config import Settings, apply_cli_overrides, newest_run_record
+from exocat.config import (
+    Settings,
+    apply_cli_overrides,
+    newest_run_record,
+    parse_gpu,
+    validate_resume_change,
+)
 from exocat.data import shots
 from exocat.data.dataset import InspectEntry, inspect_datasets
 from exocat.errors import ConfigError, ExoCatError
@@ -26,7 +34,7 @@ from exocat.events import (
     WarningEvent,
 )
 from exocat.export.torchscript import probe_export_env
-from exocat.training import dist
+from exocat.training import checkpoint, dist
 from exocat.training.loop import TrainResult, resume_dataset, train_dataset
 from exocat.training.runner import WorkerJob, job_gpu_preference, run_scheduled_jobs
 from exocat.ui.plain import PlainReporter
@@ -111,7 +119,8 @@ def build_parser() -> argparse.ArgumentParser:
     train_parser.add_argument("--rebuild-cache", action="store_true")
 
     resume_parser = subparsers.add_parser("resume", parents=[common_sub])
-    resume_parser.add_argument("dataset")
+    resume_parser.add_argument("dataset", nargs="?")
+    resume_parser.add_argument("--all", dest="resume_all", action="store_true")
     resume_parser.add_argument("--epochs", type=int, default=None)
     resume_parser.add_argument("--checkpoint-interval", type=int, default=None)
     resume_parser.add_argument("--gpu", metavar="auto|N", default=None)
@@ -374,14 +383,26 @@ def _run_sequential_jobs(
                 message=reason,
             )
             continue
-        results[job.dataset] = train_dataset(
-            job.dataset,
-            job.dataset_dir,
-            job.settings if job.settings is not None else Settings(),
-            emit=reporter,
-            stop_event=stop_event,
-            rebuild_cache=job.rebuild_cache,
-        )
+        if job.mode == "resume":
+            results[job.dataset] = resume_dataset(
+                job.dataset,
+                job.dataset_dir,
+                epochs=job.resume_epochs,
+                checkpoint_interval=job.resume_interval,
+                gpu=job.resume_gpu,
+                emit=reporter,
+                stop_event=stop_event,
+                rebuild_cache=job.rebuild_cache,
+            )
+        else:
+            results[job.dataset] = train_dataset(
+                job.dataset,
+                job.dataset_dir,
+                job.settings if job.settings is not None else Settings(),
+                emit=reporter,
+                stop_event=stop_event,
+                rebuild_cache=job.rebuild_cache,
+            )
     return results
 
 
@@ -455,6 +476,24 @@ def _train(args: argparse.Namespace, reporter: PlainReporter) -> int:
 
 
 def _resume(args: argparse.Namespace, reporter: PlainReporter) -> int:
+    if getattr(args, "resume_all", False):
+        if args.dataset:
+            reporter(
+                ErrorEvent(
+                    dataset="",
+                    message="use either `resume <dataset>` or `resume --all`",
+                )
+            )
+            return 1
+        return _resume_all(args, reporter)
+    if not args.dataset:
+        reporter(
+            ErrorEvent(
+                dataset="",
+                message="usage: resume <dataset> | resume --all",
+            )
+        )
+        return 1
     dataset_dir = _dataset_dir(args.dataset)
     if dataset_dir is None:
         reporter(
@@ -485,6 +524,120 @@ def _resume(args: argparse.Namespace, reporter: PlainReporter) -> int:
         if previous_handler is not None:
             signal.signal(signal.SIGINT, previous_handler)
     return _summary([result], reporter)
+
+
+def _skip_resume_all_dataset(
+    reporter: PlainReporter,
+    results_map: dict[str, TrainResult],
+    name: str,
+    reason: str,
+) -> None:
+    reporter(WarningEvent(dataset=name, message=reason))
+    reporter(RunFinished(dataset=name, status="skipped", reason=reason))
+    results_map[name] = TrainResult(dataset=name, status="skipped", message=reason)
+
+
+def _prepare_resume_all_jobs(
+    args: argparse.Namespace,
+    all_datasets: list[Path],
+    reporter: PlainReporter,
+) -> tuple[dict[str, TrainResult], list[WorkerJob]]:
+    results_map: dict[str, TrainResult] = {}
+    jobs: list[WorkerJob] = []
+    for dataset_dir in all_datasets:
+        name = dataset_dir.name
+        found = newest_run_record(dataset_dir / "output", name)
+        if found is None:
+            _skip_resume_all_dataset(reporter, results_map, name, "no run record")
+            continue
+        record, _record_path = found
+        pair = checkpoint.latest_checkpoint(dataset_dir / "output", record.suffix)
+        if pair is None:
+            _skip_resume_all_dataset(reporter, results_map, name, "no checkpoint")
+            continue
+        try:
+            current_epoch = int(json.loads(pair[0].read_text())["epoch"])
+        except Exception:
+            current_epoch = record.epochs_completed
+        epochs = (
+            int(args.epochs)
+            if args.epochs is not None
+            else max(record.settings.epochs, current_epoch + 1)
+        )
+        interval = (
+            int(args.checkpoint_interval)
+            if args.checkpoint_interval is not None
+            else record.settings.checkpoint_interval
+        )
+        gpu_value = parse_gpu(args.gpu) if args.gpu is not None else record.settings.gpu
+        candidate = replace(
+            record.settings,
+            epochs=epochs,
+            checkpoint_interval=interval,
+            gpu=gpu_value,
+        )
+        try:
+            validate_resume_change(record.settings, candidate, current_epoch)
+        except ConfigError as exc:
+            reporter(ErrorEvent(dataset=name, message=exc.message, hint=exc.hint))
+            reporter(RunFinished(dataset=name, status="failed", reason=exc.message))
+            results_map[name] = TrainResult(
+                dataset=name, status="failed", error=exc, message=exc.message
+            )
+            continue
+        effective = replace(candidate, device=record.device or candidate.device)
+        jobs.append(
+            WorkerJob(
+                dataset=name,
+                dataset_dir=dataset_dir,
+                mode="resume",
+                gpu_preference=job_gpu_preference(effective),
+                rebuild_cache=bool(args.rebuild_cache),
+                resume_epochs=epochs,
+                resume_interval=interval,
+                resume_gpu=gpu_value,
+            )
+        )
+    return results_map, jobs
+
+
+def _resume_all(args: argparse.Namespace, reporter: PlainReporter) -> int:
+    work_dir = _work_dir()
+    all_datasets = shots.list_datasets(work_dir)
+    if not all_datasets:
+        reporter(WarningEvent(dataset="", message="no datasets in _work"))
+        return 0
+    stop_event = threading.Event()
+    active_processes: list[Any] = []
+    previous_handler = None
+    try:
+        previous_handler = signal.signal(
+            signal.SIGINT,
+            _sigint_handler(stop_event, active_processes),
+        )
+    except ValueError:  # pragma: no cover - not main thread
+        previous_handler = None
+    results_map, jobs = _prepare_resume_all_jobs(args, all_datasets, reporter)
+    available_ids = [info.index for info in gpu.detect_cuda_gpus()]
+    enabled_gpus = gpu.load_enabled_gpus(work_dir, available_ids) if available_ids else []
+    use_scheduler = not dist.is_torchrun_env() and len(available_ids) >= 2
+    try:
+        if use_scheduler and jobs:
+            scheduled = run_scheduled_jobs(
+                jobs,
+                enabled_gpus,
+                emit=reporter,
+                stop_event=stop_event,
+                process_registry=active_processes,
+            )
+            results_map.update({result.dataset: result for result in scheduled})
+        elif jobs:
+            results_map.update(_run_sequential_jobs(jobs, reporter, stop_event))
+    finally:
+        if previous_handler is not None:
+            signal.signal(signal.SIGINT, previous_handler)
+    results = [results_map[path.name] for path in all_datasets if path.name in results_map]
+    return _summary(results, reporter, forced_stopped=stop_event.is_set())
 
 
 def _default_command(args: argparse.Namespace, reporter: PlainReporter) -> int:

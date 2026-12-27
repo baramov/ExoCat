@@ -31,7 +31,8 @@ uv run pytest -q -m "not slow and not gpu and not model_eval and not nuke"
 - `tests/pipeline/`: export in torch 2.7.1 with light check, training loop (checkpoints, last epoch,
   soft stop, resume, cache, EMA, OOM batch reduction), CLI (doctor, inspect, train, resume, failed
   dataset summary, JSON mode, `--gpu` acceptance/rejection and resume GPU persistence), predict,
-  verify gates, Textual TUI flows (navigation, setup editing including gpu cycling, GPU selection
+  verify gates, Textual TUI flows (main menu, dataset pickers, multi-dataset resume, predict/verify
+  shared logs, setup editing with ctrl+d copy and gpu cycling, GPU selection
   screen/no-choice error, settings persistence and reset, immediate quit, end-to-end training done
   screen, previews, resume screen including gpu field, soft stop, fake multi-GPU scheduled events
   with active/queue rendering and DONE status aggregation), DDP

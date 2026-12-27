@@ -17,10 +17,12 @@ from textual.screen import ModalScreen
 from exocat.config import Settings, parse_gpu, save_dataset_settings
 from exocat.errors import ConfigError
 from exocat.gpu import toggle_gpu_enabled
+from exocat.ui.logo import START_MENU_ITEMS
 from exocat.ui.tui import widgets as w
 from exocat.ui.tui.screens import (
     CanvasScreen,
     CommandPalette,
+    DatasetPickerScreen,
     DoneScreen,
     ErrorScreen,
     GpuSelectScreen,
@@ -30,6 +32,7 @@ from exocat.ui.tui.screens import (
     PreviewsScreen,
     ResumeScreen,
     SetupScreen,
+    StartScreen,
     TrainingScreen,
 )
 
@@ -95,33 +98,38 @@ class KeyActionsMixin:
     def handle_key(self, screen: CanvasScreen, event: events.Key) -> bool:
         key = event.key
         char = getattr(event, "character", None)
+        if key == "escape" and not isinstance(
+            screen, (StartScreen, GpuSelectScreen, CommandPalette)
+        ):
+            return self._handle_escape(screen)
+        if isinstance(screen, StartScreen):
+            return self._handle_start_key(screen, key, char)
         if isinstance(screen, GpuSelectScreen):
             return self._handle_gpu_select_key(screen, key, char)
+        if isinstance(screen, DatasetPickerScreen):
+            return self._handle_dataset_picker_key(screen, key, char)
         if isinstance(screen, CommandPalette):
             return self._handle_command_palette_key(key, char)
-        if key == "escape":
-            return self._handle_escape(screen)
-        if isinstance(screen, SetupScreen):
-            return self._handle_setup_key(screen, key, char)
-        if isinstance(screen, ResumeScreen):
-            return self._handle_resume_key(screen, key, char)
-        if isinstance(screen, TrainingScreen):
-            return self._handle_training_key(screen, key, char)
-        if isinstance(screen, DoneScreen):
-            return self._handle_done_key(screen, key, char)
-        if isinstance(screen, InspectScreen):
-            return self._handle_inspect_key(screen, key, char)
-        if isinstance(screen, PreviewsScreen):
-            return self._handle_previews_key(screen, key, char)
+        handlers = (
+            (SetupScreen, self._handle_setup_key),
+            (ResumeScreen, self._handle_resume_key),
+            (TrainingScreen, self._handle_training_key),
+            (DoneScreen, self._handle_done_key),
+            (InspectScreen, self._handle_inspect_key),
+            (PreviewsScreen, self._handle_previews_key),
+        )
+        for screen_type, handler in handlers:
+            if isinstance(screen, screen_type):
+                return handler(screen, key, char)
         return self._handle_generic_key(screen, key, char)
 
     def _command_palette_entries(self) -> tuple[list[w.CommandEntry], dict[str, Any]]:
         entries = [
             w.CommandEntry("Inspect datasets", "scan datasets in _work"),
             w.CommandEntry("Train datasets", "open SETUP and start training"),
-            w.CommandEntry("Resume last run", "open RESUME for the last run"),
-            w.CommandEntry("Run predict", "run the final model on dataset frames"),
-            w.CommandEntry("Run verify", "run full export checks"),
+            w.CommandEntry("Resume datasets", "select runs to continue"),
+            w.CommandEntry("Run predict", "select datasets for prediction"),
+            w.CommandEntry("Run verify", "select datasets for export checks"),
             w.CommandEntry("Select GPUs", "choose enabled CUDA GPUs"),
             w.CommandEntry("Show previews", "open previews for the last run"),
             w.CommandEntry("Help", "show keys and commands"),
@@ -130,9 +138,9 @@ class KeyActionsMixin:
         actions = {
             "Inspect datasets": lambda: self.execute_slash("/inspect"),
             "Train datasets": lambda: self.execute_slash("/train"),
-            "Resume last run": lambda: self.resume_last(),
-            "Run predict": lambda: self.command_predict_for_last(),
-            "Run verify": lambda: self.command_verify_for_last(),
+            "Resume datasets": lambda: self.open_dataset_picker("resume"),
+            "Run predict": lambda: self.open_dataset_picker("predict"),
+            "Run verify": lambda: self.open_dataset_picker("verify"),
             "Select GPUs": lambda: self.execute_slash("/selectgpu"),
             "Show previews": lambda: self.execute_slash("/preview"),
             "Help": lambda: self.execute_slash("/help"),
@@ -192,6 +200,103 @@ class KeyActionsMixin:
             return True
         return False
 
+    def _handle_start_key(self, screen: StartScreen, key: str, char: str | None) -> bool:
+        if self.state.input_text:
+            if key == "escape":
+                self.state.input_text = ""
+                self.refresh_all()
+                return True
+            if key in {"enter", "return"} and self.state.input_text.strip().startswith("/"):
+                command = self.state.input_text.strip()
+                self.state.input_text = ""
+                self.execute_slash(command)
+                return True
+            return self._handle_text_input(key, char, enter_callback=None)
+        if key in {"up", "down"}:
+            delta = -1 if key == "up" else 1
+            count = len(START_MENU_ITEMS)
+            if count:
+                self.state.start_selected = (self.state.start_selected + delta) % count
+                self.refresh_all()
+            return True
+        if key in {"enter", "return"}:
+            self._run_start_menu_action()
+            return True
+        if key == "q" or char == "q":
+            self.request_quit()
+            return True
+        if key in {"question_mark", "?"} or char == "?":
+            self.open_help()
+            return True
+        if char == "/" or key == "slash":
+            self.state.input_text = "/"
+            self.refresh_all()
+            return True
+        return False
+
+    def _run_start_menu_action(self) -> None:
+        if not START_MENU_ITEMS:
+            return
+        actions = {
+            "inspect": self.command_inspect,
+            "train": self.open_setup,
+            "resume": lambda: self.open_dataset_picker("resume"),
+            "predict": lambda: self.open_dataset_picker("predict"),
+            "verify": lambda: self.open_dataset_picker("verify"),
+            "selectgpu": self.command_selectgpu,
+            "previews": lambda: self.command_preview(""),
+            "help": self.open_help,
+            "quit": self.request_quit,
+        }
+        index = max(0, min(self.state.start_selected, len(START_MENU_ITEMS) - 1))
+        action = actions.get(START_MENU_ITEMS[index][0])
+        if action is not None:
+            action()
+
+    def _toggle_picker_all(self, state: w.DatasetPickerState) -> None:
+        available = [entry for entry in state.entries if entry.available]
+        all_selected = bool(available) and all(entry.selected for entry in available)
+        for entry in available:
+            entry.selected = not all_selected
+        self.refresh_all()
+
+    def _launch_picker(self, state: w.DatasetPickerState) -> None:
+        names = [entry.name for entry in state.entries if entry.available and entry.selected]
+        if not names:
+            return
+        if state.mode == "resume":
+            self.open_resume_for_datasets(names)
+        elif state.mode == "predict":
+            self.begin_dataset_operation("PREDICT", names)
+        elif state.mode == "verify":
+            self.begin_dataset_operation("VERIFY", names)
+
+    def _handle_dataset_picker_key(
+        self, screen: DatasetPickerScreen, key: str, char: str | None
+    ) -> bool:
+        state = self.state.dataset_picker
+        if state is None:
+            return False
+        if key in {"up", "down"} and state.entries:
+            delta = -1 if key == "up" else 1
+            state.selected = max(0, min(state.selected + delta, len(state.entries) - 1))
+            self.refresh_all()
+            return True
+        if key == "space" or char == " ":
+            if state.entries:
+                entry = state.entries[state.selected]
+                if entry.available:
+                    entry.selected = not entry.selected
+                self.refresh_all()
+            return True
+        if key == "ctrl+a":
+            self._toggle_picker_all(state)
+            return True
+        if key in {"enter", "return"}:
+            self._launch_picker(state)
+            return True
+        return False
+
     def _handle_gpu_select_key(self, screen: GpuSelectScreen, key: str, char: str | None) -> bool:
         state = self.state.gpu_select
         if state is None:
@@ -222,6 +327,7 @@ class KeyActionsMixin:
             screen,
             (
                 SetupScreen,
+                DatasetPickerScreen,
                 ResumeScreen,
                 InspectScreen,
                 DoneScreen,
@@ -363,9 +469,9 @@ class KeyActionsMixin:
                 self.state.edit_buffer = ""
                 self.refresh_all()
             return True
-        if key in {"ctrl+a", "ctrl+r"}:
+        if key in {"ctrl+d", "ctrl+r"}:
             if not self.running and self.state.setup_rows:
-                if key == "ctrl+a":
+                if key == "ctrl+d":
                     self._copy_settings_to_all()
                 else:
                     self._reset_selected_settings()
@@ -549,12 +655,37 @@ class KeyActionsMixin:
         self.refresh_all()
 
     def _adjust_resume_field(self, state: w.ResumeState, delta: int) -> None:
+        batch = len(state.targets) > 1
         if state.field_index == 0:
-            state.new_epochs = max(1, state.new_epochs + delta)
+            if batch:
+                base = (
+                    state.epochs_override
+                    if state.epochs_override is not None
+                    else max(target.default_epochs for target in state.targets)
+                )
+                state.epochs_override = max(1, base + delta)
+            else:
+                state.new_epochs = max(1, state.new_epochs + delta)
         elif state.field_index == 1:
-            state.new_interval = max(1, state.new_interval + delta)
+            if batch:
+                base = (
+                    state.interval_override
+                    if state.interval_override is not None
+                    else max(target.old_settings.checkpoint_interval for target in state.targets)
+                )
+                state.interval_override = max(1, base + delta)
+            else:
+                state.new_interval = max(1, state.new_interval + delta)
         else:
-            state.new_gpu = self._cycle_gpu_value(state.new_gpu, delta)
+            if batch:
+                if state.gpu_override is not None:
+                    base_gpu = state.gpu_override
+                else:
+                    values = [target.old_settings.gpu for target in state.targets]
+                    base_gpu = values[0] if all(value == values[0] for value in values) else "auto"
+                state.gpu_override = self._cycle_gpu_value(base_gpu, delta)
+            else:
+                state.new_gpu = self._cycle_gpu_value(state.new_gpu, delta)
 
     def _handle_resume_key(self, screen: ResumeScreen, key: str, char: str | None) -> bool:
         state = self.state.resume
@@ -577,8 +708,7 @@ class KeyActionsMixin:
             self.refresh_all()
             return True
         if key == "backspace":
-            self.state.edit_buffer = self.state.edit_buffer[:-1]
-            self.refresh_all()
+            self._resume_backspace(state)
             return True
         if key in {"enter", "return"}:
             if self.state.input_text.strip().startswith("/"):
@@ -590,11 +720,29 @@ class KeyActionsMixin:
             return True
         return self._handle_text_input(key, char, enter_callback=None)
 
+    def _resume_backspace(self, state: w.ResumeState) -> None:
+        self.state.edit_buffer = self.state.edit_buffer[:-1]
+        if self.state.edit_buffer:
+            self._apply_resume_number(state, int(self.state.edit_buffer))
+        elif len(state.targets) > 1:
+            if state.field_index == 0:
+                state.epochs_override = None
+            elif state.field_index == 1:
+                state.interval_override = None
+        self.refresh_all()
+
     def _apply_resume_number(self, state: w.ResumeState, value: int) -> None:
+        batch = len(state.targets) > 1
         if state.field_index == 0:
-            state.new_epochs = max(1, value)
+            if batch:
+                state.epochs_override = max(1, value)
+            else:
+                state.new_epochs = max(1, value)
         else:
-            state.new_interval = max(1, value)
+            if batch:
+                state.interval_override = max(1, value)
+            else:
+                state.new_interval = max(1, value)
 
     def execute_slash(self, line: str) -> None:
         parts = line.strip().split()

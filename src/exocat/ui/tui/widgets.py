@@ -48,6 +48,16 @@ class SetupState:
 
 
 @dataclass
+class ResumeTarget:
+    dataset: str
+    suffix: str
+    old_settings: Settings
+    current_epoch: int
+    default_epochs: int
+    device: str = ""
+
+
+@dataclass
 class ResumeState:
     dataset: str
     suffix: str
@@ -57,6 +67,27 @@ class ResumeState:
     new_gpu: int | str = "auto"
     field_index: int = 0
     input_text: str = ""
+    ascii_mode: bool = False
+    targets: list[ResumeTarget] = field(default_factory=list)
+    epochs_override: int | None = None
+    interval_override: int | None = None
+    gpu_override: int | str | None = None
+
+
+@dataclass
+class DatasetChoice:
+    name: str
+    available: bool = True
+    selected: bool = False
+    reason: str = ""
+    detail: str = ""
+
+
+@dataclass
+class DatasetPickerState:
+    mode: str
+    entries: list[DatasetChoice] = field(default_factory=list)
+    selected: int = 0
     ascii_mode: bool = False
 
 
@@ -509,7 +540,7 @@ def render_setup(state: SetupState, *, width: int = 92) -> list[str]:
         )
     else:
         footer = (
-            f"↑↓ dataset {g['separator']} tab settings {g['separator']} ctrl+a copy "
+            f"↑↓ dataset {g['separator']} tab settings {g['separator']} ctrl+d copy "
             f"{g['separator']} ctrl+r reset {g['separator']} enter start {g['separator']} esc"
         )
     lines = [_top_border(f"exocat ─ {title}", width)]
@@ -520,20 +551,56 @@ def render_setup(state: SetupState, *, width: int = 92) -> list[str]:
     return lines
 
 
+def _resume_batch_value(
+    targets: list[ResumeTarget],
+    override: int | str | None,
+    getter,
+) -> str:
+    if override is not None:
+        return str(override)
+    values = [getter(target) for target in targets]
+    if all(value == values[0] for value in values):
+        return f"{values[0]}   (from run record)"
+    return "per dataset"
+
+
 def render_resume(state: ResumeState, *, width: int = 92) -> list[str]:
     g = _g(state.ascii_mode)
     sep = g["separator"]
     old = state.old_settings
-    lines = [f"  {'epochs':<17} {state.new_epochs}"]
-    if state.new_epochs != old.epochs:
-        lines[0] += f"   (was {old.epochs})"
-    lines.append(f"  {'checkpoint every':<17} {state.new_interval}")
-    gpu_line = f"  {'gpu':<17} {state.new_gpu}"
-    if state.new_gpu != old.gpu:
-        gpu_line += f"   (was {old.gpu})"
-    lines.append(gpu_line)
+    batch = len(state.targets) > 1
+    if batch:
+        lines = [
+            f"  {'epochs':<17} "
+            + _resume_batch_value(
+                state.targets, state.epochs_override, lambda target: target.default_epochs
+            ),
+            f"  {'checkpoint every':<17} "
+            + _resume_batch_value(
+                state.targets,
+                state.interval_override,
+                lambda target: target.old_settings.checkpoint_interval,
+            ),
+            f"  {'gpu':<17} "
+            + _resume_batch_value(
+                state.targets, state.gpu_override, lambda target: target.old_settings.gpu
+            ),
+        ]
+        names = ", ".join(target.dataset for target in state.targets)
+        lines.append(f"  {'datasets':<17} {names}")
+    else:
+        lines = [f"  {'epochs':<17} {state.new_epochs}"]
+        if state.new_epochs != old.epochs:
+            lines[0] += f"   (was {old.epochs})"
+        lines.append(f"  {'checkpoint every':<17} {state.new_interval}")
+        gpu_line = f"  {'gpu':<17} {state.new_gpu}"
+        if state.new_gpu != old.gpu:
+            gpu_line += f"   (was {old.gpu})"
+        lines.append(gpu_line)
     lines.append("")
-    lines.append("  locked by the run record:")
+    lines.append(
+        "  locked by the run record:" if not batch else "  locked settings stay per run record:"
+    )
     loss_label = f"{old.loss_domain} L1"
     locked = (
         f"  model size {old.model_size} {sep} batch {old.batch_size} {sep} "
@@ -544,12 +611,51 @@ def render_resume(state: ResumeState, *, width: int = 92) -> list[str]:
     lines.append(locked)
     lines.append("")
     lines.append("> " + state.input_text)
+    if batch:
+        title = f"exocat ─ RESUME {sep} {len(state.targets)} datasets"
+    else:
+        title = f"exocat ─ RESUME {sep} {state.dataset} {sep} run {state.suffix}"
     return _boxed(
         width,
-        f"exocat ─ RESUME {sep} {state.dataset} {sep} run {state.suffix}",
+        title,
         lines,
         footer_left=f"enter resume {sep} esc cancel",
     )
+
+
+def render_dataset_picker(state: DatasetPickerState, *, width: int = 92) -> list[str]:
+    inner_width = max(20, width - 4)
+    g = _g(state.ascii_mode)
+    ellipsis = _ellipsis(state.ascii_mode)
+    sep = g["separator"]
+    mode = state.mode.upper()
+    body: list[str] = []
+    if not state.entries:
+        body.append("no datasets in _work")
+        body.append("")
+    else:
+        start, end = _visible_window(len(state.entries), state.selected, size=8)
+        body.append(
+            _list_header(
+                "DATASETS",
+                _range_label(start, end, len(state.entries), state.ascii_mode),
+                inner_width,
+            )
+        )
+        for offset, entry in enumerate(state.entries[start:end]):
+            index = start + offset
+            marker = g["selected"] if index == state.selected else " "
+            check = g["done"] if entry.selected else g["queued"]
+            name = fit_middle(entry.name, 18, ellipsis=ellipsis)
+            note = entry.detail if entry.available else entry.reason or "unavailable"
+            body.append(
+                f"{marker} {check} {name} {fit_tail(note, max(4, inner_width - 22), ellipsis=ellipsis)}"
+            )
+        selected = sum(1 for entry in state.entries if entry.available and entry.selected)
+        body.append("")
+        body.append(f"selected {selected} of {len(state.entries)}")
+    footer = f"↑↓ move {sep} space toggle {sep} ctrl+a all {sep} enter run {sep} esc back"
+    return _boxed(width, f"exocat ─ {mode} {sep} select datasets", body, footer_left=footer)
 
 
 def _format_memory_gb(value: float) -> str:
@@ -1111,7 +1217,7 @@ HELP_KEYS = [
     ("ctrl+c", "stop run, save checkpoint"),
     ("ctrl+p", "command palette"),
     ("tab", "next panel"),
-    ("ctrl+a", "copy settings to all datasets"),
+    ("ctrl+d", "copy settings to all datasets"),
     ("ctrl+r", "reset settings / resume on done"),
     ("↑↓", "select dataset / scroll GPUs"),
     ("?", "this help"),
@@ -1120,7 +1226,7 @@ HELP_KEYS = [
 HELP_COMMANDS = [
     "/inspect",
     "/train",
-    "/resume <dataset>",
+    "/resume <dataset|all>",
     "/predict <dataset>",
     "/verify <dataset>",
     "/selectgpu",

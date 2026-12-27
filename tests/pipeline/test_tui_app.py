@@ -1,7 +1,9 @@
 import asyncio
+import json
 import tempfile
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -78,6 +80,20 @@ def write_prefill_record(dataset, settings):
     record.save(output / f"{dataset.name}_20260101_000000.json")
 
 
+def write_prefill_checkpoint(dataset, epoch=1, suffix="20260101_000000"):
+    output = dataset / "output"
+    output.mkdir(parents=True, exist_ok=True)
+    stem = f"checkpoint_epoch_{epoch:05d}_{suffix}"
+    (output / f"{stem}.json").write_text(json.dumps({"epoch": epoch}), encoding="utf-8")
+    (output / f"{stem}.safetensors").write_bytes(b"")
+
+
+def write_final_model(dataset, epoch=1, suffix="20260101_000000"):
+    output = dataset / "output"
+    output.mkdir(parents=True, exist_ok=True)
+    (output / f"model_epoch_{epoch:05d}_{suffix}.pt").write_bytes(b"")
+
+
 async def wait_for_screen(app, pilot, name, timeout=20.0):
     loops = int(timeout / 0.1)
     for _ in range(loops):
@@ -85,6 +101,16 @@ async def wait_for_screen(app, pilot, name, timeout=20.0):
             return
         await pilot.pause(0.1)
     raise AssertionError(f"screen never became {name}, current {type(app.screen).__name__}")
+
+
+async def wait_for_text(app, pilot, needle, timeout=10.0):
+    loops = int(timeout / 0.1)
+    for _ in range(loops):
+        lines = app.screen.query_one(Canvas).plain_lines
+        if any(needle in line for line in lines):
+            return
+        await pilot.pause(0.1)
+    raise AssertionError(f"screen never showed {needle!r}")
 
 
 def test_tui_navigation_help_palette_and_quit():
@@ -95,7 +121,8 @@ def test_tui_navigation_help_palette_and_quit():
             await pilot.pause(0.2)
             assert type(app.screen).__name__ == "StartScreen"
             lines = app.screen.query_one(Canvas).plain_lines
-            assert any("/train" in line for line in lines)
+            assert any("Train" in line for line in lines)
+            assert any("Resume" in line for line in lines)
             assert any("idle" in line for line in lines)
             await pilot.press(*list("/help"), "enter")
             await pilot.pause(0.2)
@@ -174,15 +201,253 @@ def test_tui_error_screen_shows_esc_back_hint():
         app = ExoCatApp(work_dir=root / "_work")
         async with app.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
-            await pilot.press(*list("/resume"), "enter")
+            await pilot.press(*list("/predict missing"), "enter")
             await pilot.pause(0.2)
             assert type(app.screen).__name__ == "ErrorScreen"
             lines = app.screen.query_one(Canvas).plain_lines
-            assert any("usage: /resume <dataset>" in line for line in lines)
+            assert any("not found" in line for line in lines)
             assert "esc back" in lines[-1]
             await pilot.press("escape")
             await pilot.pause(0.1)
             assert type(app.screen).__name__ == "StartScreen"
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
+
+
+def test_tui_start_menu_and_dataset_picker_validation():
+    async def scenario():
+        root = make_workdir()
+        shot01 = create_dataset(root, "shot01")
+        write_prefill_record(shot01, fast_settings(epochs=1))
+        write_prefill_checkpoint(shot01, 1)
+        shot02 = create_dataset(root, "shot02")
+        write_prefill_record(shot02, fast_settings(epochs=1))
+        create_dataset(root, "shot03")
+        app = ExoCatApp(work_dir=root / "_work")
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            lines = app.screen.query_one(Canvas).plain_lines
+            assert any("▸ Inspect" in line for line in lines)
+            assert any("Train" in line and "train every dataset" in line for line in lines)
+            await pilot.press("down", "down")
+            await pilot.pause(0.1)
+            assert app.state.start_selected == 2
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "DatasetPickerScreen"
+            picker = app.state.dataset_picker
+            assert picker is not None and picker.mode == "resume"
+            assert [entry.name for entry in picker.entries] == ["shot01", "shot02", "shot03"]
+            assert [entry.available for entry in picker.entries] == [True, False, False]
+            assert picker.entries[1].reason == "no checkpoint"
+            assert picker.entries[2].reason == "no run record"
+            lines = app.screen.query_one(Canvas).plain_lines
+            assert any("no checkpoint" in line for line in lines)
+            assert any("no run record" in line for line in lines)
+            await pilot.press("ctrl+a")
+            await pilot.pause(0.1)
+            assert [entry.selected for entry in picker.entries] == [True, False, False]
+            await pilot.press("ctrl+a")
+            await pilot.pause(0.1)
+            assert [entry.selected for entry in picker.entries] == [False, False, False]
+            await pilot.press("space")
+            await pilot.pause(0.1)
+            assert [entry.selected for entry in picker.entries] == [True, False, False]
+            await pilot.press("down", "space")
+            await pilot.pause(0.1)
+            assert [entry.selected for entry in picker.entries] == [True, False, False]
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "ResumeScreen"
+            assert app.state.resume is not None
+            assert app.state.resume.new_epochs == 2
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "DatasetPickerScreen"
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "StartScreen"
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
+
+
+def test_tui_multi_resume_picker_params_and_local_worker(monkeypatch):
+    async def scenario():
+        root = make_workdir()
+        for name in ("shot01", "shot02"):
+            dataset = create_dataset(root, name)
+            write_prefill_record(dataset, fast_settings(epochs=1))
+            write_prefill_checkpoint(dataset, 1)
+        captured = {}
+
+        def fake_resume(dataset, dataset_dir, **kwargs):
+            captured[dataset] = kwargs
+            return loop.TrainResult(
+                dataset=dataset,
+                status="done",
+                epochs_completed=kwargs.get("epochs") or 2,
+            )
+
+        monkeypatch.setattr("exocat.ui.tui.workers.loop.resume_dataset", fake_resume)
+        app = ExoCatApp(work_dir=root / "_work")
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await pilot.press("down", "down", "enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "DatasetPickerScreen"
+            await pilot.press("ctrl+a")
+            await pilot.pause(0.1)
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "ResumeScreen"
+            lines = "\n".join(app.screen.query_one(Canvas).plain_lines)
+            assert "RESUME · 2 datasets" in lines
+            assert "from run record" in lines
+            assert "shot01, shot02" in lines
+            await pilot.press("9")
+            await pilot.pause(0.1)
+            assert app.state.resume is not None
+            assert app.state.resume.epochs_override == 9
+            await pilot.press("enter")
+            await wait_for_screen(app, pilot, "DoneScreen", timeout=10.0)
+            await pilot.pause(0.1)
+            assert set(captured) == {"shot01", "shot02"}
+            assert captured["shot01"]["epochs"] == 9
+            assert captured["shot02"]["epochs"] == 9
+            assert captured["shot01"]["checkpoint_interval"] == 1
+            assert app.state.done is not None
+            assert [row.dataset for row in app.state.done.rows] == ["shot01", "shot02"]
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
+
+
+def test_tui_resume_all_slash_uses_scheduler_on_multi_gpu(monkeypatch):
+    async def scenario():
+        root = make_workdir()
+        for name in ("shot01", "shot02"):
+            dataset = create_dataset(root, name)
+            write_prefill_record(dataset, fast_settings(epochs=1))
+            write_prefill_checkpoint(dataset, 1)
+        captured = {}
+
+        def fake_scheduled(jobs, enabled_gpus, *, emit, stop_event, process_registry=None):
+            captured["jobs"] = list(jobs)
+            captured["enabled"] = enabled_gpus
+            return [loop.TrainResult(dataset=job.dataset, status="done") for job in jobs]
+
+        monkeypatch.setattr("exocat.ui.tui.workers.run_scheduled_jobs", fake_scheduled)
+        app = ExoCatApp(work_dir=root / "_work")
+        app.state.gpu_infos = [
+            gpu.GpuInfo(0, "GPU A", 24.0),
+            gpu.GpuInfo(1, "GPU B", 24.0),
+        ]
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await pilot.press(*list("/resume all"), "enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "DatasetPickerScreen"
+            picker = app.state.dataset_picker
+            assert picker is not None
+            assert all(entry.selected for entry in picker.entries if entry.available)
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "ResumeScreen"
+            await pilot.press("enter")
+            await wait_for_screen(app, pilot, "DoneScreen", timeout=10.0)
+            await pilot.pause(0.1)
+            jobs = captured["jobs"]
+            assert [job.dataset for job in jobs] == ["shot01", "shot02"]
+            assert all(job.mode == "resume" for job in jobs)
+            assert [job.resume_epochs for job in jobs] == [2, 2]
+            assert [job.resume_interval for job in jobs] == [1, 1]
+            assert captured["enabled"] == [0, 1]
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
+
+
+def test_tui_predict_and_verify_pickers_share_operation_log(monkeypatch):
+    async def scenario():
+        root = make_workdir()
+        for name in ("shot01", "shot02"):
+            dataset = create_dataset(root, name)
+            write_prefill_record(dataset, fast_settings(epochs=1))
+            write_final_model(dataset, 1)
+        shot03 = create_dataset(root, "shot03")
+        write_prefill_record(shot03, fast_settings(epochs=1))
+
+        def fake_predict(dataset, dataset_dir, **kwargs):
+            folder = dataset_dir / "output" / "predict_test"
+            return SimpleNamespace(
+                folder=folder,
+                files=[folder / f"{dataset}_out_1050.exr"],
+            )
+
+        def fake_verify(dataset, dataset_dir, **kwargs):
+            return {}
+
+        def fake_emit(result, callback):
+            callback(WarningEvent(dataset="", message="all gates passed"))
+
+        monkeypatch.setattr("exocat.ui.tui.workers.predict_dataset", fake_predict)
+        monkeypatch.setattr("exocat.ui.tui.workers.verify_dataset", fake_verify)
+        monkeypatch.setattr("exocat.ui.tui.workers._emit_verify_result", fake_emit)
+        app = ExoCatApp(work_dir=root / "_work")
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await pilot.press("down", "down", "down", "enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "DatasetPickerScreen"
+            picker = app.state.dataset_picker
+            assert picker is not None and picker.mode == "predict"
+            assert picker.entries[2].available is False
+            assert picker.entries[2].reason == "no final model"
+            await pilot.press("ctrl+a")
+            await pilot.pause(0.1)
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "LogScreen"
+            await wait_for_text(app, pilot, "shot02: start")
+            lines = "\n".join(app.screen.query_one(Canvas).plain_lines)
+            assert "PREDICT" in lines and "2 datasets" in lines
+            assert "shot01: start" in lines and "shot02: start" in lines
+            assert "predict_test/shot01_out_1050.exr" in lines
+            assert "predict_test/shot02_out_1050.exr" in lines
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "DatasetPickerScreen"
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "StartScreen"
+            await pilot.press("down", "enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "DatasetPickerScreen"
+            picker = app.state.dataset_picker
+            assert picker is not None and picker.mode == "verify"
+            await pilot.press("ctrl+a")
+            await pilot.pause(0.1)
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "LogScreen"
+            await wait_for_text(app, pilot, "shot02: all gates passed")
+            lines = "\n".join(app.screen.query_one(Canvas).plain_lines)
+            assert "VERIFY" in lines and "2 datasets" in lines
+            assert "shot01: all gates passed" in lines
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            await pilot.press("escape")
+            await pilot.pause(0.1)
             await pilot.press("q")
             await pilot.pause(0.1)
         assert app.return_code == 0
@@ -228,6 +493,9 @@ def test_tui_setup_edit_copy_and_persistence():
             await pilot.pause(0.1)
             assert app.state.setup_selected == 0
             await pilot.press("ctrl+a")
+            await pilot.pause(0.1)
+            assert rows[1].settings != rows[0].settings
+            await pilot.press("ctrl+d")
             await pilot.pause(0.1)
             assert rows[1].settings == rows[0].settings
             assert rows[1].edited is True
@@ -728,7 +996,7 @@ def test_setup_settings_persist_and_ctrl_r_resets_selected():
             await pilot.pause(0.1)
             assert app.state.setup_rows[0].settings.epochs == 10
             assert load_dataset_settings(root / "_work" / "shot01").epochs == 10
-            await pilot.press("ctrl+a")
+            await pilot.press("ctrl+d")
             await pilot.pause(0.1)
             assert load_dataset_settings(root / "_work" / "shot02").epochs == 10
             await pilot.press("down")

@@ -12,13 +12,16 @@ LOGO_LINES: tuple[str, ...] = (
     "  ███████╗██╔╝ ██╗╚██████╔╝╚██████╗██║  ██║   ██║      (_|   |_)",
     "  ╚══════╝╚═╝  ╚═╝ ╚═════╝  ╚═════╝╚═╝  ╚═╝   ╚═╝",
 )
-START_COMMAND_LINES: tuple[str, ...] = (
-    "  /inspect              scan datasets in _work",
-    "  /train                train every dataset, one after another",
-    "  /resume <dataset>     continue the newest run, more epochs allowed",
-    "  /predict <dataset>    run the final model on frames",
-    "  /verify <dataset>     export gates",
-    "  /help    /quit",
+START_MENU_ITEMS: tuple[tuple[str, str, str], ...] = (
+    ("inspect", "Inspect", "scan datasets in _work"),
+    ("train", "Train", "train every dataset, one after another"),
+    ("resume", "Resume", "continue training runs"),
+    ("predict", "Predict", "run the final model on frames"),
+    ("verify", "Verify", "export gates"),
+    ("selectgpu", "Select GPU", "choose enabled CUDA GPUs"),
+    ("previews", "Previews", "open previews for the last run"),
+    ("help", "Help", "keys and commands"),
+    ("quit", "Quit", "close ExoCat"),
 )
 IDLE_LINE_TEMPLATE = "  idle · mps · torch 2.16 · 20 datasets in _work"
 TAGLINE_PREFIX = "  EXR pairs -> TorchScript .pt"
@@ -58,15 +61,17 @@ def render_start_lines(
     ascii_mode: bool = False,
     term_dumb: bool = False,
     width: int = 80,
+    menu_selected: int = 0,
 ) -> list[str]:
     fallback = ascii_mode or term_dumb or width < LOGO_REQUIRED_WIDTH
+    menu = _render_menu(menu_selected, ascii_mode)
     if fallback:
         body = [
             f"  EXOCAT  v{version.lstrip('v')}",
             "",
             "  EXR pairs -> TorchScript .pt",
             "",
-            *START_COMMAND_LINES,
+            *menu,
             "",
         ]
     else:
@@ -75,10 +80,24 @@ def render_start_lines(
             "",
             _tagline(version),
             "",
-            *START_COMMAND_LINES,
+            *menu,
             "",
         ]
     body.append(
         idle_line(mode.lower(), device, torch_version, dataset_count, ascii_mode=ascii_mode)
     )
     return body
+
+
+def _render_menu(selected: int, ascii_mode: bool) -> list[str]:
+    g = glyphs(ascii_mode)
+    sep = g["separator"]
+    if not START_MENU_ITEMS:
+        return []
+    selected = max(0, min(selected, len(START_MENU_ITEMS) - 1))
+    lines = []
+    for index, (_key, label, description) in enumerate(START_MENU_ITEMS):
+        marker = g["selected"] if index == selected else " "
+        lines.append(f"  {marker} {label:<12} {description}")
+    lines.append(f"  ↑↓ select {sep} enter open {sep} / command {sep} q quit")
+    return lines

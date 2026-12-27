@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import copy
+import json
 import queue
 import threading
 import time
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ from exocat.data.dataset import inspect_datasets
 from exocat.errors import ConfigError, ExoCatError
 from exocat.events import (
     EpochFinished,
+    ErrorEvent,
     Event,
     JobStarted,
     LogEvent,
@@ -38,6 +40,7 @@ from exocat.training import checkpoint, dist, loop
 from exocat.training.runner import WorkerJob, job_gpu_preference, run_scheduled_jobs
 from exocat.ui.tui import widgets as w
 from exocat.ui.tui.screens import (
+    DatasetPickerScreen,
     DoneScreen,
     GpuSelectScreen,
     InspectScreen,
@@ -48,6 +51,17 @@ from exocat.ui.tui.screens import (
     TrainingScreen,
     torch_version_short,
 )
+
+
+@dataclass
+class ResumeJob:
+    dataset: str
+    dataset_dir: Path
+    epochs: int
+    checkpoint_interval: int
+    gpu: int | str
+    old_settings: Settings
+    device: str = ""
 
 
 def best_device() -> str:
@@ -388,152 +402,375 @@ class SessionActionsMixin:
             results.append(result)
         self.queue.put(("training_done", results))
 
-    def begin_resume(
-        self,
-        dataset: str,
-        epochs: int,
-        checkpoint_interval: int,
-        gpu_value: int | str = "auto",
-    ) -> None:
+    def _resume_target_for(self, name: str) -> tuple[w.ResumeTarget | None, str, str]:
+        dataset_dir = self._dataset_dir(name)
+        if dataset_dir is None:
+            return None, "not found", ""
+        found = newest_run_record(dataset_dir / "output", name)
+        if found is None:
+            return None, "no run record", ""
+        record, _path = found
+        checkpoint_pair = checkpoint.latest_checkpoint(dataset_dir / "output", record.suffix)
+        if checkpoint_pair is None:
+            return None, "no checkpoint", f"run {record.suffix}"
+        try:
+            epoch = int(json.loads(checkpoint_pair[0].read_text())["epoch"])
+        except Exception:
+            epoch = record.epochs_completed
+        target = w.ResumeTarget(
+            dataset=name,
+            suffix=record.suffix,
+            old_settings=record.settings,
+            current_epoch=epoch,
+            default_epochs=max(record.settings.epochs, epoch + 1),
+            device=record.device,
+        )
+        return target, "", f"run {record.suffix}, checkpoint epoch {epoch}"
+
+    def _operation_choice(self, name: str, mode: str) -> tuple[bool, str, str]:
+        dataset_dir = self._dataset_dir(name)
+        if dataset_dir is None:
+            return False, "not found", ""
+        output_dir = dataset_dir / "output"
+        found = newest_run_record(output_dir, name)
+        if found is None:
+            return False, "no run record", ""
+        record, _path = found
+        final_model = checkpoint.final_model_path(output_dir, record.suffix)
+        if final_model is None:
+            return False, "no final model", ""
+        return True, "", f"model {final_model.name}"
+
+    def open_dataset_picker(self, mode: str, *, preselect_all: bool = False) -> None:
         if self.running:
+            self.push_error("", "a training run is active")
             return
-        self.running = True
-        self.stop_event = threading.Event()
-        self._training_started = time.monotonic()
-        self._training_elapsed = 0.0
-        record = self.state.resume_record
-        base_device = record.device if record is not None else self.state.device
-        effective_gpu = (
-            gpu_value
-            if isinstance(gpu_value, int)
-            else (record.gpu if record is not None else None)
-        )
-        device = gpu.device_label(base_device, effective_gpu)
-        is_cuda = base_device.split(":")[0] == "cuda"
-        if is_cuda:
-            if isinstance(gpu_value, int):
-                gpu_index = gpu_value
-            elif record is not None and record.gpu is not None:
-                gpu_index = record.gpu
+        self._refresh_datasets()
+        entries: list[w.DatasetChoice] = []
+        for name in self.state.datasets:
+            if mode == "resume":
+                target, reason, detail = self._resume_target_for(name)
+                available = target is not None
             else:
-                gpu_index = 0
-            info = next(
-                (item for item in self.state.gpu_infos if item.index == gpu_index),
-                None,
+                available, reason, detail = self._operation_choice(name, mode)
+            entries.append(
+                w.DatasetChoice(
+                    name=name,
+                    available=available,
+                    selected=bool(preselect_all and available),
+                    reason=reason,
+                    detail=detail,
+                )
             )
-            block = w.GpuProgressState(
-                label=f"GPU {gpu_index}",
-                name=info.name if info is not None else "",
-                gpu_index=gpu_index,
-                amp=amp_label("cuda"),
-            )
-            row_gpu_index = gpu_index
-        else:
-            block = w.GpuProgressState(
-                label=device,
-                name="",
-                gpu_index=None,
-                amp=amp_label(device),
-            )
-            row_gpu_index = None
-        self.state.training = w.TrainingState(
-            version=__version__,
-            device=device,
-            gpus=[block],
-            datasets=[w.TrainingDatasetRow(dataset, "queued", "")],
-            torch_version=torch_version_short(),
-            elapsed_seconds=0.0,
+        self.state.dataset_picker = w.DatasetPickerState(
+            mode=mode,
+            entries=entries,
+            selected=0,
             ascii_mode=self.state.ascii_mode,
-            input_text="",
         )
-        self.state.last_run_dataset = dataset
-        self.push_canvas(TrainingScreen())
+        self.push_canvas(DatasetPickerScreen())
 
-        def worker() -> None:
-            self.queue.put(("event", JobStarted(dataset=dataset, gpu=row_gpu_index)))
-
-            def emit(event: Event) -> None:
-                self.queue.put(("event", event))
-
-            result = loop.resume_dataset(
-                dataset,
-                self.state.work_dir / dataset,
-                epochs=epochs,
-                checkpoint_interval=checkpoint_interval,
-                gpu=gpu_value,
-                emit=emit,
-                stop_event=self.stop_event,
+    def _open_resume_state(self, targets: list[w.ResumeTarget]) -> None:
+        if not targets:
+            return
+        first = targets[0]
+        if len(targets) == 1:
+            self.state.resume = w.ResumeState(
+                dataset=first.dataset,
+                suffix=first.suffix,
+                old_settings=first.old_settings,
+                new_epochs=first.default_epochs,
+                new_interval=first.old_settings.checkpoint_interval,
+                new_gpu=first.old_settings.gpu,
+                ascii_mode=self.state.ascii_mode,
+                targets=targets,
             )
-            self.queue.put(("training_done", [result]))
+        else:
+            self.state.resume = w.ResumeState(
+                dataset=f"{len(targets)} datasets",
+                suffix="",
+                old_settings=first.old_settings,
+                new_epochs=first.default_epochs,
+                new_interval=first.old_settings.checkpoint_interval,
+                new_gpu=first.old_settings.gpu,
+                ascii_mode=self.state.ascii_mode,
+                targets=targets,
+            )
+        self.push_canvas(ResumeScreen())
 
-        threading.Thread(target=worker, daemon=True).start()
+    def open_resume_for_datasets(self, names: list[str]) -> None:
+        targets: list[w.ResumeTarget] = []
+        for name in names:
+            target, reason, _detail = self._resume_target_for(name)
+            if target is None:
+                if reason == "not found":
+                    message = f"dataset {name!r} not found in _work"
+                else:
+                    message = f"{reason} found for {name}"
+                self.push_error(name, message)
+                return
+            targets.append(target)
+        self._open_resume_state(targets)
 
     def command_resume(self, dataset: str) -> None:
         if self.running:
             self.push_error("", "a training run is active")
             return
         if not dataset:
-            self.push_error("", "usage: /resume <dataset>")
+            self.open_dataset_picker("resume")
+            return
+        if dataset.lower() == "all":
+            self.open_dataset_picker("resume", preselect_all=True)
             return
         self.open_resume(dataset)
 
     def open_resume(self, dataset: str) -> None:
-        dataset_dir = self._dataset_dir(dataset)
-        if dataset_dir is None:
-            self.push_error(dataset, f"dataset {dataset!r} not found in _work")
+        target, reason, _detail = self._resume_target_for(dataset)
+        if target is None:
+            if reason == "not found":
+                message = f"dataset {dataset!r} not found in _work"
+            elif reason == "no run record":
+                message = f"no run record found for {dataset}"
+            else:
+                message = f"no checkpoint found for {dataset}"
+            self.push_error(dataset, message)
             return
-        found = newest_run_record(dataset_dir / "output", dataset)
-        if found is None:
-            self.push_error(dataset, f"no run record found for {dataset}")
-            return
-        record, _path = found
-        checkpoint_pair = checkpoint.latest_checkpoint(dataset_dir / "output", record.suffix)
-        if checkpoint_pair is None:
-            self.push_error(dataset, f"no checkpoint found for {dataset}")
-            return
-
-        meta_path = checkpoint_pair[0]
-        try:
-            import json
-
-            epoch = int(json.loads(meta_path.read_text())["epoch"])
-        except Exception:
-            epoch = record.epochs_completed
-        self.state.resume_record = record
-        self.state.resume_current_epoch = epoch
-        self.state.resume = w.ResumeState(
-            dataset=dataset,
-            suffix=record.suffix,
-            old_settings=record.settings,
-            new_epochs=max(record.settings.epochs, epoch + 1),
-            new_interval=record.settings.checkpoint_interval,
-            new_gpu=record.settings.gpu,
-            ascii_mode=self.state.ascii_mode,
-        )
-        self.push_canvas(ResumeScreen())
+        self._open_resume_state([target])
 
     def submit_resume(self) -> None:
         state = self.state.resume
-        record = self.state.resume_record
-        if state is None or record is None:
+        if state is None or not state.targets:
             return
-        candidate = replace(
-            record.settings,
-            epochs=state.new_epochs,
-            checkpoint_interval=state.new_interval,
-            gpu=state.new_gpu,
-        )
-        try:
-            validate_resume_change(record.settings, candidate, self.state.resume_current_epoch)
-        except ConfigError as exc:
-            self.push_error(state.dataset, exc.message, exc.hint)
+        batch = len(state.targets) > 1
+        jobs: list[ResumeJob] = []
+        for target in state.targets:
+            if batch:
+                epochs = (
+                    state.epochs_override
+                    if state.epochs_override is not None
+                    else target.default_epochs
+                )
+                interval = (
+                    state.interval_override
+                    if state.interval_override is not None
+                    else target.old_settings.checkpoint_interval
+                )
+                gpu_value = (
+                    state.gpu_override
+                    if state.gpu_override is not None
+                    else target.old_settings.gpu
+                )
+            else:
+                epochs = state.new_epochs
+                interval = state.new_interval
+                gpu_value = state.new_gpu
+            candidate = replace(
+                target.old_settings,
+                epochs=epochs,
+                checkpoint_interval=interval,
+                gpu=gpu_value,
+            )
+            try:
+                validate_resume_change(target.old_settings, candidate, target.current_epoch)
+            except ConfigError as exc:
+                self.push_error(target.dataset, exc.message, exc.hint)
+                return
+            jobs.append(
+                ResumeJob(
+                    dataset=target.dataset,
+                    dataset_dir=self.state.work_dir / target.dataset,
+                    epochs=int(epochs),
+                    checkpoint_interval=int(interval),
+                    gpu=gpu_value,
+                    old_settings=target.old_settings,
+                    device=target.device,
+                )
+            )
+        self.begin_resume_jobs(jobs)
+
+    def begin_resume_jobs(self, jobs: list[ResumeJob]) -> None:
+        if self.running or not jobs:
             return
-        self.begin_resume(
-            state.dataset,
-            state.new_epochs,
-            state.new_interval,
-            state.new_gpu,
+        self.running = True
+        self.stop_event = threading.Event()
+        self._training_started = time.monotonic()
+        self._training_elapsed = 0.0
+        self.state.last_results = []
+        if hasattr(self, "active_processes"):
+            self.active_processes.clear()
+        use_scheduler, enabled_ids = self._training_gpu_plan()
+        if use_scheduler:
+            blocks = self._make_gpu_blocks(True, enabled_ids)
+            device = self.state.device
+        else:
+            first = jobs[0]
+            base_device = first.device or self.state.device
+            effective_gpu = (
+                first.gpu
+                if isinstance(first.gpu, int)
+                else (first.old_settings.gpu if isinstance(first.old_settings.gpu, int) else None)
+            )
+            device = gpu.device_label(base_device, effective_gpu)
+            if base_device.split(":")[0] == "cuda":
+                gpu_index = (
+                    int(effective_gpu)
+                    if isinstance(effective_gpu, int) and not isinstance(effective_gpu, bool)
+                    else 0
+                )
+                info = next(
+                    (item for item in self.state.gpu_infos if item.index == gpu_index),
+                    None,
+                )
+                blocks = [
+                    w.GpuProgressState(
+                        label=f"GPU {gpu_index}",
+                        name=info.name if info is not None else "",
+                        gpu_index=gpu_index,
+                        amp=amp_label("cuda"),
+                    )
+                ]
+            else:
+                blocks = [
+                    w.GpuProgressState(
+                        label=device,
+                        name="",
+                        gpu_index=None,
+                        amp=amp_label(device),
+                    )
+                ]
+        datasets = []
+        for job in jobs:
+            pinned = job.gpu if use_scheduler and isinstance(job.gpu, int) else None
+            datasets.append(
+                w.TrainingDatasetRow(
+                    job.dataset,
+                    "queued",
+                    "",
+                    gpu=pinned,
+                    gpu_label=f"GPU {pinned}" if pinned is not None else "",
+                )
+            )
+        self.state.training = w.TrainingState(
+            version=__version__,
+            device=device,
+            gpus=blocks,
+            datasets=datasets,
+            torch_version=torch_version_short(),
+            elapsed_seconds=0.0,
+            ascii_mode=self.state.ascii_mode,
+            input_text="",
         )
+        self.state.last_run_dataset = jobs[0].dataset
+        self.push_canvas(TrainingScreen())
+        if use_scheduler:
+            self._start_scheduled_resume(jobs, enabled_ids)
+        else:
+            local_gpu_index = blocks[0].gpu_index if len(blocks) == 1 else None
+            threading.Thread(
+                target=self._resume_worker,
+                args=(jobs, local_gpu_index),
+                daemon=True,
+            ).start()
+
+    def _start_scheduled_resume(self, jobs: list[ResumeJob], enabled_ids: list[int]) -> None:
+        worker_jobs = [
+            WorkerJob(
+                dataset=job.dataset,
+                dataset_dir=job.dataset_dir,
+                mode="resume",
+                resume_epochs=job.epochs,
+                resume_interval=job.checkpoint_interval,
+                resume_gpu=job.gpu,
+                gpu_preference=job_gpu_preference(
+                    replace(
+                        job.old_settings,
+                        device=job.device or job.old_settings.device,
+                        gpu=job.gpu,
+                    )
+                ),
+            )
+            for job in jobs
+        ]
+
+        def emit_callback(event: Event) -> None:
+            self.queue.put(("event", event))
+
+        def worker() -> None:
+            try:
+                scheduled = run_scheduled_jobs(
+                    worker_jobs,
+                    enabled_ids,
+                    emit=emit_callback,
+                    stop_event=self.stop_event,
+                    process_registry=getattr(self, "active_processes", None),
+                )
+            except Exception as exc:
+                message = f"training worker failed: {type(exc).__name__}: {exc}"
+                error = ConfigError(message)
+                scheduled = [
+                    loop.TrainResult(
+                        dataset=job.dataset,
+                        status="failed",
+                        error=error,
+                        message=message,
+                    )
+                    for job in worker_jobs
+                ]
+            by_name = {result.dataset: result for result in scheduled}
+            final_results = [
+                by_name.get(
+                    job.dataset,
+                    loop.TrainResult(dataset=job.dataset, status="skipped", message="not started"),
+                )
+                for job in jobs
+            ]
+            self.queue.put(("training_done", final_results))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _resume_worker(self, jobs: list[ResumeJob], local_gpu_index: int | None) -> None:
+        results: list[loop.TrainResult] = []
+        for job in jobs:
+            if self.stop_event.is_set():
+                reason = "not started (stopped)"
+                timestamp = now_time()
+                self.queue.put(
+                    (
+                        "event",
+                        WarningEvent(timestamp=timestamp, dataset=job.dataset, message=reason),
+                    )
+                )
+                self.queue.put(
+                    (
+                        "event",
+                        RunFinished(
+                            timestamp=timestamp,
+                            dataset=job.dataset,
+                            status="skipped",
+                            reason=reason,
+                        ),
+                    )
+                )
+                results.append(
+                    loop.TrainResult(dataset=job.dataset, status="skipped", message=reason)
+                )
+                continue
+            self.queue.put(("event", JobStarted(dataset=job.dataset, gpu=local_gpu_index)))
+
+            def emit(event: Event) -> None:
+                self.queue.put(("event", event))
+
+            result = loop.resume_dataset(
+                job.dataset,
+                job.dataset_dir,
+                epochs=job.epochs,
+                checkpoint_interval=job.checkpoint_interval,
+                gpu=job.gpu,
+                emit=emit,
+                stop_event=self.stop_event,
+            )
+            results.append(result)
+        self.queue.put(("training_done", results))
 
     def resume_last(self) -> None:
         last = self.state.last_run_dataset
@@ -611,60 +848,94 @@ class SessionActionsMixin:
             self.push_error("", "a training run is active")
             return
         if not dataset:
-            self.push_error("", "usage: /predict <dataset>")
+            self.open_dataset_picker("predict")
             return
         dataset_dir = self._dataset_dir(dataset)
         if dataset_dir is None:
             self.push_error(dataset, f"dataset {dataset!r} not found in _work")
             return
-        self.state.log_screen_state = ("PREDICT", dataset, [])
-        self.push_canvas(LogScreen())
-        threading.Thread(target=self._predict_worker, args=(dataset,), daemon=True).start()
-
-    def _predict_worker(self, dataset: str) -> None:
-        try:
-            result = predict_dataset(dataset, self.state.work_dir / dataset)
-            events: list[Event] = [
-                LogEvent(tag="predict", message=f"{path.parent.name}/{path.name}")
-                for path in result.files
-            ]
-            events.append(
-                LogEvent(
-                    tag="predict", message=f"{len(result.files)} frames written to {result.folder}"
-                )
-            )
-            self.queue.put(("operation_log", ("PREDICT", dataset, events)))
-        except ExoCatError as exc:
-            self.queue.put(("operation_error", (dataset, exc.message, exc.hint)))
+        self.begin_dataset_operation("PREDICT", [dataset])
 
     def command_verify(self, dataset: str) -> None:
         if self.running:
             self.push_error("", "a training run is active")
             return
         if not dataset:
-            self.push_error("", "usage: /verify <dataset>")
+            self.open_dataset_picker("verify")
             return
         dataset_dir = self._dataset_dir(dataset)
         if dataset_dir is None:
             self.push_error(dataset, f"dataset {dataset!r} not found in _work")
             return
-        self.state.log_screen_state = ("VERIFY", dataset, [])
+        self.begin_dataset_operation("VERIFY", [dataset])
+
+    def begin_dataset_operation(self, mode: str, datasets: list[str]) -> None:
+        if self.running:
+            self.push_error("", "a training run is active")
+            return
+        if not datasets:
+            return
+        title = datasets[0] if len(datasets) == 1 else f"{len(datasets)} datasets"
+        self.state.log_screen_state = (mode, title, [])
         self.push_canvas(LogScreen())
-        threading.Thread(target=self._verify_worker, args=(dataset,), daemon=True).start()
+        threading.Thread(
+            target=self._dataset_operation_worker,
+            args=(mode, list(datasets)),
+            daemon=True,
+        ).start()
 
-    def _verify_worker(self, dataset: str) -> None:
+    @staticmethod
+    def _prefix_operation_event(event: Event, dataset: str) -> Event:
+        message = f"{dataset}: {event.message}"
+        if isinstance(event, ErrorEvent):
+            return replace(event, dataset=event.dataset or dataset, message=message)
+        return replace(event, message=message)
+
+    def _dataset_operation_worker(self, mode: str, datasets: list[str]) -> None:
+        title = datasets[0] if len(datasets) == 1 else f"{len(datasets)} datasets"
         events: list[Event] = []
-
-        class Collector:
-            def __call__(self, event: Event) -> None:
-                events.append(event)
-
-        try:
-            result = verify_dataset(dataset, self.state.work_dir / dataset)
-            _emit_verify_result(result, Collector())
-            self.queue.put(("operation_log", ("VERIFY", dataset, events)))
-        except ExoCatError as exc:
-            self.queue.put(("operation_error", (dataset, exc.message, exc.hint)))
+        multiple = len(datasets) > 1
+        for dataset in datasets:
+            if multiple:
+                events.append(LogEvent(tag=mode.lower(), message=f"{dataset}: start"))
+                self.queue.put(("operation_log", (mode, title, list(events))))
+            dataset_events: list[Event] = []
+            try:
+                if mode == "PREDICT":
+                    result = predict_dataset(dataset, self.state.work_dir / dataset)
+                    dataset_events.extend(
+                        LogEvent(tag="predict", message=f"{path.parent.name}/{path.name}")
+                        for path in result.files
+                    )
+                    dataset_events.append(
+                        LogEvent(
+                            tag="predict",
+                            message=f"{len(result.files)} frames written to {result.folder}",
+                        )
+                    )
+                else:
+                    result = verify_dataset(dataset, self.state.work_dir / dataset)
+                    _emit_verify_result(result, dataset_events.append)
+            except ExoCatError as exc:
+                if not multiple:
+                    self.queue.put(("operation_error", (dataset, exc.message, exc.hint)))
+                    return
+                events.append(
+                    ErrorEvent(
+                        dataset=dataset,
+                        message=f"{dataset}: {exc.message}",
+                        hint=exc.hint,
+                    )
+                )
+                self.queue.put(("operation_log", (mode, title, list(events))))
+                continue
+            if multiple:
+                dataset_events = [
+                    self._prefix_operation_event(event, dataset) for event in dataset_events
+                ]
+            events.extend(dataset_events)
+            self.queue.put(("operation_log", (mode, title, list(events))))
+        self.queue.put(("operation_log", (mode, title, events)))
 
     def command_preview(self, dataset: str) -> None:
         name = dataset or self.state.last_run_dataset

@@ -25,10 +25,10 @@ does not require Nuke to run; its `.pt` output is compatible with `CatFileCreato
 | Check the local environment | `exocat doctor`, launcher `--check` |
 | Look at datasets without changing files | `exocat inspect`, TUI `/inspect` |
 | Train one or all datasets | `exocat train [--only <dataset>]`, TUI `/train` setup screen |
-| Extend a finished or stopped run | `exocat resume <dataset>`, TUI `/resume`, `ctrl+r` on the done screen |
-| Run the final model on frames | `exocat predict <dataset>`, TUI `/predict` |
-| Run all export gates | `exocat verify <dataset>`, TUI `/verify` |
-| Inspect previews | TUI `/preview` |
+| Extend finished or stopped runs | `exocat resume <dataset>` or `exocat resume --all`, TUI Resume picker / `/resume all`, `ctrl+r` on the done screen |
+| Run the final model on frames | `exocat predict <dataset>`, TUI Predict picker / `/predict` |
+| Run all export gates | `exocat verify <dataset>`, TUI Verify picker / `/verify` |
+| Inspect previews | TUI `/preview` or Previews menu item |
 
 ## Capabilities and boundaries
 

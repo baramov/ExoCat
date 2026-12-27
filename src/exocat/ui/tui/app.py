@@ -33,6 +33,8 @@ class AppState:
     no_color: bool
     device: str = field(default_factory=best_device)
     datasets: list[str] = field(default_factory=list)
+    start_selected: int = 0
+    dataset_picker: w.DatasetPickerState | None = None
     setup_rows: list[w.SetupRow] = field(default_factory=list)
     setup_selected: int = 0
     setup_form_focus: bool = False

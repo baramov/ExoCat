@@ -18,12 +18,16 @@ START_SCREEN = [
     "",
     "  EXR pairs -> TorchScript .pt                v1.0.0",
     "",
-    "  /inspect              scan datasets in _work",
-    "  /train                train every dataset, one after another",
-    "  /resume <dataset>     continue the newest run, more epochs allowed",
-    "  /predict <dataset>    run the final model on frames",
-    "  /verify <dataset>     export gates",
-    "  /help    /quit",
+    "  ▸ Inspect      scan datasets in _work",
+    "    Train        train every dataset, one after another",
+    "    Resume       continue training runs",
+    "    Predict      run the final model on frames",
+    "    Verify       export gates",
+    "    Select GPU   choose enabled CUDA GPUs",
+    "    Previews     open previews for the last run",
+    "    Help         keys and commands",
+    "    Quit         close ExoCat",
+    "  ↑↓ select · enter open · / command · q quit",
     "",
     "  idle · mps · torch 2.16 · 20 datasets in _work",
 ]
@@ -44,7 +48,7 @@ SETUP3 = [
     "│     flip 0.5 · rot90 0.5 · exposure ±1 stop 0.5                                          │",
     "│                                                                                          │",
     "│ >                                                                                        │",
-    "╰─ ↑↓ dataset · tab settings · ctrl+a copy · ctrl+r reset · enter start · esc ─────────────╯",
+    "╰─ ↑↓ dataset · tab settings · ctrl+d copy · ctrl+r reset · enter start · esc ─────────────╯",
 ]
 SETUP20 = [
     "╭─ exocat ─ SETUP · 20 datasets in _work ──────────────────────────────────────────────────╮",
@@ -66,7 +70,7 @@ SETUP20 = [
     "│     flip 0.5 · rot90 0.5 · exposure ±1 stop 0.5                                          │",
     "│                                                                                          │",
     "│ >                                                                                        │",
-    "╰─ ↑↓ dataset · tab settings · ctrl+a copy · ctrl+r reset · enter start · esc ─────────────╯",
+    "╰─ ↑↓ dataset · tab settings · ctrl+d copy · ctrl+r reset · enter start · esc ─────────────╯",
 ]
 RESUME = [
     "╭─ exocat ─ RESUME · shot07 · run 20261226_183520 ─────────────────────────────────────────╮",
@@ -171,8 +175,8 @@ HELP = [
     "├──────────────────────────────────────────────────────────┬───────────────────────────────┤",
     "│ ctrl+c    stop run, save checkpoint                      │ /inspect                      │",
     "│ ctrl+p    command palette                                │ /train                        │",
-    "│ tab       next panel                                     │ /resume <dataset>             │",
-    "│ ctrl+a    copy settings to all datasets                  │ /predict <dataset>            │",
+    "│ tab       next panel                                     │ /resume <dataset|all>         │",
+    "│ ctrl+d    copy settings to all datasets                  │ /predict <dataset>            │",
     "│ ctrl+r    reset settings / resume on done                │ /verify <dataset>             │",
     "│ ↑↓        select dataset / scroll GPUs                   │ /selectgpu                    │",
     "│ ?         this help                                      │ /stop                         │",
@@ -575,6 +579,72 @@ def test_resume_mockup():
     changed = w.ResumeState("shot07", "20261226_183520", old, 800, 50, new_gpu=1)
     lines = w.render_resume(changed, width=92)
     assert any("gpu               1   (was auto)" in line for line in lines)
+    assert_lines(w.render_resume(make_resume_batch(), width=92), RESUME_BATCH)
+    override = make_resume_batch()
+    override.epochs_override = 900
+    override.gpu_override = 1
+    lines = w.render_resume(override, width=92)
+    assert any("epochs            900" in line for line in lines)
+    assert any("gpu               1" in line for line in lines)
+
+
+def test_dataset_picker_mockup():
+    assert_lines(w.render_dataset_picker(make_dataset_picker(), width=92), DATASET_PICKER)
+    empty = w.render_dataset_picker(w.DatasetPickerState(mode="predict"), width=92)
+    assert any("no datasets in _work" in line for line in empty)
+
+
+DATASET_PICKER = [
+    "╭─ exocat ─ RESUME · select datasets ──────────────────────────────────────────────────────╮",
+    "│ DATASETS                                                                        1–3 of 3 │",
+    "│ ▸ ✓ shot01             run 20260101_000000, checkpoint epoch 500                         │",
+    "│   ○ shot02             no checkpoint                                                     │",
+    "│   ○ shot03             run 20260101_010000, checkpoint epoch 3                           │",
+    "│                                                                                          │",
+    "│ selected 1 of 3                                                                          │",
+    "╰─ ↑↓ move · space toggle · ctrl+a all · enter run · esc back ─────────────────────────────╯",
+]
+RESUME_BATCH = [
+    "╭─ exocat ─ RESUME · 2 datasets ───────────────────────────────────────────────────────────╮",
+    "│   epochs            501   (from run record)                                              │",
+    "│   checkpoint every  50   (from run record)                                               │",
+    "│   gpu               auto   (from run record)                                             │",
+    "│   datasets          shot01, shot02                                                       │",
+    "│                                                                                          │",
+    "│   locked settings stay per run record:                                                   │",
+    "│   model size M · batch 8 · crop 256 · symlog L1 · stages on · cache off · seed 1337      │",
+    "│                                                                                          │",
+    "│ >                                                                                        │",
+    "╰─ enter resume · esc cancel ──────────────────────────────────────────────────────────────╯",
+]
+
+
+def make_dataset_picker():
+    return w.DatasetPickerState(
+        mode="resume",
+        entries=[
+            w.DatasetChoice("shot01", True, True, "", "run 20260101_000000, checkpoint epoch 500"),
+            w.DatasetChoice("shot02", False, False, "no checkpoint", ""),
+            w.DatasetChoice("shot03", True, False, "", "run 20260101_010000, checkpoint epoch 3"),
+        ],
+    )
+
+
+def make_resume_batch():
+    old = Settings(
+        epochs=500, checkpoint_interval=50, model_size="M", batch_size=8, crop_size=256, seed=1337
+    )
+    return w.ResumeState(
+        "2 datasets",
+        "",
+        old,
+        501,
+        50,
+        targets=[
+            w.ResumeTarget("shot01", "20260101_000000", old, 500, 501, "cpu"),
+            w.ResumeTarget("shot02", "20260101_010000", old, 500, 501, "cpu"),
+        ],
+    )
 
 
 def make_gpu_select():
@@ -678,6 +748,8 @@ def test_all_screens_fit_widths_80_92_120():
         (make_setup3(), w.render_setup),
         (make_setup20(), w.render_setup),
         (w.ResumeState("shot07", "20261226_183520", old, 800, 50), w.render_resume),
+        (make_resume_batch(), w.render_resume),
+        (make_dataset_picker(), w.render_dataset_picker),
         (make_inspect(), w.render_inspect),
         (make_training_multi(), lambda s, width: w.render_training(s, width=width, height=20)),
         (make_training4(), lambda s, width: w.render_training(s, width=width, height=24)),

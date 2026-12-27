@@ -99,6 +99,7 @@ class StartScreen(CanvasScreen):
             ascii_mode=app.state.ascii_mode,
             term_dumb=os.environ.get("TERM", "") == "dumb",
             width=width,
+            menu_selected=app.state.start_selected,
         )
         if app.state.input_text:
             lines.append("  > " + app.state.input_text)
@@ -119,6 +120,16 @@ class SetupScreen(CanvasScreen):
             locked=app.running,
         )
         return w.render_setup(state, width=width)
+
+
+class DatasetPickerScreen(CanvasScreen):
+    def build_lines(self, width: int, height: int) -> list[str]:
+        app = self.app  # type: ignore[assignment]
+        state = app.state.dataset_picker
+        if state is None:
+            return []
+        state.ascii_mode = app.state.ascii_mode
+        return w.render_dataset_picker(state, width=width)
 
 
 class ResumeScreen(CanvasScreen):
