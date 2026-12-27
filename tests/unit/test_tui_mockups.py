@@ -139,7 +139,7 @@ ERROR = [
     "│ input/plate_in_1001.exr already exists, the file in the folder root was not moved        │",
     "│                                                                                          │",
     "│ hint: rename or remove one of the two files, then run again                              │",
-    "╰──────────────────────────────────────────────────────────────────────────────────────────╯",
+    "╰─ esc back ───────────────────────────────────────────────────────────────────────────────╯",
 ]
 PREVIEWS = [
     "╭─ exocat ─ PREVIEWS · shot07 ─────────────────────────────────────────────────────────────╮",
@@ -638,6 +638,7 @@ def test_error_mockup():
         "rename or remove one of the two files, then run again",
     )
     assert_lines(w.render_error(state, width=92), ERROR)
+    assert "esc back" in w.render_error(w.ErrorState("", "usage: /resume <dataset>"), width=92)[-1]
 
 
 def test_previews_mockup():

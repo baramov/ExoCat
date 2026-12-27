@@ -1072,7 +1072,7 @@ def render_error(state: ErrorState, *, width: int = 92) -> list[str]:
     if state.hint:
         body.append("")
         body.extend(_wrap_path_lines(f"hint: {state.hint}", inner_width))
-    return _boxed(width, f"✗ {state.dataset}", body)
+    return _boxed(width, f"✗ {state.dataset}", body, footer_left="esc back")
 
 
 def render_previews(state: PreviewsState, *, width: int = 92) -> list[str]:

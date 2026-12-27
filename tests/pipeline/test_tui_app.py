@@ -168,6 +168,28 @@ def test_tui_command_palette_filters_and_runs_commands():
     asyncio.run(scenario())
 
 
+def test_tui_error_screen_shows_esc_back_hint():
+    async def scenario():
+        root = make_workdir()
+        app = ExoCatApp(work_dir=root / "_work")
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await pilot.press(*list("/resume"), "enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "ErrorScreen"
+            lines = app.screen.query_one(Canvas).plain_lines
+            assert any("usage: /resume <dataset>" in line for line in lines)
+            assert "esc back" in lines[-1]
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "StartScreen"
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
+
+
 def test_tui_setup_edit_copy_and_persistence():
     async def scenario():
         root = make_workdir()
@@ -509,6 +531,7 @@ def test_tui_selectgpu_screen_reports_no_choice_and_saves_toggle():
             assert type(app.screen).__name__ == "ErrorScreen"
             lines = app.screen.query_one(Canvas).plain_lines
             assert any("no GPU selection available" in line for line in lines)
+            assert "esc back" in lines[-1]
             await pilot.press("escape")
             await pilot.pause(0.1)
             assert type(app.screen).__name__ == "StartScreen"
