@@ -25,9 +25,11 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
 - **Text input** is rendered inside the screens at fixed screen positions (no separate Textual
   `Input` widget on the canvas). Commands start with `/`; at an empty prompt `/` starts input, `q` quits and
   `?` opens help. `Backspace` edits, `Enter` executes slash commands or confirms the current screen.
-- **Workers and queue:** training, resume, inspect, verify and predict run in daemon threads and push
-  tagged tuples to a `queue.Queue`; a 0.1 s timer drains it on the UI thread, updates `AppState` and
-  refreshes canvases. The training log buffer is bounded to 500 events.
+- **Workers and queue:** training runs through multi-job state with per-GPU progress blocks: on
+  multi-CUDA hosts the TUI uses `ScheduledRunner` worker processes in a daemon thread, otherwise a
+  local sequential daemon thread calls `train_dataset`/`resume_dataset`. Events and sentinels enter a
+  `queue.Queue`; a 0.1 s timer drains it on the UI thread, updates `AppState` and refreshes canvases.
+  TRAINING has no log pane.
 - **Logo:** an ASCII-art EXOCAT wordmark in shadow style with the cat at the right; `--ascii`,
   `TERM=dumb`, or terminals narrower than 64 cells fall back to a plain `EXOCAT` text screen. The
   idle line shows mode, device, torch major.minor and dataset count.
@@ -54,7 +56,9 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
   marked `*`. `Ctrl+A` deep-copies the selected row settings to all rows; `Ctrl+R` resets the
   selected row to defaults and persists them. Training start also saves the chosen settings for each
   trained dataset, and resume updates the persisted epochs/interval.
-- Starting validates every non-empty row; training launches in the worker.
+- Starting validates every non-empty row; `begin_training` builds GPU blocks (one per enabled CUDA
+  GPU on multi-GPU hosts, or one device block for CPU/MPS/single GPU) and dataset rows (queued or
+  skipped/empty), then starts the scheduled worker processes or the local sequential thread.
 - The SETUP form includes `device` and `gpu` (`auto` or detected CUDA GPU index); the GPU value is
   ignored on CPU/MPS.
 - `resume` loads the newest run record and checkpoint, shows old epochs as `(was N)`, allows editing
@@ -69,15 +73,24 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
 
 ## Training dashboard and keys
 
-- Six fixed right-panel rows: header with current index/total, current dataset row, up to two latest
-  finished datasets (done/failed, then skipped if fewer than two), counters row for larger lists
-  (`done/failed/skipped/queued` icons), hardware line (`device · torch X.Y · amp`). Left panel has
-  epoch block progress, step/ETA, loss sparkline and first→last loss, PSNR/baseline/delta, speed and
-  stage, memory and batch/crop.
-- `Ctrl+C` first press sets the stop event and exits 130 after the checkpoint is saved; second press
-  calls `os._exit(130)`. `Ctrl+L` focuses log; up/down scroll it. `/stop` stops without exiting.
-- On completion the done screen shows rows in a six-row window, range line, selected path and resume
-  hint; `Ctrl+R` opens resume for the selected/last dataset; `q` quits.
+- TRAINING has no log pane. Body split: **left** vertically stacked progress blocks for all enabled
+  GPUs (or one block for `mps`/`cpu`/single device). Each block has a header with GPU id/name and
+  assigned dataset or `idle`, epoch bar/progress/percent, step/ETA/memory, loss sparkline with
+  first→last loss, PSNR/baseline/delta, and speed/stage/batch/crop. Full blocks are 6 lines; when
+  height is tight or the left column narrow, compact 5-line blocks are used. If blocks still do not
+  fit, a scrollable window shows a range in the title and `↑↓` scrolls; a typical 24-line terminal
+  fits 4 compact blocks, and a 27+ line terminal fits 4 full blocks.
+- **Right** panel: `ACTIVE` rows (glyph, middle-ellipsis dataset, GPU label, progress detail), then
+  `QUEUE` rows for remaining datasets (with `+N more` when truncated), and a bottom counters line
+  (`done/failed/skipped/queued` icons).
+- The input line and footer stay fixed for slash commands. `Ctrl+C` first press soft-stops all active
+  models (checkpoints/`.pt` saved), clears the pending queue, and exits 130 after workers finish;
+  second press terminates child workers and calls `os._exit(130)`. `/stop` soft-stops without
+  exiting; pending datasets appear as skipped `not started (stopped)` on DONE.
+- On completion the done screen aggregates all models: rows in a six-row window, range line, selected
+  path and resume hint; statuses include done, failed, skipped, stopped (note `stopped`) and queued
+  cleared jobs (`skipped: not started (stopped)`). `Ctrl+R` opens resume for the selected/last
+  dataset; `q` quits.
 - Previews screen lists the latest `previews_<ts>/` and `contact_sheets_<ts>/` folders recorded in the
   run record; `Enter` opens the selected file with the platform opener (`open`, `xdg-open`,
   `os.startfile`).

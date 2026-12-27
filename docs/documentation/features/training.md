@@ -138,8 +138,9 @@ Implemented in [`losses.py`](../../../src/exocat/training/losses.py):
   as skipped/not-started, and waits for active workers to save checkpoints/`.pt` and return;
   second `Ctrl+C` terminates children and exits hard. The parent aggregates results in original
   dataset order and exit code is 1 if any failed, 130 if stopped/cleared, else 0.
-- `exocat train` uses the scheduler only when not under `torchrun` and at least two CUDA GPUs are
-  available; otherwise it keeps the sequential in-process path. In-process training/resume also
+- `exocat train` and the TUI use the scheduler only when not under `torchrun` and at least two CUDA
+  GPUs are available; otherwise they keep the sequential in-process path. On non-CUDA/single-GPU
+  hosts one device block drives the sequential local worker thread. In-process training/resume also
   rejects an explicit GPU disabled in `_work/.exocat.json`.
 
 ## Distributed training

@@ -10,7 +10,6 @@ from rich.text import Text
 
 from exocat.config import Settings
 from exocat.data.dataset import InspectEntry
-from exocat.events import Event, format_log_lines
 from exocat.ui.theme import PALETTE, fit_middle, fit_tail, glyphs, pad_cell
 
 BOX_CHARS = set("╭╮╰╯│├┤─┬┴┼")
@@ -90,15 +89,17 @@ class TrainingDatasetRow:
     name: str
     status: str
     detail: str = ""
+    gpu: int | None = None
+    gpu_label: str = ""
 
 
 @dataclass
-class TrainingState:
-    version: str
-    dataset: str
-    device: str
-    events: list[Event] = field(default_factory=list)
-    datasets: list[TrainingDatasetRow] = field(default_factory=list)
+class GpuProgressState:
+    label: str
+    name: str = ""
+    gpu_index: int | None = None
+    assigned: str = ""
+    status: str = "idle"
     epoch: int = 0
     total_epochs: int = 1
     step: int = 0
@@ -121,11 +122,48 @@ class TrainingState:
     batch: int = 1
     crop: int = 256
     amp: str = "fp32"
+
+    def start_dataset(self, dataset: str) -> None:
+        self.assigned = dataset
+        self.status = "training"
+        self.epoch = 0
+        self.total_epochs = 1
+        self.step = 0
+        self.total_steps = 1
+        self.loss = 0.0
+        self.sparkline = ""
+        self.sparkline_values = []
+        self.loss_first = 0.0
+        self.loss_last = 0.0
+        self.psnr = 0.0
+        self.baseline_psnr = 0.0
+        self.delta = 0.0
+        self.speed = 0.0
+        self.eta_seconds = None
+        self.stage = 3
+        self.stage_count = 3
+        self.stage_label = "full res"
+        self.memory_used_gb = 0.0
+        self.memory_total_gb = 0.0
+        self.batch = 1
+        self.crop = 256
+
+    def stop_dataset(self) -> None:
+        self.assigned = ""
+        self.status = "idle"
+
+
+@dataclass
+class TrainingState:
+    version: str
+    device: str
+    gpus: list[GpuProgressState] = field(default_factory=list)
+    datasets: list[TrainingDatasetRow] = field(default_factory=list)
     torch_version: str = "2.16"
     elapsed_seconds: float = 0.0
     input_text: str = ""
     ascii_mode: bool = False
-    log_scroll: int = 0
+    scroll_offset: int = 0
 
 
 @dataclass
@@ -669,12 +707,12 @@ def _format_eta(seconds: float | None) -> str:
     return f"{minutes:02d}:{secs:02d}"
 
 
-def _sparkline_text(state: TrainingState, ascii_mode: bool) -> str:
-    if state.sparkline:
-        return state.sparkline
-    values = state.sparkline_values[-16:]
+def _sparkline_text(gpu: GpuProgressState, ascii_mode: bool, width: int = 16) -> str:
+    if gpu.sparkline:
+        return gpu.sparkline
+    values = gpu.sparkline_values[-width:]
     if not values:
-        return " " * 16
+        return " " * width
     chars = "_.-=+*#" if ascii_mode else "▁▂▃▄▅▆▇"
     low, high = min(values), max(values)
     span = high - low
@@ -691,192 +729,211 @@ def _format_count(value: int) -> str:
     return f"{value:,}".replace(",", " ")
 
 
-def _train_left_lines_compact(state: TrainingState, left_width: int) -> list[str]:
-    g = _g(state.ascii_mode)
+def _eta_text(gpu: GpuProgressState) -> str:
+    if gpu.eta_seconds is not None:
+        return _format_eta(gpu.eta_seconds)
+    if gpu.speed > 0:
+        return _format_eta((gpu.total_steps - gpu.step) / gpu.speed)
+    return "-"
+
+
+def _progress_bar(ratio: float, width: int, ascii_mode: bool) -> str:
+    filled = int(max(0.0, min(1.0, ratio)) * width)
+    fill = "#" if ascii_mode else "█"
+    empty = "." if ascii_mode else "░"
+    return fill * filled + empty * (width - filled)
+
+
+def _gpu_header_line(
+    gpu: GpuProgressState,
+    width: int,
+    sep: str,
+    ellipsis: str,
+) -> str:
+    left = f"{gpu.label} {sep} {gpu.name}" if gpu.name else gpu.label
+    right = gpu.assigned or "idle"
+    max_right = max(4, width // 2)
+    if cell_len(right) > max_right:
+        right = fit_middle(right, max_right, ellipsis=ellipsis).rstrip()
+    return _list_header(left, right, width)
+
+
+def _gpu_block_full(gpu: GpuProgressState, width: int, ascii_mode: bool) -> list[str]:
+    g = _g(ascii_mode)
     sep = g["separator"]
-    bar_width = max(4, min(24, left_width - 22))
-    ratio = state.epoch / state.total_epochs if state.total_epochs else 0.0
-    filled = int(ratio * bar_width)
-    bar = "█" * filled + "░" * (bar_width - filled)
+    ellipsis = _ellipsis(ascii_mode)
+    bar_width = max(4, min(25, width - 30))
+    lines = [_gpu_header_line(gpu, width, sep, ellipsis)]
+    if not gpu.assigned:
+        lines.extend(
+            [
+                f"epoch  {_progress_bar(0.0, bar_width, ascii_mode)}  - / -  -",
+                "step   -   ETA -   mem -",
+                "loss   -",
+                "psnr   -",
+                f"speed  -   stage - {sep} -   batch - {sep} crop -",
+            ]
+        )
+        return [fit_tail(line, width, ellipsis=ellipsis) for line in lines]
+    ratio = gpu.epoch / gpu.total_epochs if gpu.total_epochs else 0.0
+    bar = _progress_bar(ratio, bar_width, ascii_mode)
     percent = int(round(ratio * 100))
-    line1 = f"epoch  {bar}  {state.epoch}/{state.total_epochs}   {percent}%"
-    step_text = _format_count(state.step)
-    total_text = _format_count(state.total_steps)
-    if state.eta_seconds is not None:
-        eta_text = _format_eta(state.eta_seconds)
-    elif state.speed > 0:
-        eta_text = _format_eta((state.total_steps - state.step) / state.speed)
-    else:
-        eta_text = "-"
-    left2 = f"step   {step_text} / {total_text}"
-    line2 = left2.ljust(max(0, min(37, left_width - 10))) + f"ETA {eta_text}"
-    spark = _sparkline_text(state, state.ascii_mode)
-    line3 = f"loss   {state.loss:.4f}   {spark}   {state.loss_first:.4f} -> {state.loss_last:.4f}"
+    line2 = (
+        f"epoch  {bar}  {_format_count(gpu.epoch)} / {_format_count(gpu.total_epochs)}  {percent}%"
+    )
+    line3 = (
+        f"step   {_format_count(gpu.step)} / {_format_count(gpu.total_steps)}"
+        f"   ETA {_eta_text(gpu)}   mem {gpu.memory_used_gb:.1f}/{gpu.memory_total_gb:.0f} GB"
+    )
+    spark = pad_cell(_sparkline_text(gpu, ascii_mode, 16), 16)
+    line4 = f"loss   {gpu.loss:.4f}   {spark}   {gpu.loss_first:.4f} -> {gpu.loss_last:.4f}"
+    line5 = f"psnr   {gpu.psnr:.1f} dB   baseline {gpu.baseline_psnr:.1f} dB   {gpu.delta:+.1f}"
+    line6 = (
+        f"speed {gpu.speed:.1f} it/s  stage {gpu.stage}/{gpu.stage_count} {sep} "
+        f"{gpu.stage_label}  batch {gpu.batch} {sep} crop {gpu.crop}"
+    )
+    lines.extend([line2, line3, line4, line5, line6])
+    return [fit_tail(line, width, ellipsis=ellipsis) for line in lines]
+
+
+def _gpu_block_compact(gpu: GpuProgressState, width: int, ascii_mode: bool) -> list[str]:
+    g = _g(ascii_mode)
+    sep = g["separator"]
+    ellipsis = _ellipsis(ascii_mode)
+    bar_width = max(4, min(14, width - 24))
+    lines = [_gpu_header_line(gpu, width, sep, ellipsis)]
+    if not gpu.assigned:
+        lines.extend(
+            [
+                f"epoch  {_progress_bar(0.0, bar_width, ascii_mode)}  - / -  -",
+                "step   -   ETA -   mem -",
+                "loss   -   psnr -",
+                f"speed  -   stage - {sep} -   batch - crop -",
+            ]
+        )
+        return [fit_tail(line, width, ellipsis=ellipsis) for line in lines]
+    ratio = gpu.epoch / gpu.total_epochs if gpu.total_epochs else 0.0
+    bar = _progress_bar(ratio, bar_width, ascii_mode)
+    percent = int(round(ratio * 100))
+    line2 = (
+        f"epoch  {bar}  {_format_count(gpu.epoch)}/{_format_count(gpu.total_epochs)}  {percent}%"
+    )
+    line3 = (
+        f"step   {_format_count(gpu.step)}/{_format_count(gpu.total_steps)}"
+        f"  ETA {_eta_text(gpu)}  mem {gpu.memory_used_gb:.1f}/{gpu.memory_total_gb:.0f} GB"
+    )
+    spark = pad_cell(_sparkline_text(gpu, ascii_mode, 10), 10)
     line4 = (
-        f"psnr   {state.psnr:.1f} dB     baseline {state.baseline_psnr:.1f} dB"
-        f"     {state.delta:+.1f}"
+        f"loss   {gpu.loss:.4f} {spark}  psnr {gpu.psnr:.1f} dB"
+        f"  base {gpu.baseline_psnr:.1f} dB  {gpu.delta:+.1f}"
     )
     line5 = (
-        f"speed  {state.speed:.1f} it/s    stage {state.stage}/{state.stage_count} "
-        f"{sep} {state.stage_label}"
+        f"speed {gpu.speed:.1f} it/s  stage {gpu.stage}/{gpu.stage_count} {sep} "
+        f"{gpu.stage_label}  batch {gpu.batch} {sep} crop {gpu.crop}"
     )
-    line6 = (
-        f"mem    {state.memory_used_gb:.1f} / {state.memory_total_gb:.0f} GB    "
-        f"batch {state.batch} {sep} crop {state.crop}"
-    )
-    return [
-        fit_tail(line, left_width, ellipsis=_ellipsis(state.ascii_mode))
-        for line in (line1, line2, line3, line4, line5, line6)
-    ]
+    lines.extend([line2, line3, line4, line5])
+    return [fit_tail(line, width, ellipsis=ellipsis) for line in lines]
 
 
-def _train_left_lines(state: TrainingState, left_width: int) -> list[str]:
-    if left_width < 52:
-        return _train_left_lines_compact(state, left_width)
-    g = _g(state.ascii_mode)
-    ellipsis = _ellipsis(state.ascii_mode)
-    sep = g["separator"]
-    context_col = 24
-    detail_col = 34
-    spark_col = 16
-    spark_width = 16
-    bar_width = detail_col - 9
-    ratio = state.epoch / state.total_epochs if state.total_epochs else 0.0
-    filled = int(ratio * bar_width)
-    bar = "█" * filled + "░" * (bar_width - filled)
-    percent_text = f"{int(round(ratio * 100))}%"
-    progress = f"{_format_count(state.epoch)} / {_format_count(state.total_epochs)}"
-    epoch_prefix = f"epoch  {bar}  {progress}  "
-    line1 = epoch_prefix + percent_text
-    percent_col = cell_len(epoch_prefix)
-    step_text = _format_count(state.step)
-    total_text = _format_count(state.total_steps)
-    if state.eta_seconds is not None:
-        eta_text = _format_eta(state.eta_seconds)
-    elif state.speed > 0:
-        eta_text = _format_eta((state.total_steps - state.step) / state.speed)
-    else:
-        eta_text = "-"
-    line2 = pad_cell(f"step   {step_text} / {total_text}", detail_col) + f"ETA {eta_text}"
-    spark = pad_cell(_sparkline_text(state, state.ascii_mode), spark_width)
-    line3 = (
-        pad_cell(f"loss   {state.loss:.4f}", spark_col)
-        + spark
-        + "  "
-        + f"{state.loss_first:.4f} -> {state.loss_last:.4f}"
-    )
-    baseline = f"baseline {state.baseline_psnr:.1f} dB"
-    psnr_prefix = pad_cell(f"psnr   {state.psnr:.1f} dB", context_col) + baseline
-    delta_text = f"{state.delta:+.1f}"
-    delta_gap = max(1, percent_col - 1 - cell_len(psnr_prefix))
-    line4 = psnr_prefix + " " * delta_gap + delta_text
-    line5 = pad_cell(f"speed  {state.speed:.1f} it/s", context_col) + (
-        f"stage {state.stage}/{state.stage_count} {sep} {state.stage_label}"
-    )
-    line6 = (
-        pad_cell(
-            f"mem    {state.memory_used_gb:.1f} / {state.memory_total_gb:.0f} GB",
-            context_col,
-        )
-        + f"batch {state.batch} {sep} crop {state.crop}"
-    )
-    return [
-        fit_tail(line, left_width, ellipsis=ellipsis)
-        for line in (line1, line2, line3, line4, line5, line6)
-    ]
-
-
-def _panel_rows(state: TrainingState) -> list[tuple[str, str, str]]:
-    current_index = 0
-    for index, row in enumerate(state.datasets):
-        if row.name == state.dataset:
-            current_index = index
-            break
-    current = (
-        state.datasets[current_index]
-        if state.datasets
-        else TrainingDatasetRow(state.dataset, "training", "0%")
-    )
-    others = [row for i, row in enumerate(state.datasets) if i != current_index]
-    finished = [row for row in others if row.status in {"done", "failed"}]
-    skipped = [row for row in others if row.status == "skipped"]
-    shown: list[TrainingDatasetRow] = list(reversed(finished))[:2]
-    if len(shown) < 2:
-        for row in skipped:
-            if len(shown) < 2:
-                shown.append(row)
-    rows: list[tuple[str, str, str]] = [(current.name, "training", current.detail)]
-    for row in shown:
-        rows.append((row.name, row.status, row.detail))
-    while len(rows) < 3:
-        rows.append(("", "", ""))
-    rows.append(_panel_counters(others, state.ascii_mode) if len(others) > 2 else ("", "", ""))
-    return rows
-
-
-def _panel_counters(others: list[TrainingDatasetRow], ascii_mode: bool) -> tuple[str, str, str]:
-    g = glyphs(ascii_mode)
-    done_count = sum(1 for row in others if row.status == "done")
-    queued_count = sum(1 for row in others if row.status in {"queued", "pending"})
-    skipped_count = sum(1 for row in others if row.status == "skipped")
-    failed_count = sum(1 for row in others if row.status == "failed")
-    parts: list[str] = []
-    if done_count:
-        parts.append(f"{g['done']} {done_count} done")
-    if failed_count:
-        parts.append(f"{g['failed']} {failed_count} failed")
-    if skipped_count:
-        parts.append(f"{g['skipped']} {skipped_count} skipped")
-    if queued_count or not parts:
-        parts.append(f"{g['queued']} {queued_count} queued")
-    return ("__counters__", "", f" {g['separator']} ".join(parts))
-
-
-def _panel_row_line(entry: tuple[str, str, str], right_width: int, ascii_mode: bool) -> str:
-    name, status, detail = entry
-    if name == "__counters__":
-        return pad_cell(detail, right_width)
-    if not name:
-        return " " * right_width
+def _active_row_line(row: TrainingDatasetRow, right_width: int, ascii_mode: bool) -> str:
     g = _g(ascii_mode)
-    glyph = {
-        "training": g["running"],
-        "done": g["done"],
-        "failed": g["failed"],
-        "skipped": g["queued"],
-        "queued": g["queued"],
-    }.get(status, " ")
-    gaps = {
-        "training": "   ",
-        "done": "     ",
-        "skipped": "   ",
-        "failed": "   ",
-        "queued": "   ",
-    }
-    gap = gaps.get(status, "   ")
-    name_field = fit_middle(name, 8, ellipsis=_ellipsis(ascii_mode)) + " "
-    text = f"{glyph} {name_field}{status}{gap}{detail}"
-    return fit_tail(text, right_width, ellipsis=_ellipsis(ascii_mode))
+    ellipsis = _ellipsis(ascii_mode)
+    gpu_text = row.gpu_label or (f"GPU {row.gpu}" if row.gpu is not None else "")
+    suffix = f" {pad_cell(gpu_text, 6)} {pad_cell(row.detail, 5, align='right')}"
+    name_width = max(4, right_width - 2 - cell_len(suffix))
+    line = f"{g['running']} " + fit_middle(row.name, name_width, ellipsis=ellipsis) + suffix
+    return fit_tail(line, right_width, ellipsis=ellipsis)
 
 
-def _train_right_lines(state: TrainingState, right_width: int) -> list[str]:
-    g = _g(state.ascii_mode)
-    count = len(state.datasets)
-    index = 0
-    for i, row in enumerate(state.datasets):
-        if row.name == state.dataset:
-            index = i + 1
-            break
-    header = _list_header("DATASETS", f"{index} of {count}", right_width)
-    panel_rows = _panel_rows(state)
-    lines = [header]
-    for entry in panel_rows[:4]:
-        lines.append(_panel_row_line(entry, right_width, state.ascii_mode))
-    hardware = (
-        f"{state.device} {g['separator']} torch {state.torch_version} {g['separator']} {state.amp}"
-    )
-    lines.append(fit_tail(hardware, right_width, ellipsis=_ellipsis(state.ascii_mode)))
+def _queue_row_line(row: TrainingDatasetRow, right_width: int, ascii_mode: bool) -> str:
+    g = _g(ascii_mode)
+    ellipsis = _ellipsis(ascii_mode)
+    suffix = f" {pad_cell(row.gpu_label, 6)}" if row.gpu_label else ""
+    name_width = max(4, right_width - 2 - cell_len(suffix))
+    line = f"{g['queued']} " + fit_middle(row.name, name_width, ellipsis=ellipsis) + suffix
+    return fit_tail(line, right_width, ellipsis=ellipsis)
+
+
+def _training_counters_line(
+    rows: list[TrainingDatasetRow],
+    ascii_mode: bool,
+    width: int,
+) -> str:
+    g = _g(ascii_mode)
+    active = sum(1 for row in rows if row.status in {"training", "stopping"})
+    done = sum(1 for row in rows if row.status == "done")
+    failed = sum(1 for row in rows if row.status == "failed")
+    skipped = sum(1 for row in rows if row.status in {"skipped", "stopped"})
+    queued = sum(1 for row in rows if row.status in {"queued", "pending"})
+    parts: list[str] = []
+    if done:
+        parts.append(f"{g['done']} {done} done")
+    if failed:
+        parts.append(f"{g['failed']} {failed} failed")
+    if skipped:
+        parts.append(f"{g['skipped']} {skipped} skipped")
+    if queued:
+        parts.append(f"{g['queued']} {queued} queued")
+    if not parts and active:
+        parts.append(f"{g['running']} {active} active")
+    if not parts:
+        parts.append(f"{g['queued']} 0 queued")
+    text = " " + f" {g['separator']} ".join(parts)
+    return fit_tail(text, width, ellipsis=_ellipsis(ascii_mode))
+
+
+def _queue_section_lines(
+    queued: list[TrainingDatasetRow],
+    capacity: int,
+    right_width: int,
+    ascii_mode: bool,
+) -> list[str]:
+    ellipsis = _ellipsis(ascii_mode)
+    if capacity <= 0:
+        return []
+    if len(queued) <= capacity:
+        return [_queue_row_line(row, right_width, ascii_mode) for row in queued]
+    shown = queued[: max(0, capacity - 1)]
+    lines = [_queue_row_line(row, right_width, ascii_mode) for row in shown]
+    hidden = len(queued) - len(shown)
+    if hidden > 0:
+        lines.append(fit_tail(f" {ellipsis} +{hidden} more", right_width, ellipsis=ellipsis))
     return lines
+
+
+def _train_right_lines(
+    state: TrainingState,
+    right_width: int,
+    body_rows: int,
+) -> list[str]:
+    ellipsis = _ellipsis(state.ascii_mode)
+    active = [row for row in state.datasets if row.status in {"training", "stopping"}]
+    queued = [row for row in state.datasets if row.status in {"queued", "pending"}]
+    if body_rows <= 0:
+        return []
+    reserve_counters = body_rows >= 4
+    main_budget = body_rows - (1 if reserve_counters else 0)
+    lines = [_list_header("ACTIVE", f"{len(active)} active", right_width)]
+    active_capacity = max(0, main_budget - 1)
+    lines.extend(
+        _active_row_line(row, right_width, state.ascii_mode) for row in active[:active_capacity]
+    )
+    remaining = main_budget - len(lines)
+    if remaining >= 1:
+        lines.append(_list_header("QUEUE", str(len(queued)), right_width))
+        lines.extend(
+            _queue_section_lines(
+                queued,
+                remaining - 1,
+                right_width,
+                state.ascii_mode,
+            )
+        )
+    while len(lines) < main_budget:
+        lines.append("")
+    if reserve_counters:
+        lines.append(_training_counters_line(state.datasets, state.ascii_mode, right_width))
+    return [fit_tail(line, right_width, ellipsis=ellipsis) for line in lines[:body_rows]]
 
 
 def _wrap_path_lines(path: str, width: int) -> list[str]:
@@ -900,40 +957,54 @@ def render_training(
 ) -> list[str]:
     inner_width = max(20, width - 4)
     g = _g(state.ascii_mode)
-    log_lines: list[str] = []
-    for event in state.events:
-        log_lines.extend(format_log_lines(event, width=inner_width))
-    if height is not None:
-        log_height = max(1, height - 11)
-        if len(log_lines) > log_height:
-            start = max(0, len(log_lines) - log_height - state.log_scroll)
-            log_lines = log_lines[start : start + log_height]
-        if state.log_scroll:
-            log_lines = log_lines[:log_height]
-    log_lines = [
-        fit_tail(line, inner_width, ellipsis=_ellipsis(state.ascii_mode)) for line in log_lines
-    ]
+    sep = g["separator"]
+    ellipsis = _ellipsis(state.ascii_mode)
+    body_rows = max(4, (height if height is not None else 24) - 3)
     right_width = 29 if inner_width >= 60 else max(10, inner_width // 3)
-    left_width = inner_width - right_width - 2
-    left = _train_left_lines(state, left_width)
-    right = _train_right_lines(state, right_width)
-    separator = "│"
+    left_width = inner_width - right_width - 3
+    gpus = list(state.gpus) or [GpuProgressState(label=state.device)]
+    full_all = left_width >= 52 and len(gpus) * 6 <= body_rows
+    scroll_info: tuple[int, int, int] | None = None
+    if full_all:
+        left_lines: list[str] = []
+        for gpu in gpus:
+            left_lines.extend(_gpu_block_full(gpu, left_width, state.ascii_mode))
+    else:
+        block_height = 5
+        capacity = max(1, body_rows // block_height)
+        total = len(gpus)
+        if total <= capacity:
+            start = 0
+            visible = gpus
+        else:
+            max_start = max(0, total - capacity)
+            start = max(0, min(state.scroll_offset, max_start))
+            visible = gpus[start : start + capacity]
+            scroll_info = (start, start + len(visible), total)
+        left_lines = []
+        for gpu in visible:
+            left_lines.extend(_gpu_block_compact(gpu, left_width, state.ascii_mode))
+    while len(left_lines) < body_rows:
+        left_lines.append("")
+    left_lines = left_lines[:body_rows]
+    right_lines = _train_right_lines(state, right_width, body_rows)
     panel_rows = [
-        fit_tail(left[i], left_width) + separator + " " + pad_cell(right[i], right_width)
-        for i in range(6)
+        fit_tail(left_lines[index], left_width, ellipsis=ellipsis)
+        + " │ "
+        + pad_cell(right_lines[index], right_width)
+        for index in range(body_rows)
     ]
-    lines = [
-        _top_border(
-            f"exocat {state.version} ─ TRAIN {g['separator']} {state.dataset} {g['separator']} {state.device}",
-            width,
-        )
-    ]
-    lines.extend(_box_line(item, width) for item in log_lines)
-    lines.append("├" + "─" * (left_width + 1) + "┬" + "─" * (right_width + 2) + "┤")
+    title = f"exocat {state.version} ─ TRAIN {sep} {state.device}"
+    if len(gpus) > 1:
+        title += f" {sep} {len(gpus)} GPUs"
+    if scroll_info is not None:
+        start, end, total = scroll_info
+        title += f" {sep} GPUs {_range_label(start, end, total, state.ascii_mode)}"
+    lines = [_top_border(title, width)]
     lines.extend(_box_line(item, width) for item in panel_rows)
-    lines.append("├" + "─" * (left_width + 1) + "┴" + "─" * (right_width + 2) + "┤")
     lines.append(_box_line("> " + state.input_text, width))
-    footer = f"ctrl+c stop {g['separator']} ctrl+p commands {g['separator']} ? help"
+    scroll_footer = f"↑↓ scroll {sep} " if scroll_info is not None else ""
+    footer = f"{scroll_footer}ctrl+c stop {sep} ctrl+p commands {sep} ? help"
     lines.append(_bottom_border(width, footer, _format_duration(state.elapsed_seconds)))
     return lines
 
@@ -1067,11 +1138,10 @@ def render_previews(state: PreviewsState, *, width: int = 92) -> list[str]:
 HELP_KEYS = [
     ("ctrl+c", "stop run, save checkpoint"),
     ("ctrl+p", "command palette"),
-    ("ctrl+l", "focus log"),
     ("tab", "next panel"),
     ("ctrl+a", "copy settings to all datasets"),
     ("ctrl+r", "reset settings / resume on done"),
-    ("↑↓", "select dataset"),
+    ("↑↓", "select dataset / scroll GPUs"),
     ("?", "this help"),
     ("q", "quit"),
 ]

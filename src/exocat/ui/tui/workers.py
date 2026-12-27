@@ -24,6 +24,7 @@ from exocat.errors import ConfigError, ExoCatError
 from exocat.events import (
     EpochFinished,
     Event,
+    JobStarted,
     LogEvent,
     ProgressEvent,
     RunFinished,
@@ -33,7 +34,8 @@ from exocat.events import (
 from exocat.export.verify import _emit_verify_result, verify_dataset
 from exocat.predict import predict_dataset
 from exocat.training import auto as auto_module
-from exocat.training import checkpoint, loop
+from exocat.training import checkpoint, dist, loop
+from exocat.training.runner import WorkerJob, job_gpu_preference, run_scheduled_jobs
 from exocat.ui.tui import widgets as w
 from exocat.ui.tui.screens import (
     DoneScreen,
@@ -172,6 +174,52 @@ class SessionActionsMixin:
                     return
         self.begin_training(rows)
 
+    def _training_gpu_plan(self) -> tuple[bool, list[int]]:
+        available_ids = [info.index for info in self.state.gpu_infos]
+        if not available_ids:
+            return False, []
+        enabled_ids = gpu.load_enabled_gpus(self.state.work_dir, available_ids)
+        use_scheduler = not dist.is_torchrun_env() and len(available_ids) >= 2 and bool(enabled_ids)
+        return use_scheduler, enabled_ids if use_scheduler else []
+
+    def _make_gpu_blocks(
+        self,
+        use_scheduler: bool,
+        enabled_ids: list[int],
+    ) -> list[w.GpuProgressState]:
+        info_by_id = {info.index: info for info in self.state.gpu_infos}
+        if use_scheduler:
+            blocks = []
+            for gpu_index in enabled_ids:
+                info = info_by_id.get(gpu_index)
+                blocks.append(
+                    w.GpuProgressState(
+                        label=f"GPU {gpu_index}",
+                        name=info.name if info is not None else "",
+                        gpu_index=gpu_index,
+                        amp=amp_label("cuda"),
+                    )
+                )
+            return blocks
+        if len(self.state.gpu_infos) == 1 and self.state.device == "cuda":
+            info = self.state.gpu_infos[0]
+            return [
+                w.GpuProgressState(
+                    label=f"GPU {info.index}",
+                    name=info.name,
+                    gpu_index=info.index,
+                    amp=amp_label("cuda"),
+                )
+            ]
+        return [
+            w.GpuProgressState(
+                label=self.state.device,
+                name="",
+                gpu_index=None,
+                amp=amp_label(self.state.device),
+            )
+        ]
+
     def begin_training(self, rows: list[w.SetupRow]) -> None:
         self.running = True
         self.stop_event = threading.Event()
@@ -179,50 +227,128 @@ class SessionActionsMixin:
         self._training_started = time.monotonic()
         self._training_elapsed = 0.0
         self.state.last_results = []
+        if hasattr(self, "active_processes"):
+            self.active_processes.clear()
+        use_scheduler, enabled_ids = self._training_gpu_plan()
+        blocks = self._make_gpu_blocks(use_scheduler, enabled_ids)
         datasets = []
-        first_index = self._first_trainable_index(rows)
-        for index, row in enumerate(rows):
+        for row in rows:
             if row.status == "empty":
                 datasets.append(w.TrainingDatasetRow(row.name, "skipped", "empty"))
-            elif index == first_index:
-                datasets.append(w.TrainingDatasetRow(row.name, "training", "0%"))
             else:
-                datasets.append(w.TrainingDatasetRow(row.name, "queued", ""))
-        first_row = rows[first_index] if rows else None
-        first_name = first_row.name if first_row is not None else ""
-        display_device = gpu.device_label(
-            self.state.device, first_row.settings.gpu if first_row is not None else None
+                pinned = (
+                    row.settings.gpu
+                    if use_scheduler and isinstance(row.settings.gpu, int)
+                    else None
+                )
+                datasets.append(
+                    w.TrainingDatasetRow(
+                        row.name,
+                        "queued",
+                        "",
+                        gpu=pinned,
+                        gpu_label=f"GPU {pinned}" if pinned is not None else "",
+                    )
+                )
+        first_name = next(
+            (row.name for row in rows if row.status != "empty"),
+            rows[0].name if rows else "",
         )
         self.state.training = w.TrainingState(
             version=__version__,
-            dataset=first_name,
-            device=display_device,
+            device=self.state.device,
+            gpus=blocks,
             datasets=datasets,
             torch_version=torch_version_short(),
-            amp=amp_label(display_device),
+            elapsed_seconds=0.0,
             ascii_mode=self.state.ascii_mode,
             input_text="",
         )
         self.state.last_run_dataset = first_name
         self.push_canvas(TrainingScreen())
-        settings_rows = [(row.name, row.settings) for row in rows]
-        threading.Thread(target=self._training_worker, args=(settings_rows,), daemon=True).start()
+        if use_scheduler:
+            self._start_scheduled_training(rows, enabled_ids)
+        else:
+            local_gpu_index = blocks[0].gpu_index if len(blocks) == 1 else None
+            settings_rows = [(row.name, row.settings, row.status == "empty") for row in rows]
+            threading.Thread(
+                target=self._training_worker,
+                args=(settings_rows, local_gpu_index),
+                daemon=True,
+            ).start()
 
-    @staticmethod
-    def _first_trainable_index(rows: list[w.SetupRow]) -> int:
-        for index, row in enumerate(rows):
-            if row.status != "empty":
-                return index
-        return 0
+    def _start_scheduled_training(self, rows: list[w.SetupRow], enabled_ids: list[int]) -> None:
+        pre_results = {
+            row.name: loop.TrainResult(
+                dataset=row.name,
+                status="skipped",
+                message="no EXR files",
+            )
+            for row in rows
+            if row.status == "empty"
+        }
+        jobs = [
+            WorkerJob(
+                dataset=row.name,
+                dataset_dir=self.state.work_dir / row.name,
+                settings=copy.deepcopy(row.settings),
+                gpu_preference=job_gpu_preference(row.settings),
+            )
+            for row in rows
+            if row.status != "empty"
+        ]
 
-    def _training_worker(self, rows: list[tuple[str, Settings]]) -> None:
+        def emit_callback(event: Event) -> None:
+            self.queue.put(("event", event))
+
+        def worker() -> None:
+            try:
+                scheduled = run_scheduled_jobs(
+                    jobs,
+                    enabled_ids,
+                    emit=emit_callback,
+                    stop_event=self.stop_event,
+                    process_registry=getattr(self, "active_processes", None),
+                )
+            except Exception as exc:
+                message = f"training worker failed: {type(exc).__name__}: {exc}"
+                error = ConfigError(message)
+                scheduled = [
+                    loop.TrainResult(
+                        dataset=job.dataset,
+                        status="failed",
+                        error=error,
+                        message=message,
+                    )
+                    for job in jobs
+                ]
+            by_name = {result.dataset: result for result in scheduled}
+            final_results = []
+            for row in rows:
+                if row.name in by_name:
+                    final_results.append(by_name[row.name])
+                elif row.name in pre_results:
+                    final_results.append(pre_results[row.name])
+                else:
+                    final_results.append(
+                        loop.TrainResult(
+                            dataset=row.name,
+                            status="skipped",
+                            message="not started",
+                        )
+                    )
+            self.queue.put(("training_done", final_results))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _training_worker(
+        self,
+        rows: list[tuple[str, Settings, bool]],
+        local_gpu_index: int | None,
+    ) -> None:
         results: list[loop.TrainResult] = []
-        for name, settings in rows:
-            if self.stop_event.is_set():
-                break
-            dataset_dir = self.state.work_dir / name
-            self.queue.put(("dataset_started", (name, settings)))
-            if shots.dataset_root_status(dataset_dir) == "empty":
+        for name, settings, is_empty in rows:
+            if is_empty:
                 timestamp = now_time()
                 warning = WarningEvent(
                     timestamp=timestamp, dataset=name, message="no EXR files, skipped"
@@ -236,6 +362,19 @@ class SessionActionsMixin:
                     loop.TrainResult(dataset=name, status="skipped", message="no EXR files")
                 )
                 continue
+            if self.stop_event.is_set():
+                reason = "not started (stopped)"
+                timestamp = now_time()
+                warning = WarningEvent(timestamp=timestamp, dataset=name, message=reason)
+                finished = RunFinished(
+                    timestamp=timestamp, dataset=name, status="skipped", reason=reason
+                )
+                self.queue.put(("event", warning))
+                self.queue.put(("event", finished))
+                results.append(loop.TrainResult(dataset=name, status="skipped", message=reason))
+                continue
+            dataset_dir = self.state.work_dir / name
+            self.queue.put(("event", JobStarted(dataset=name, gpu=local_gpu_index)))
 
             def emit(event: Event) -> None:
                 self.queue.put(("event", event))
@@ -248,8 +387,6 @@ class SessionActionsMixin:
                 stop_event=self.stop_event,
             )
             results.append(result)
-            if result.status == "stopped":
-                break
         self.queue.put(("training_done", results))
 
     def begin_resume(
@@ -274,13 +411,40 @@ class SessionActionsMixin:
             else (record.gpu if record is not None else None)
         )
         device = gpu.device_label(base_device, effective_gpu)
+        is_cuda = base_device.split(":")[0] == "cuda"
+        if is_cuda:
+            if isinstance(gpu_value, int):
+                gpu_index = gpu_value
+            elif record is not None and record.gpu is not None:
+                gpu_index = record.gpu
+            else:
+                gpu_index = 0
+            info = next(
+                (item for item in self.state.gpu_infos if item.index == gpu_index),
+                None,
+            )
+            block = w.GpuProgressState(
+                label=f"GPU {gpu_index}",
+                name=info.name if info is not None else "",
+                gpu_index=gpu_index,
+                amp=amp_label("cuda"),
+            )
+            row_gpu_index = gpu_index
+        else:
+            block = w.GpuProgressState(
+                label=device,
+                name="",
+                gpu_index=None,
+                amp=amp_label(device),
+            )
+            row_gpu_index = None
         self.state.training = w.TrainingState(
             version=__version__,
-            dataset=dataset,
             device=device,
-            datasets=[w.TrainingDatasetRow(dataset, "training", "0%")],
+            gpus=[block],
+            datasets=[w.TrainingDatasetRow(dataset, "queued", "")],
             torch_version=torch_version_short(),
-            amp=amp_label(device),
+            elapsed_seconds=0.0,
             ascii_mode=self.state.ascii_mode,
             input_text="",
         )
@@ -288,7 +452,7 @@ class SessionActionsMixin:
         self.push_canvas(TrainingScreen())
 
         def worker() -> None:
-            self.queue.put(("dataset_started", (dataset, None)))
+            self.queue.put(("event", JobStarted(dataset=dataset, gpu=row_gpu_index)))
 
             def emit(event: Event) -> None:
                 self.queue.put(("event", event))
@@ -589,8 +753,6 @@ class SessionActionsMixin:
     def _handle_queue_item(self, kind: str, payload: Any) -> None:
         if kind == "event":
             self._handle_event(payload)
-        elif kind == "dataset_started":
-            self._handle_dataset_started(payload)
         elif kind == "training_done":
             self._handle_training_done(payload)
         elif kind == "inspect_done":
@@ -604,102 +766,152 @@ class SessionActionsMixin:
             dataset, message, hint = payload
             self.push_error(dataset, message, hint)
 
-    def _handle_dataset_started(self, payload: tuple[str, Settings | None]) -> None:
-        name, settings = payload
+    @staticmethod
+    def _gpu_for_dataset(training: w.TrainingState, dataset: str) -> w.GpuProgressState | None:
+        for block in training.gpus:
+            if block.assigned == dataset:
+                return block
+        return None
+
+    def _handle_job_started(self, event: JobStarted) -> None:
         training = self.state.training
         if training is None:
             return
-        training.dataset = name
-        training.events = []
-        training.epoch = 0
-        training.step = 0
-        training.loss = 0.0
-        training.sparkline_values = []
-        training.sparkline = ""
-        if settings is not None:
-            training.total_epochs = settings.epochs
-            training.batch = int(settings.batch_size) if settings.batch_size != "auto" else 1
-            training.crop = settings.crop_size
-            training.device = gpu.device_label(self.state.device, settings.gpu)
-            training.amp = amp_label(training.device)
+        block = None
+        if event.gpu is not None:
+            block = next(
+                (item for item in training.gpus if item.gpu_index == event.gpu),
+                None,
+            )
+        if block is None:
+            block = next(
+                (item for item in training.gpus if item.gpu_index is None),
+                None,
+            )
+        if block is None and training.gpus:
+            block = training.gpus[0]
+        if block is not None:
+            block.start_dataset(event.dataset)
+        label = (
+            block.label
+            if block is not None
+            else (f"GPU {event.gpu}" if event.gpu is not None else training.device)
+        )
         for row in training.datasets:
-            if row.name == name:
+            if row.name == event.dataset:
                 row.status = "training"
                 row.detail = "0%"
-            elif row.status == "training":
-                row.status = "queued"
-        self.state.last_run_dataset = name
+                row.gpu = event.gpu
+                row.gpu_label = label
+                break
+        self.state.last_run_dataset = event.dataset
+
+    @staticmethod
+    def _update_block_from_progress(
+        block: w.GpuProgressState,
+        event: ProgressEvent | EpochFinished,
+    ) -> None:
+        block.epoch = event.epoch
+        block.total_epochs = event.total_epochs
+        block.step = event.step
+        block.total_steps = event.total_steps
+        block.loss = event.loss
+        block.psnr = event.psnr
+        block.baseline_psnr = event.baseline_psnr
+        block.delta = event.delta
+        block.speed = event.speed
+        block.eta_seconds = event.eta
+        block.stage = event.stage
+        block.stage_count = event.stage_count
+        block.stage_label = event.stage_label
+        block.memory_used_gb = event.memory_used_gb
+        block.memory_total_gb = event.memory_total_gb
+        block.batch = event.batch
+        block.crop = event.crop
+
+    def _handle_progress_event(
+        self,
+        training: w.TrainingState,
+        event: ProgressEvent,
+    ) -> None:
+        block = self._gpu_for_dataset(training, event.dataset)
+        if block is None:
+            return
+        self._update_block_from_progress(block, event)
+        block.sparkline_values.append(event.loss)
+        block.sparkline_values = block.sparkline_values[-16:]
+        block.sparkline = ""
+        if not block.loss_first:
+            block.loss_first = event.loss
+        block.loss_last = event.loss
+        self._update_dataset_progress(
+            training,
+            event.dataset,
+            event.epoch,
+            event.total_epochs,
+        )
+
+    def _handle_epoch_finished(
+        self,
+        training: w.TrainingState,
+        event: EpochFinished,
+    ) -> None:
+        block = self._gpu_for_dataset(training, event.dataset)
+        if block is None:
+            return
+        self._update_block_from_progress(block, event)
+        self._update_dataset_progress(
+            training,
+            event.dataset,
+            event.epoch,
+            event.total_epochs,
+        )
+
+    def _handle_run_finished(
+        self,
+        training: w.TrainingState,
+        event: RunFinished,
+    ) -> None:
+        status_map = {
+            "done": "done",
+            "failed": "failed",
+            "skipped": "skipped",
+            "stopped": "stopped",
+        }
+        for row in training.datasets:
+            if row.name == event.dataset:
+                row.status = status_map.get(event.status, event.status)
+                row.detail = (
+                    f"{event.epochs_completed} ep" if event.status == "done" else event.reason
+                )
+                break
+        block = self._gpu_for_dataset(training, event.dataset)
+        if block is not None:
+            block.stop_dataset()
 
     def _handle_event(self, event: Event) -> None:
         training = self.state.training
-        if training is not None and isinstance(event, Event):
-            if not isinstance(event, RunFinished):
-                training.events.append(event)
-            if len(training.events) > 500:
-                training.events = training.events[-500:]
-        if isinstance(event, ProgressEvent) and training is not None:
-            training.epoch = event.epoch
-            training.total_epochs = event.total_epochs
-            training.step = event.step
-            training.total_steps = event.total_steps
-            training.loss = event.loss
-            training.sparkline_values.append(event.loss)
-            training.sparkline_values = training.sparkline_values[-16:]
-            training.sparkline = ""
-            if not training.loss_first:
-                training.loss_first = event.loss
-            training.loss_last = event.loss
-            training.psnr = event.psnr
-            training.baseline_psnr = event.baseline_psnr
-            training.delta = event.delta
-            training.speed = event.speed
-            training.eta_seconds = event.eta
-            training.stage = event.stage
-            training.stage_count = event.stage_count
-            training.stage_label = event.stage_label
-            training.memory_used_gb = event.memory_used_gb
-            training.memory_total_gb = event.memory_total_gb
-            training.batch = event.batch
-            training.crop = event.crop
-            self._update_dataset_progress(training, event.epoch, event.total_epochs)
-        elif isinstance(event, EpochFinished) and training is not None:
-            training.epoch = event.epoch
-            training.total_epochs = event.total_epochs
-            training.step = event.step
-            training.total_steps = event.total_steps
-            training.loss = event.loss
-            training.psnr = event.psnr
-            training.baseline_psnr = event.baseline_psnr
-            training.delta = event.delta
-            training.lr = getattr(event, "lr", 1e-3)
-            training.speed = event.speed
-            training.eta_seconds = event.eta
-            training.stage = event.stage
-            training.stage_label = event.stage_label
-            training.memory_used_gb = event.memory_used_gb
-            training.memory_total_gb = event.memory_total_gb
-            training.batch = event.batch
-            training.crop = event.crop
-            self._update_dataset_progress(training, event.epoch, event.total_epochs)
-        elif isinstance(event, RunFinished) and training is not None:
-            status_map = {
-                "done": "done",
-                "failed": "failed",
-                "skipped": "skipped",
-                "stopped": "queued",
-            }
-            for row in training.datasets:
-                if row.name == event.dataset:
-                    row.status = status_map.get(event.status, event.status)
-                    row.detail = (
-                        f"{event.epochs_completed} ep" if event.status == "done" else event.reason
-                    )
+        if training is None:
+            return
+        if isinstance(event, JobStarted):
+            self._handle_job_started(event)
+        elif isinstance(event, ProgressEvent):
+            self._handle_progress_event(training, event)
+        elif isinstance(event, EpochFinished):
+            self._handle_epoch_finished(training, event)
+        elif isinstance(event, RunFinished):
+            self._handle_run_finished(training, event)
 
     @staticmethod
-    def _update_dataset_progress(training: w.TrainingState, epoch: int, total: int) -> None:
+    def _update_dataset_progress(
+        training: w.TrainingState,
+        dataset: str,
+        epoch: int,
+        total: int,
+    ) -> None:
         percent = int(round(100 * epoch / total)) if total else 0
         for row in training.datasets:
-            if row.name == training.dataset:
+            if row.name == dataset:
                 row.status = "training"
                 row.detail = f"{percent}%"
 
@@ -709,6 +921,8 @@ class SessionActionsMixin:
         self.state.last_results = results
         if self.state.training is not None:
             self.state.training.elapsed_seconds = self._training_elapsed
+        if hasattr(self, "active_processes"):
+            self.active_processes.clear()
         rows = [self._done_row(result) for result in results]
         self.state.done = w.DoneState(rows=rows, selected=0, ascii_mode=self.state.ascii_mode)
         if self.exit_after_stop:

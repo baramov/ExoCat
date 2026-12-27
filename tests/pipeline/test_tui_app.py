@@ -1,5 +1,6 @@
 import asyncio
 import tempfile
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -8,6 +9,9 @@ import pytest
 from exocat import gpu
 from exocat.config import RunRecord, Settings, load_dataset_settings
 from exocat.data import exr
+from exocat.errors import ConfigError
+from exocat.events import JobStarted, ProgressEvent, RunFinished, WarningEvent
+from exocat.training import loop
 from exocat.ui.tui.app import Canvas, ExoCatApp
 
 pytestmark = pytest.mark.pipeline
@@ -477,6 +481,139 @@ def test_tui_selectgpu_screen_reports_no_choice_and_saves_toggle():
             await pilot.pause(0.2)
             assert type(app.screen).__name__ == "StartScreen"
             assert gpu.load_enabled_gpus(root / "_work", [0, 1]) == [0, 1]
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
+
+
+def test_tui_multi_gpu_scheduled_events_render_and_done_aggregates(monkeypatch):
+    async def scenario():
+        root = make_workdir()
+        for name in ("shot01", "shot02", "shot03"):
+            create_dataset(root, name)
+        app = ExoCatApp(work_dir=root / "_work")
+        app.state.gpu_infos = [
+            gpu.GpuInfo(0, "GPU A", 24.0),
+            gpu.GpuInfo(1, "GPU B", 48.0),
+        ]
+        progress_ready = threading.Event()
+        release = threading.Event()
+        captured = {}
+
+        def fake_run_scheduled(jobs, enabled_gpus, *, emit, stop_event, process_registry=None):
+            captured["jobs"] = [job.dataset for job in jobs]
+            captured["enabled"] = enabled_gpus
+            emit(JobStarted(dataset="shot01", gpu=0))
+            emit(JobStarted(dataset="shot02", gpu=1))
+            emit(
+                ProgressEvent(
+                    dataset="shot01",
+                    epoch=5,
+                    total_epochs=10,
+                    step=5,
+                    total_steps=10,
+                    loss=0.2,
+                    psnr=30.0,
+                    baseline_psnr=20.0,
+                    delta=10.0,
+                    speed=2.0,
+                    eta=30.0,
+                    batch=1,
+                    crop=8,
+                    gpu=0,
+                )
+            )
+            emit(
+                ProgressEvent(
+                    dataset="shot02",
+                    epoch=3,
+                    total_epochs=10,
+                    step=3,
+                    total_steps=10,
+                    loss=0.3,
+                    gpu=1,
+                )
+            )
+            progress_ready.set()
+            assert release.wait(timeout=10.0)
+            emit(
+                RunFinished(
+                    dataset="shot01",
+                    status="done",
+                    epochs_completed=10,
+                    elapsed=1.0,
+                    psnr=31.0,
+                    baseline_psnr=20.0,
+                    delta=11.0,
+                    gpu=0,
+                )
+            )
+            emit(RunFinished(dataset="shot02", status="failed", reason="boom", gpu=1))
+            emit(WarningEvent(dataset="shot03", message="not started (stopped)"))
+            emit(
+                RunFinished(
+                    dataset="shot03",
+                    status="skipped",
+                    reason="not started (stopped)",
+                )
+            )
+            return [
+                loop.TrainResult(
+                    dataset="shot01",
+                    status="done",
+                    epochs_completed=10,
+                    elapsed=1.0,
+                    metrics={"psnr": 31.0, "baseline_psnr": 20.0, "delta": 11.0},
+                ),
+                loop.TrainResult(
+                    dataset="shot02",
+                    status="failed",
+                    error=ConfigError("boom"),
+                    message="boom",
+                ),
+                loop.TrainResult(
+                    dataset="shot03",
+                    status="skipped",
+                    message="not started (stopped)",
+                ),
+            ]
+
+        monkeypatch.setattr(
+            "exocat.ui.tui.workers.run_scheduled_jobs",
+            fake_run_scheduled,
+        )
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await pilot.press(*list("/train"), "enter")
+            await pilot.pause(0.2)
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "TrainingScreen"
+            for _ in range(100):
+                if progress_ready.is_set():
+                    break
+                await pilot.pause(0.05)
+            await pilot.pause(0.2)
+            lines = app.screen.query_one(Canvas).plain_lines
+            text = "\n".join(lines)
+            assert captured["jobs"] == ["shot01", "shot02", "shot03"]
+            assert captured["enabled"] == [0, 1]
+            assert "GPU 0" in text and "GPU 1" in text
+            assert "shot01" in text and "shot02" in text
+            assert "ACTIVE" in text and "QUEUE" in text
+            assert "scan      " not in text
+            release.set()
+            await wait_for_screen(app, pilot, "DoneScreen", timeout=5.0)
+            await pilot.pause(0.1)
+            rows = app.state.done.rows
+            assert [row.dataset for row in rows] == ["shot01", "shot02", "shot03"]
+            assert [row.status for row in rows] == ["done", "failed", "skipped"]
+            assert rows[1].note == "boom"
+            assert rows[2].note == "skipped: not started (stopped)"
+            done_lines = "\n".join(app.screen.query_one(Canvas).plain_lines)
+            assert "1 done" in done_lines and "1 failed" in done_lines and "1 skipped" in done_lines
             await pilot.press("q")
             await pilot.pause(0.1)
         assert app.return_code == 0

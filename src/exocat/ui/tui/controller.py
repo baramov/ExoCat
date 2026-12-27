@@ -68,7 +68,6 @@ class KeyActionsMixin:
     def screen_changed(self, screen: CanvasScreen) -> None:
         self.state.input_text = ""
         self.state.edit_buffer = ""
-        self.state.focus_log = False
         self.call_after_refresh(self.refresh_all)
 
     def push_canvas(self, screen: CanvasScreen) -> None:
@@ -86,6 +85,9 @@ class KeyActionsMixin:
             return
         self.ctrl_c_count += 1
         if self.ctrl_c_count >= 2:
+            for process in list(getattr(self, "active_processes", []) or []):
+                with contextlib.suppress(Exception):
+                    process.terminate()
             os._exit(130)
         if self.running:
             self.stop_event.set()
@@ -267,14 +269,11 @@ class KeyActionsMixin:
 
     def _handle_training_key(self, screen: TrainingScreen, key: str, char: str | None) -> bool:
         state = self.state.training
-        if key == "ctrl+l":
-            self.state.focus_log = True
-            return True
-        if key == "tab":
-            self.state.focus_log = not self.state.focus_log
-            return True
-        if state is not None and self.state.focus_log and key in {"up", "down"}:
-            state.log_scroll = max(0, state.log_scroll + (1 if key == "up" else -1))
+        if state is not None and key in {"up", "down"} and not self.state.input_text:
+            state.scroll_offset = max(
+                0,
+                state.scroll_offset + (-1 if key == "up" else 1),
+            )
             self.refresh_all()
             return True
         if key in {"enter", "return"} and self.state.input_text.strip().startswith("/"):

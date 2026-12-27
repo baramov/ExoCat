@@ -2,14 +2,6 @@ import pytest
 
 from exocat.config import Settings
 from exocat.data.dataset import InspectEntry
-from exocat.events import (
-    ChannelsReported,
-    CheckpointSaved,
-    DatasetScanned,
-    InputMoved,
-    ModelSelected,
-    TrainingConfig,
-)
 from exocat.ui.logo import render_start_lines
 from exocat.ui.theme import cell_width
 from exocat.ui.tui import widgets as w
@@ -106,44 +98,23 @@ INSPECT = [
     "│ ! +1 more, scroll with ↑↓                                                                │",
     "╰─ ↑↓ scroll · /train to start · exr half · ACEScg ────────────────────────────────────────╯",
 ]
-TRAINING20 = [
-    "╭─ exocat 1.0.0 ─ TRAIN · shot07 · mps ────────────────────────────────────────────────────╮",
-    "│ 12:04:11  scan      shot07: 48 pairs, 1 test frame, 4096x2160, exr half                  │",
-    "│ 12:04:11  input     moved 96 EXR files into input/                                       │",
-    "│ 12:04:12  channels  in   R G B                                                           │",
-    "│                     out  R G B A                                                         │",
-    "│ 12:04:12  model     U-Net M, residual on, batch 8, crop 256                              │",
-    "│ 12:04:12  loss      symlog L1, lr 1.0e-3 cosine, amp fp16                                │",
-    "│ 12:05:40  ckpt      epoch 00100 -> model_epoch_00100_20261226_183520.pt                  │",
-    "├──────────────────────────────────────────────────────────┬───────────────────────────────┤",
-    "│ epoch  ███████████████░░░░░░░░░░  310 / 500  62%         │ DATASETS              7 of 20 │",
-    "│ step   14 880 / 24 000            ETA 08:12              │ ● shot07   training   62%     │",
-    "│ loss   0.0183   ▁▁▂▂▃▃▄▄▅▅▆▆▇▇██  0.0312 -> 0.0183       │ ✓ shot06   done     500 ep    │",
-    "│ psnr   34.1 dB          baseline 22.7 dB    +11.4        │ ✓ shot05   done     500 ep    │",
-    "│ speed  3.2 it/s         stage 3/3 · full res             │ ✓ 6 done · ○ 13 queued        │",
-    "│ mem    6.1 / 16 GB      batch 8 · crop 256               │ mps · torch 2.16 · fp16       │",
-    "├──────────────────────────────────────────────────────────┴───────────────────────────────┤",
-    "│ > /stop                                                                                  │",
-    "╰─ ctrl+c stop · ctrl+p commands · ? help ────────────────────────────────────── 00:12:40 ─╯",
-]
-TRAINING3 = [
-    "╭─ exocat 1.0.0 ─ TRAIN · shot02 · mps ────────────────────────────────────────────────────╮",
-    "│ 12:04:11  scan      shot02: 31 pairs, 1 test frame, 4096x2160, exr half                  │",
-    "│ 12:04:11  input     moved 63 EXR files into input/                                       │",
-    "│ 12:04:12  channels  in   R G B depth.Z                                                   │",
-    "│                     out  R G B A                                                         │",
-    "│                     norm in depth.Z 0.01                                                 │",
-    "│ 12:04:12  model     U-Net M, residual off, batch 8, crop 256                             │",
-    "│ 12:04:12  loss      symlog L1, lr 1.0e-3 cosine, amp fp16                                │",
-    "│ 12:05:40  ckpt      epoch 00100 -> model_epoch_00100_20261226_190211.pt                  │",
-    "├──────────────────────────────────────────────────────────┬───────────────────────────────┤",
-    "│ epoch  ███████████████░░░░░░░░░░  310 / 500  62%         │ DATASETS               2 of 3 │",
-    "│ step   14 880 / 24 000            ETA 08:12              │ ● shot02   training   62%     │",
-    "│ loss   0.0183   ▁▁▂▂▃▃▄▄▅▅▆▆▇▇██  0.0312 -> 0.0183       │ ✓ shot01   done     500 ep    │",
-    "│ psnr   34.1 dB          baseline 22.7 dB    +11.4        │ ○ shot03   skipped   empty    │",
-    "│ speed  3.2 it/s         stage 3/3 · full res             │                               │",
-    "│ mem    6.1 / 16 GB      batch 8 · crop 256               │ mps · torch 2.16 · fp16       │",
-    "├──────────────────────────────────────────────────────────┴───────────────────────────────┤",
+TRAINING_MULTI = [
+    "╭─ exocat 1.0.0 ─ TRAIN · cuda · 2 GPUs ───────────────────────────────────────────────────╮",
+    "│ GPU 0 · NVIDIA RTX 4090                           shot02 │ ACTIVE               2 active │",
+    "│ epoch  ███████████████░░░░░░░░░░  310 / 500  62%         │ ● shot02         GPU 0    62% │",
+    "│ step   14 880 / 24 000   ETA 08:12   mem 6.1/16 GB       │ ● shot03         GPU 1    24% │",
+    "│ loss   0.0183   ▁▁▂▂▃▃▄▄▅▅▆▆▇▇██   0.0312 -> 0.0183      │ QUEUE                       3 │",
+    "│ psnr   34.1 dB   baseline 22.7 dB   +11.4                │ ○ shot04                      │",
+    "│ speed 3.2 it/s  stage 3/3 · full res  batch 8 · crop 256 │ ○ shot05                      │",
+    "│ GPU 1 · NVIDIA RTX 4090                           shot03 │ ○ shot06                      │",
+    "│ epoch  ██████░░░░░░░░░░░░░░░░░░░  120 / 500  24%         │                               │",
+    "│ step   5 760 / 24 000   ETA 01:45:20   mem 5.8/16 GB     │                               │",
+    "│ loss   0.0241   ▁▂▂▃▃▄▄▅▅▆▆▇▇██    0.0400 -> 0.0241      │                               │",
+    "│ psnr   31.8 dB   baseline 22.4 dB   +9.4                 │                               │",
+    "│ speed 2.9 it/s  stage 2/3 · 1/2 res  batch 8 · crop 256  │                               │",
+    "│                                                          │                               │",
+    "│                                                          │                               │",
+    "│                                                          │  ✓ 1 done · ○ 3 queued        │",
     "│ > /stop                                                                                  │",
     "╰─ ctrl+c stop · ctrl+p commands · ? help ────────────────────────────────────── 00:12:40 ─╯",
 ]
@@ -186,13 +157,12 @@ HELP = [
     "├──────────────────────────────────────────────────────────┬───────────────────────────────┤",
     "│ ctrl+c    stop run, save checkpoint                      │ /inspect                      │",
     "│ ctrl+p    command palette                                │ /train                        │",
-    "│ ctrl+l    focus log                                      │ /resume <dataset>             │",
-    "│ tab       next panel                                     │ /predict <dataset>            │",
-    "│ ctrl+a    copy settings to all datasets                  │ /verify <dataset>             │",
-    "│ ctrl+r    reset settings / resume on done                │ /selectgpu                    │",
-    "│ ↑↓        select dataset                                 │ /preview                      │",
-    "│ ?         this help                                      │ /quit                         │",
-    "│ q         quit                                           │                               │",
+    "│ tab       next panel                                     │ /resume <dataset>             │",
+    "│ ctrl+a    copy settings to all datasets                  │ /predict <dataset>            │",
+    "│ ctrl+r    reset settings / resume on done                │ /verify <dataset>             │",
+    "│ ↑↓        select dataset / scroll GPUs                   │ /selectgpu                    │",
+    "│ ?         this help                                      │ /preview                      │",
+    "│ q         quit                                           │ /quit                         │",
     "╰─ esc close ──────────────────────────────────────────────────────────────────────────────╯",
 ]
 GPU_SELECT = [
@@ -337,122 +307,105 @@ def make_inspect():
     return w.InspectState(entries=entries)
 
 
-def training_events(
-    dataset, pairs, moved, channels_in, out_norm, residual, model_name, timestamp="12:05:40"
-):
-    return [
-        DatasetScanned(
-            timestamp="12:04:11",
-            dataset=dataset,
-            pairs=pairs,
-            tests=1,
-            width=4096,
-            height=2160,
-            dtype="half",
-        ),
-        InputMoved(timestamp="12:04:11", dataset=dataset, count=moved),
-        ChannelsReported(
-            timestamp="12:04:12",
-            dataset=dataset,
-            channels_in=channels_in,
-            channels_out=["R", "G", "B", "A"],
-            norm_in=out_norm,
-        ),
-        ModelSelected(
-            timestamp="12:04:12", dataset=dataset, size="M", residual=residual, batch=8, crop=256
-        ),
-        TrainingConfig(timestamp="12:04:12", dataset=dataset, loss_domain="symlog", amp="fp16"),
-        CheckpointSaved(timestamp=timestamp, dataset=dataset, epoch=100, model_name=model_name),
-    ]
+def make_gpu_progress(index, assigned, **overrides):
+    values = {
+        "label": f"GPU {index}",
+        "name": "NVIDIA RTX 4090",
+        "gpu_index": index,
+        "assigned": assigned,
+        "status": "training" if assigned else "idle",
+        "epoch": 310,
+        "total_epochs": 500,
+        "step": 14880,
+        "total_steps": 24000,
+        "loss": 0.0183,
+        "sparkline": "▁▁▂▂▃▃▄▄▅▅▆▆▇▇██",
+        "loss_first": 0.0312,
+        "loss_last": 0.0183,
+        "psnr": 34.1,
+        "baseline_psnr": 22.7,
+        "delta": 11.4,
+        "speed": 3.2,
+        "eta_seconds": 492,
+        "stage": 3,
+        "stage_count": 3,
+        "stage_label": "full res",
+        "memory_used_gb": 6.1,
+        "memory_total_gb": 16,
+        "batch": 8,
+        "crop": 256,
+        "amp": "fp16",
+    }
+    values.update(overrides)
+    return w.GpuProgressState(**values)
 
 
-def make_training20():
-    datasets = []
-    for i in range(1, 21):
-        name = f"shot{i:02d}"
-        if i < 7:
-            datasets.append(w.TrainingDatasetRow(name, "done", "500 ep"))
-        elif i == 7:
-            datasets.append(w.TrainingDatasetRow(name, "training", "62%"))
-        else:
-            datasets.append(w.TrainingDatasetRow(name, "queued", ""))
+def make_training_multi():
+    gpu1 = make_gpu_progress(
+        1,
+        "shot03",
+        epoch=120,
+        step=5760,
+        loss=0.0241,
+        sparkline="▁▂▂▃▃▄▄▅▅▆▆▇▇██",
+        loss_first=0.0400,
+        loss_last=0.0241,
+        psnr=31.8,
+        baseline_psnr=22.4,
+        delta=9.4,
+        speed=2.9,
+        eta_seconds=6320,
+        stage=2,
+        stage_label="1/2 res",
+        memory_used_gb=5.8,
+    )
     return w.TrainingState(
         version="1.0.0",
-        dataset="shot07",
-        device="mps",
-        events=training_events(
-            "shot07", 48, 96, ["R", "G", "B"], {}, True, "model_epoch_00100_20261226_183520.pt"
-        ),
-        datasets=datasets,
-        epoch=310,
-        total_epochs=500,
-        step=14880,
-        total_steps=24000,
-        loss=0.0183,
-        sparkline="▁▁▂▂▃▃▄▄▅▅▆▆▇▇██",
-        loss_first=0.0312,
-        loss_last=0.0183,
-        psnr=34.1,
-        baseline_psnr=22.7,
-        delta=11.4,
-        speed=3.2,
-        eta_seconds=492,
-        stage=3,
-        stage_count=3,
-        stage_label="full res",
-        memory_used_gb=6.1,
-        memory_total_gb=16,
-        batch=8,
-        crop=256,
-        amp="fp16",
+        device="cuda",
+        gpus=[make_gpu_progress(0, "shot02"), gpu1],
+        datasets=[
+            w.TrainingDatasetRow("shot01", "done", "500 ep", 0, "GPU 0"),
+            w.TrainingDatasetRow("shot02", "training", "62%", 0, "GPU 0"),
+            w.TrainingDatasetRow("shot03", "training", "24%", 1, "GPU 1"),
+            w.TrainingDatasetRow("shot04", "queued", ""),
+            w.TrainingDatasetRow("shot05", "queued", ""),
+            w.TrainingDatasetRow("shot06", "queued", ""),
+        ],
+        torch_version="2.16",
         elapsed_seconds=760,
         input_text="/stop",
     )
 
 
-def make_training3():
-    datasets = [
-        w.TrainingDatasetRow("shot01", "done", "500 ep"),
-        w.TrainingDatasetRow("shot02", "training", "62%"),
-        w.TrainingDatasetRow("shot03", "skipped", "empty"),
+def make_training4():
+    gpus = [make_gpu_progress(i, f"shot0{i + 1}") for i in range(3)]
+    gpus.append(make_gpu_progress(3, ""))
+    rows = [
+        w.TrainingDatasetRow(f"shot0{i + 1}", "training", "62%", i, f"GPU {i}") for i in range(3)
+    ]
+    rows.extend(w.TrainingDatasetRow(f"shot0{i:02d}", "queued", "") for i in range(4, 8))
+    return w.TrainingState(
+        version="1.0.0",
+        device="cuda",
+        gpus=gpus,
+        datasets=rows,
+        torch_version="2.16",
+        elapsed_seconds=760,
+    )
+
+
+def make_training_scroll():
+    gpus = [make_gpu_progress(i, f"shot0{i + 1}") for i in range(6)]
+    rows = [
+        w.TrainingDatasetRow(f"shot0{i + 1}", "training", "62%", i, f"GPU {i}") for i in range(6)
     ]
     return w.TrainingState(
         version="1.0.0",
-        dataset="shot02",
-        device="mps",
-        events=training_events(
-            "shot02",
-            31,
-            63,
-            ["R", "G", "B", "depth.Z"],
-            {"depth.Z": 0.01},
-            False,
-            "model_epoch_00100_20261226_190211.pt",
-        ),
-        datasets=datasets,
-        epoch=310,
-        total_epochs=500,
-        step=14880,
-        total_steps=24000,
-        loss=0.0183,
-        sparkline="▁▁▂▂▃▃▄▄▅▅▆▆▇▇██",
-        loss_first=0.0312,
-        loss_last=0.0183,
-        psnr=34.1,
-        baseline_psnr=22.7,
-        delta=11.4,
-        speed=3.2,
-        eta_seconds=492,
-        stage=3,
-        stage_count=3,
-        stage_label="full res",
-        memory_used_gb=6.1,
-        memory_total_gb=16,
-        batch=8,
-        crop=256,
-        amp="fp16",
+        device="cuda",
+        gpus=gpus,
+        datasets=rows,
+        torch_version="2.16",
         elapsed_seconds=760,
-        input_text="/stop",
     )
 
 
@@ -612,12 +565,38 @@ def test_inspect_mockup():
 
 
 def test_training_mockups():
-    assert_lines(w.render_training(make_training20(), width=92, height=18), TRAINING20)
-    assert_lines(w.render_training(make_training3(), width=92, height=19), TRAINING3)
+    assert_lines(w.render_training(make_training_multi(), width=92, height=18), TRAINING_MULTI)
 
 
 def test_done_mockup():
     assert_lines(w.render_done(make_done(), width=92), DONE)
+
+
+def test_done_aggregates_stopped_failed_skipped_and_not_started_rows():
+    state = w.DoneState(
+        rows=[
+            w.DoneRow(
+                "shot01",
+                "done",
+                psnr=33.5,
+                baseline=22.3,
+                delta=11.2,
+                epochs=500,
+                elapsed_seconds=2400,
+                model_path="_work/shot01/output/model.pt",
+            ),
+            w.DoneRow("shot02", "skipped", note="stopped"),
+            w.DoneRow("shot03", "skipped", note="skipped: not started (stopped)"),
+            w.DoneRow("shot04", "failed", note="boom"),
+        ],
+        selected=1,
+    )
+    lines = w.render_done(state, width=92)
+    text = "\n".join(lines)
+    assert "1 done" in lines[0] and "1 failed" in lines[0] and "2 skipped" in lines[0]
+    assert "stopped" in text
+    assert "skipped: not started" in text
+    assert "boom" in text
 
 
 def test_error_mockup():
@@ -646,7 +625,8 @@ def test_all_screens_fit_widths_80_92_120():
         (make_setup20(), w.render_setup),
         (w.ResumeState("shot07", "20261226_183520", old, 800, 50), w.render_resume),
         (make_inspect(), w.render_inspect),
-        (make_training20(), lambda s, width: w.render_training(s, width=width, height=20)),
+        (make_training_multi(), lambda s, width: w.render_training(s, width=width, height=20)),
+        (make_training4(), lambda s, width: w.render_training(s, width=width, height=24)),
         (make_done(), w.render_done),
         (make_previews(), w.render_previews),
         (w.HelpState(), w.render_help),
@@ -680,7 +660,7 @@ def test_ascii_mode_replaces_status_glyphs():
     for state, render in (
         (make_setup20(), w.render_setup),
         (make_done(), w.render_done),
-        (make_training20(), w.render_training),
+        (make_training_multi(), lambda s, width: w.render_training(s, width=width, height=18)),
         (make_gpu_select(), w.render_gpu_select),
     ):
         state.ascii_mode = True
@@ -781,37 +761,71 @@ def test_long_dataset_name_keeps_gap_before_next_column():
     assert "…name_01 ready" in inspect_line
 
 
-def test_training_panel_long_dataset_name_keeps_gap_before_status():
-    state = make_training3()
-    state.dataset = "cln_0400_comp_v002"
-    state.datasets[1] = w.TrainingDatasetRow("cln_0400_comp_v002", "training", "50%")
-    lines = w.render_training(state, width=92, height=19)
-    right = next(line.split("│")[2] for line in lines if "…" in line and "training" in line)
-    assert "…v002 training" in right
+def test_training_multi_gpu_has_no_log_and_shows_active_and_queue():
+    lines = w.render_training(make_training_multi(), width=92, height=18)
+    text = "\n".join(lines)
+    assert "scan      " not in text
+    assert "12:04:11" not in text
+    assert "ckpt      " not in text
+    assert all(f"GPU {index}" in text for index in range(2))
+    assert "ACTIVE" in text and "QUEUE" in text
+    right = [line.split(" │ ")[1].strip() for line in lines if " │ " in line]
+    assert any("2 active" in line for line in right)
+    assert any("shot04" in line for line in right)
 
 
-def test_training_percent_and_delta_alignment_ignores_sign():
-    state = make_training20()
-    state.epoch = 38403
-    state.total_epochs = 50000
-    state.psnr = 76.7
-    state.baseline_psnr = 72.7
-    state.delta = 4.0
-    state.loss = 0.0004
-    state.loss_first = 0.6131
-    state.loss_last = 0.0004
-    state.step = 38403
-    state.total_steps = 50000
-    state.eta_seconds = 2975
-    state.speed = 3.9
-    state.memory_used_gb = 11.6
-    state.memory_total_gb = 52
-    state.batch = 7
-    state.crop = 256
+def test_training_four_gpus_compact_and_idle_block():
+    lines = w.render_training(make_training4(), width=92, height=24)
+    assert len(lines) == 24
+    text = "\n".join(lines)
+    assert "4 GPUs" in lines[0]
+    assert all(f"GPU {index}" in text for index in range(4))
+    assert "idle" in text
+    assert "GPU 3" in text
+
+
+def test_training_scrolls_gpu_blocks_when_more_than_height_allows():
+    state = make_training_scroll()
     lines = w.render_training(state, width=92, height=18)
-    left = [line.split("│")[1][1:].rstrip() for line in lines[9:15]]
-    assert left[0] == "epoch  ███████████████████░░░░░░  38 403 / 50 000  77%"
-    assert left[3] == "psnr   76.7 dB          baseline 72.7 dB          +4.0"
-    percent_start = left[0].index("77%")
-    assert left[3].index("+4.0") == percent_start - 1
-    assert left[3].index("4.0") == percent_start
+    left = "\n".join(line.split(" │ ")[0] for line in lines)
+    assert "GPU 0" in left and "GPU 1" in left and "GPU 2" in left
+    assert "GPU 3" not in left
+    assert "GPUs 1–3 of 6" in lines[0]
+    assert "↑↓ scroll" in lines[-1]
+    state.scroll_offset = 3
+    scrolled = w.render_training(state, width=92, height=18)
+    scrolled_left = "\n".join(line.split(" │ ")[0] for line in scrolled)
+    assert "GPU 3" in scrolled_left and "GPU 5" in scrolled_left
+    assert "GPU 0" not in scrolled_left
+    assert "GPUs 4–6 of 6" in scrolled[0]
+
+
+def test_training_long_dataset_name_uses_middle_ellipsis_in_right_panel():
+    state = make_training_multi()
+    state.datasets[1] = w.TrainingDatasetRow(
+        "cln_0400_comp_v002",
+        "training",
+        "50%",
+        0,
+        "GPU 0",
+    )
+    lines = w.render_training(state, width=92, height=18)
+    right = [
+        line.split(" │ ")[1]
+        for line in lines
+        if " │ " in line and "GPU 0" in line and "cln" in line
+    ]
+    assert right
+    assert "…" in right[0] and "GPU 0" in right[0]
+
+
+def test_training_ascii_uses_ascii_progress_bar():
+    state = make_training_multi()
+    state.ascii_mode = True
+    for gpu in state.gpus:
+        gpu.sparkline = ""
+        gpu.sparkline_values = [0.03, 0.02, 0.01]
+    lines = w.render_training(state, width=92, height=18)
+    text = "\n".join(lines)
+    assert "█" not in text and "░" not in text
+    assert "#" in text and "." in text

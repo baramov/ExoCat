@@ -6,7 +6,7 @@ import pytest
 
 from exocat import cli, gpu
 from exocat.config import Settings
-from exocat.training import loop
+from exocat.training import auto, loop
 from exocat.training.loop import TrainResult
 from exocat.training.runner import WorkerJob
 from exocat.ui.plain import PlainReporter
@@ -77,7 +77,7 @@ def test_train_cli_uses_scheduler_on_multi_gpu(tmp_path, monkeypatch, capsys):
         "detect_cuda_gpus",
         lambda: [gpu.GpuInfo(0, "GPU 0", 24.0), gpu.GpuInfo(1, "GPU 1", 24.0)],
     )
-    monkeypatch.setattr(cli.auto, "resolve_device", lambda device: "cuda")
+    monkeypatch.setattr(auto, "resolve_device", lambda device: "cuda")
     captured = {}
 
     def fake_scheduled(jobs, enabled_gpus, **kwargs):

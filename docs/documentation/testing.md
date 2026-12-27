@@ -26,13 +26,15 @@ uv run pytest -q -m "not slow and not gpu and not model_eval and not nuke"
   events/log formatting/roundtrip, shot discovery/move/pairing, EXR read/write/crop, stats/nice
   rounding, augment, cache invalidation, model sizes/wrapper math, losses, metrics, checkpoint
   roundtrip, auto probe logic, preview/view transform, dist helpers, plain reporter, inspect, TUI
-  mockups (including GPU selection and SETUP/RESUME gpu fields), launchers.
+  mockups (GPU selection, SETUP/RESUME gpu fields, multi-GPU TRAINING without log, 4-GPU compact/idle
+  blocks, GPU scroll window, DONE aggregation), launchers.
 - `tests/pipeline/`: export in torch 2.7.1 with light check, training loop (checkpoints, last epoch,
   soft stop, resume, cache, EMA, OOM batch reduction), CLI (doctor, inspect, train, resume, failed
   dataset summary, JSON mode, `--gpu` acceptance/rejection and resume GPU persistence), predict,
   verify gates, Textual TUI flows (navigation, setup editing including gpu cycling, GPU selection
   screen/no-choice error, settings persistence and reset, immediate quit, end-to-end training done
-  screen, previews, resume screen including gpu field, soft stop), DDP
+  screen, previews, resume screen including gpu field, soft stop, fake multi-GPU scheduled events
+  with active/queue rendering and DONE status aggregation), DDP
   two-process CPU gloo parity (`slow`), L-model forward (`slow`).
 - `tests_nuke/`: `test_nuke_parity.py` (marker `nuke`) trains a tiny fixture, runs `predict`, invokes
   `/Applications/Nuke17.0v4/.../Nuke17.0 -t run_inference_parity.py` to create a `.cat` via
@@ -73,19 +75,24 @@ the main project and export environment, runs ruff check/format and the default 
 - Full first-run provisioning on real Linux and Windows hosts; launcher logic is covered by unit
   tests and the Windows batch script is content-checked only.
 - Real multi-GPU CUDA scheduling and execution in automated CI (hosts without CUDA; scheduler,
-  runner, worker protocol and monkeypatched CUDA checks are covered with fake slots). Validate on
-  Linux/Windows hosts manually:
-  1. Prepare two or more tiny datasets in `_work/<name>/` (`*_in_*.exr`, `*_gt_*.exr`, 16x16 is
-     enough) and confirm `exocat doctor` reports CUDA.
-  2. Run `exocat train --device cuda --epochs 1 --checkpoint-interval 1 --metrics-interval 1
-     --model-size S --batch-size 1 --crop-size 8 --no-augmentations --no-resolution-stages`.
-  3. Confirm plain/JSON output contains `sched` lines with different physical GPUs, datasets start
-     in parallel (one model per enabled GPU), remaining datasets start when a slot frees, and each
-     run record has the effective top-level `gpu` index.
+  runner, worker protocol, TUI multi-job events and monkeypatched CUDA checks are covered with fake
+  slots). Validate on Linux/Windows hosts manually using
+  [`tests/manual/validate_multi_gpu.py`](../../tests/manual/validate_multi_gpu.py):
+  1. From the repository root with at least two CUDA GPUs run
+     `uv run python tests/manual/validate_multi_gpu.py`; it creates three tiny datasets under
+     `_temporary/`, runs `exocat --json train --device cuda ...`, checks at least two physical GPUs
+     were started, all runs finished done, and run records carry effective `gpu` indices; add
+     `--keep` to inspect the generated folders.
+  2. Confirm plain/JSON output contains `sched`/`job_started` lines with different physical GPUs,
+     datasets start in parallel (one model per enabled GPU), and remaining datasets start when a
+     slot frees.
+  3. Run the TUI on the same host, train three datasets, and confirm TRAINING shows stacked GPU
+     blocks without a log pane, active rows on the right with GPU labels, queued rows below, and
+     `↑↓` scrolls when there are more GPU blocks than height allows. Send `/stop` and confirm active
+     models save checkpoints/`.pt`, queued datasets show `not started (stopped)` on DONE, and a
+     second `Ctrl+C` terminates children.
   4. Run `/selectgpu`, disable one GPU, restart training with an explicit `--gpu <disabled>` and
      confirm the dataset fails with the disabled/unavailable GPU error; `--gpu auto` uses enabled
      GPUs only.
-  5. Send first `Ctrl+C` during active training: active runs save checkpoints/`.pt`, pending
-     datasets show `not started (stopped)`, CLI exits 130. Second `Ctrl+C` terminates children.
 - Nuke GPU/fp16 inference path.
 - Gatekeeper and SmartScreen prompts on downloaded archives.

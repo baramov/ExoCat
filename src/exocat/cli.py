@@ -26,9 +26,9 @@ from exocat.events import (
     WarningEvent,
 )
 from exocat.export.torchscript import probe_export_env
-from exocat.training import auto, dist
+from exocat.training import dist
 from exocat.training.loop import TrainResult, resume_dataset, train_dataset
-from exocat.training.runner import WorkerJob, run_scheduled_jobs
+from exocat.training.runner import WorkerJob, job_gpu_preference, run_scheduled_jobs
 from exocat.ui.plain import PlainReporter
 
 TRAIN_SETTING_FLAGS = (
@@ -315,16 +315,6 @@ def _summary(
     return 0
 
 
-def _scheduler_gpu_preference(settings: Settings) -> int | str:
-    try:
-        device_kind = auto.resolve_device(settings.device)
-    except ExoCatError:
-        return "auto"
-    if device_kind != "cuda":
-        return "auto"
-    return settings.gpu
-
-
 def _prepare_train_jobs(
     selected: list[Path],
     overrides: dict[str, Any],
@@ -360,7 +350,7 @@ def _prepare_train_jobs(
                 dataset=name,
                 dataset_dir=dataset_dir,
                 settings=settings,
-                gpu_preference=_scheduler_gpu_preference(settings),
+                gpu_preference=job_gpu_preference(settings),
                 rebuild_cache=rebuild_cache,
             )
         )

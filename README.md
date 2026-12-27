@@ -15,6 +15,9 @@ node in Nuke 17.0+ (libtorch 2.7.1+).
   conversion or clamping, with per-channel normalisation computed from the dataset.
 * **Training:** automatic model and batch selection, resolution stages, checkpoints, resume, OOM
   recovery, optional EMA and optional VGG16 perceptual loss.
+* **Multi-GPU hosts:** on machines with several CUDA GPUs, one model runs per GPU with a FIFO queue;
+  remaining datasets start as soon as a GPU frees, while single-GPU, CPU and MPS hosts train
+  datasets sequentially.
 * **Verified export:** the result is a `.pt` model with built-in normalisation; each exported model
   is checked automatically before saving.
 * **Terminal interface:** a keyboard-driven TUI with run setup, inspect, training, previews and
@@ -90,6 +93,10 @@ Each dataset has its own settings, selected on the TUI run setup screen:
 * on machines with several CUDA GPUs, `/selectgpu` chooses which GPUs are enabled (the enabled list
   is remembered in `_work/`); per-dataset `gpu` can be `auto` or a GPU index and is ignored on
   CPU/MPS;
+* on machines with several enabled CUDA GPUs, training runs one model per GPU in alphabetical
+  queue order: `auto` takes any free enabled GPU, an explicit `gpu` waits for that GPU, and a GPU
+  disabled in the global selection fails with a clear error; single-GPU, CPU and MPS hosts run
+  datasets sequentially;
 * settings are locked while a run is active; resume edits only epoch count, checkpoint interval and
   gpu.
 
@@ -145,13 +152,16 @@ softly, saves a checkpoint and `.pt`, and exits with code 130; a second `Ctrl+C`
 ### TUI
 
 Run `exocat` in an interactive terminal. The start screen shows the logo and commands; typing `/`
-starts a slash command input. The interface has a run setup screen, inspect table, training
-dashboard (log pane, progress, datasets panel, hardware), done table, error box, previews list and
-help overlay. Keys: `ctrl+c`, `ctrl+p` command palette, `ctrl+l` log, `tab` next panel, `ctrl+a`
-copy settings, `ctrl+r` reset setup settings / resume on done, `↑↓`, `enter`, `esc`, `?`, `q`. Slash
+starts a slash command input. The interface has a run setup screen, GPU selection screen, inspect
+table, training dashboard (stacked progress blocks for every GPU on the left; active datasets and
+queue on the right), done table, error box, previews list and help overlay. On multi-GPU hosts the
+training dashboard shows each active model on its GPU. Keys: `ctrl+c` soft stop (second press hard
+exit), `ctrl+p` command palette, `tab` next panel, `ctrl+a` copy settings, `ctrl+r` reset setup
+settings / resume on done, `↑↓` select or scroll GPU blocks, `enter`, `esc`, `?`, `q`. Slash
 commands: `/inspect`, `/train`, `/resume <dataset>`, `/predict <dataset>`, `/verify <dataset>`,
-`/selectgpu`, `/stop`, `/preview`, `/help`, `/quit`. Mouse is not supported. All interface text is
-English.
+`/selectgpu`, `/stop`, `/preview`, `/help`, `/quit`. `/stop` and the first `Ctrl+C` stop all active
+models, save their checkpoints and `.pt`, and mark queued datasets as not started on DONE. Mouse is
+not supported. All interface text is English.
 
 ---
 
@@ -162,7 +172,7 @@ English.
 | `exocat` | open the TUI in an interactive terminal |
 | `exocat doctor` | check the environment and available devices |
 | `exocat inspect` | scan datasets in `_work/`: pairs, channels, ranges, norm |
-| `exocat train` | train every dataset in `_work/` in alphabetical order |
+| `exocat train` | train every dataset in `_work/` in alphabetical order; on several CUDA GPUs one model per GPU with a queue, otherwise sequentially |
 | `exocat train --only <dataset>` | train a single dataset |
 | `exocat resume <dataset>` | continue the newest run of a dataset |
 | `exocat predict <dataset>` | run the final model of a dataset on its frames |

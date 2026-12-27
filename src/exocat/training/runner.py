@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from exocat.config import Settings
-from exocat.errors import ConfigError
+from exocat.errors import ConfigError, ExoCatError
 from exocat.events import (
     ErrorEvent,
     Event,
@@ -59,6 +59,18 @@ class WorkerJob:
                 self.settings.to_dict() if self.settings is not None else Settings().to_dict()
             )
         return data
+
+
+def job_gpu_preference(settings: Settings) -> int | str:
+    from exocat.training import auto
+
+    try:
+        device_kind = auto.resolve_device(settings.device)
+    except ExoCatError:
+        return "auto"
+    if device_kind != "cuda":
+        return "auto"
+    return settings.gpu
 
 
 def worker_thread_count(cpu_count: int | None = None) -> int:

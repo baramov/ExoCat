@@ -49,7 +49,6 @@ class AppState:
     resume_record: RunRecord | None = None
     resume_current_epoch: int = 0
     log_screen_state: tuple[str, str, list[Event]] | None = None
-    focus_log: bool = False
     edit_buffer: str = ""
     last_results: list[loop.TrainResult] = field(default_factory=list)
     last_run_dataset: str = ""
@@ -70,6 +69,7 @@ class ExoCatApp(KeyActionsMixin, SessionActionsMixin, App[int]):
         self.state = AppState(work_dir=work_dir, ascii_mode=ascii_mode, no_color=no_color)
         self.state.gpu_infos = gpu.detect_cuda_gpus()
         self.queue: queue.Queue[tuple[str, Any]] = queue.Queue()
+        self.active_processes: list[Any] = []
         self.running = False
         self.stop_event = threading.Event()
         self.exit_after_stop = False

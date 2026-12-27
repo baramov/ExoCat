@@ -2,9 +2,9 @@
 
 ExoCat is split into a pure core (data scanning, model, training, export, verification), a thin
 subscriber layer (plain/JSON reporter and Textual TUI), and an isolated export environment. The core
-emits typed events and does not import UI code. Multi-GPU CLI training uses a pure scheduler plus one
-child worker process per active GPU; single-device training and the TUI use worker threads and a
-queue.
+emits typed events and does not import UI code. Multi-GPU training in the CLI and TUI uses a pure
+scheduler plus one child worker process per active GPU; single-device/CPU/MPS paths use worker
+threads and a queue.
 
 ## Components
 
@@ -119,11 +119,14 @@ Key invariants:
   own dataset `output/`.
 - On CPU/MPS or single-GPU hosts, and in `torchrun` mode, `train` keeps the existing sequential
   in-process path.
-- The TUI starts a daemon thread that calls `loop.train_dataset()` or `loop.resume_dataset()`.
-- The thread's `emit` callback pushes `("event", event)` onto a `queue.Queue`.
-- The Textual app drains the queue from a `set_interval(0.1, ...)` timer at most ten times per second,
-  updates `AppState`, and refreshes the current canvas. A separate sentinel carries dataset start,
-  training completion, inspect results, verify/predict logs and errors.
+- The TUI uses the same `ScheduledRunner` path in a daemon thread when multiple CUDA GPUs are
+  available outside `torchrun`; otherwise it runs a daemon thread calling `loop.train_dataset()` /
+  `loop.resume_dataset()` sequentially on the local device.
+- Thread `emit` callbacks push `("event", event)` onto a `queue.Queue`; scheduled runner
+  `JobStarted` events assign dataset rows to per-GPU progress blocks. The Textual app drains the queue
+  from a `set_interval(0.1, ...)` timer at most ten times per second, updates the multi-job
+  `TrainingState` (GPU blocks, active/queue dataset rows), and refreshes the current canvas. A
+  separate sentinel carries training completion, inspect results, verify/predict logs and errors.
 - The plain reporter is a synchronous subscriber: `PlainReporter.__call__(event)` writes fixed-column
   lines or one JSON object per line.
 
