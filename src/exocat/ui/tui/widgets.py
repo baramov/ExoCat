@@ -912,9 +912,9 @@ def _gpu_block_full(gpu: GpuProgressState, width: int, ascii_mode: bool) -> list
     )
     spark = pad_cell(_sparkline_text(gpu, ascii_mode, 16), 16)
     line4 = f"loss   {gpu.loss:.4f}   {spark}{gpu.loss_first:>13.4f} -> {gpu.loss_last:.4f}"
-    line5 = (
-        f"psnr   {gpu.psnr:>4.1f} dB    baseline {gpu.baseline_psnr:>4.1f} dB    {gpu.delta:+.1f}"
-    )
+    psnr_value = f"{gpu.psnr:.1f} dB"
+    baseline_value = f"{gpu.baseline_psnr:.1f} dB"
+    line5 = f"psnr   {psnr_value:<7}    baseline {baseline_value:<7}    {gpu.delta:+.1f}"
     speed_text = f"{gpu.speed:.1f} it/s"
     stage_part = f"stg {gpu.stage}/{gpu.stage_count} {sep} {gpu.stage_label}"
     line6 = f"speed  {speed_text:<11}{stage_part:<21}batch {gpu.batch}, crop {gpu.crop}"

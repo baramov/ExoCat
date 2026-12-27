@@ -952,7 +952,9 @@ def test_training_initial_zero_state_keeps_columns():
     assert step_line.index("ETA") == 21
     assert step_line.index("mem") == 39
     assert loss_line.index("0.0000", 20) == 39
+    assert psnr_line.index("0.0 dB") == 7
     assert psnr_line.index("baseline") == 18
+    assert psnr_line.index("0.0 dB", 20) == 27
     assert psnr_line.index("+0.0") == 38
     assert speed_line.index("stg") == 18
     assert speed_line.index("batch") == 39
