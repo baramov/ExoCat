@@ -48,31 +48,13 @@ On macOS, if Gatekeeper blocks the launcher, right-click `run-macos.command` and
 
 ## Quick Start
 
-Put each dataset in its own folder inside `_work/`:
+1. Put paired EXR frames into a folder `_work/<dataset>/`: `<prefix>_in_<frame>.exr` for inputs and
+   `<prefix>_gt_<frame>.exr` for reference frames (optional `<prefix>_test_<frame>.exr` for previews).
+2. Run the launcher without arguments.
+3. In the main menu choose **Train**, adjust settings if needed and press `Enter`.
+4. When training finishes, the trained model and previews are saved under `_work/<dataset>/output/`.
 
-```
-_work/<dataset>/
-  <prefix>_in_<frame>.exr
-  <prefix>_gt_<frame>.exr
-  <prefix>_test_<frame>.exr   optional
-```
-
-Launch the program without arguments and use the main menu: Inspect, Train, Resume, Predict, Verify,
-Select GPU, Previews or Quit.
-
-The same actions are available as console commands through the launcher:
-
-```sh
-./run-linux.sh doctor
-./run-linux.sh inspect
-./run-linux.sh train
-./run-linux.sh resume shot01 --epochs 800
-./run-linux.sh resume --all --epochs 800
-./run-linux.sh predict shot01
-./run-linux.sh verify shot01
-```
-
-On macOS use `./run-macos.command`; on Windows use `run-windows.bat`.
+ExoCat can also be run from the console through the launcher; see the user guide for commands.
 
 ---
 
