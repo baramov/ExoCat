@@ -54,7 +54,8 @@ class ExoCatModelS(nn.Module):
         y = self.unet(padded)
         y = y[:, :, :height, :width]
         if self.residual == 1:
-            y = y + torch.index_select(normalised, 1, self.residual_map)
+            indices = self.residual_map.to(torch.long)
+            y = y + torch.index_select(normalised, 1, indices)
         return y
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -104,7 +105,8 @@ class ExoCatModelM(nn.Module):
         y = self.unet(padded)
         y = y[:, :, :height, :width]
         if self.residual == 1:
-            y = y + torch.index_select(normalised, 1, self.residual_map)
+            indices = self.residual_map.to(torch.long)
+            y = y + torch.index_select(normalised, 1, indices)
         return y
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -154,7 +156,8 @@ class ExoCatModelL(nn.Module):
         y = self.unet(padded)
         y = y[:, :, :height, :width]
         if self.residual == 1:
-            y = y + torch.index_select(normalised, 1, self.residual_map)
+            indices = self.residual_map.to(torch.long)
+            y = y + torch.index_select(normalised, 1, indices)
         return y
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:

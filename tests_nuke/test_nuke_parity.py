@@ -170,3 +170,78 @@ def test_nuke17_inference_matches_predict(tmp_path):
         print("NUKE_PARITY", results)
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
+
+
+def test_nuke17_residual_model_runs_and_matches_predict(tmp_path):
+    nuke_bin = find_nuke()
+    if nuke_bin is None:
+        pytest.skip("Nuke 17 is not installed")
+    tool_root = Path(__file__).resolve().parents[1]
+    temp_root = tool_root / "_temporary"
+    temp_root.mkdir(exist_ok=True)
+    work_dir = Path(tempfile.mkdtemp(prefix="nuke_residual_", dir=str(temp_root)))
+    try:
+        dataset = work_dir / "_work" / "shot01"
+        dataset.mkdir(parents=True)
+        for index in range(2):
+            y, x = np.mgrid[0:16, 0:16].astype(np.float32)
+            inp = np.zeros((16, 16, 3), dtype=np.float32)
+            inp[..., 0] = (x / 16) * 1.5 - 0.25 + 0.05 * index
+            inp[..., 1] = (y / 16) * 1.2 - 0.1
+            inp[..., 2] = 0.3 + 0.4 * np.sin(x * 0.3 + y * 0.2)
+            gt = np.clip(inp * 0.8 + 0.05, 0.0, None)
+            exr.write_exr(
+                dataset / f"plate_in_{1001 + index}.exr", inp, ["R", "G", "B"], dtype="float"
+            )
+            exr.write_exr(
+                dataset / f"plate_gt_{1001 + index}.exr", gt, ["R", "G", "B"], dtype="float"
+            )
+        test = np.full((16, 16, 3), 0.3, dtype=np.float32)
+        exr.write_exr(dataset / "plate_test_1050.exr", test, ["R", "G", "B"], dtype="float")
+        settings = Settings(
+            epochs=1,
+            checkpoint_interval=1,
+            model_size="S",
+            batch_size=1,
+            crop_size=8,
+            device="cpu",
+            augmentations=False,
+            resolution_stages=False,
+            loss_domain="linear",
+        )
+        result = loop.train_dataset("shot01", dataset, settings)
+        assert result.status == "done", result.message
+        prediction = predict_dataset("shot01", dataset)
+        model_files = sorted(prediction.folder.parent.glob("model_epoch_*.pt"))
+        assert model_files
+        predict_path = prediction.files[0]
+        out_path = work_dir / "nuke_residual.exr"
+        cat_path = work_dir / "nuke_residual.cat"
+        env = os.environ.copy()
+        env.update(
+            {
+                "EXOCAT_NUKE_PT": str(model_files[-1]),
+                "EXOCAT_NUKE_INPUT": str(dataset / "input" / "plate_test_1050.exr"),
+                "EXOCAT_NUKE_CAT": str(cat_path),
+                "EXOCAT_NUKE_OUTPUT": str(out_path),
+                "EXOCAT_NUKE_CHANNELS_IN": nuke_channels(["R", "G", "B"]),
+                "EXOCAT_NUKE_CHANNELS_OUT": nuke_channels(["R", "G", "B"]),
+                "EXOCAT_NUKE_GPU": "0",
+                "EXOCAT_NUKE_HALF": "0",
+            }
+        )
+        completed = subprocess.run(
+            [nuke_bin, "-t", str(SCRIPT)],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+        )
+        assert completed.returncode == 0, completed.stdout[-3000:] + completed.stderr[-2000:]
+        nuke_pixels = exr.read_frame(out_path)
+        predict_pixels = exr.read_frame(predict_path)
+        assert np.isfinite(nuke_pixels).all()
+        assert float(np.abs(nuke_pixels - predict_pixels).max()) <= 1e-4
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)

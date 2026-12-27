@@ -83,6 +83,25 @@ def test_wrapper_bakes_norm_and_residual_channel_map():
     assert torch.allclose(y, expected)
 
 
+def test_wrapper_residual_map_tolerates_float_buffer_dtype():
+    spec = ModelSpec(
+        size="S",
+        cin=3,
+        cout=3,
+        norm_in=[1.0, 1.0, 1.0],
+        norm_out=[1.0, 1.0, 1.0],
+        residual=True,
+        residual_map=[2, 1, 0],
+    )
+    model = zero_model(spec)
+    model.residual_map = model.residual_map.float()
+    x = torch.randn(1, 3, 8, 8)
+    with torch.no_grad():
+        y = model(x)
+    expected = x[:, [2, 1, 0], :, :]
+    assert torch.allclose(y, expected)
+
+
 def test_wrapper_direct_prediction_without_residual_returns_denormalised_network_output():
     spec = ModelSpec(
         size="S",
