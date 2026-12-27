@@ -65,15 +65,17 @@ EXR files into it, creates `output/` for results and saves `settings.json`. Enab
 
 ### TUI
 
-Start the launcher without arguments to open the interactive TUI. Use `/inspect` to scan datasets,
-`/train` to configure and start training, `/selectgpu` to choose enabled CUDA GPUs,
-`/resume <dataset>` to continue a run, and `/help` for all commands. Each dataset keeps its settings
-in `_work/<dataset>/settings.json`.
+Start the launcher without arguments to open the interactive TUI. The main menu drives Inspect,
+Train, Resume, Predict, Verify, Select GPU, Previews and Quit with `↑↓` and `Enter`; the active item
+uses `▸` and an accent label. There is no text command input or Ctrl+P palette. Resume, Predict,
+Verify and Previews open a dataset picker (`Space` toggles a row, `Ctrl + A` toggles all available;
+Previews selects one dataset). Each dataset keeps its settings in `_work/<dataset>/settings.json`;
+on SETUP, `Ctrl + D` copies settings to all datasets.
 
 ### Configuration
 
 Each dataset has its own settings, edited in the SETUP screen or overridden with command-line flags.
-On multi-GPU hosts `/selectgpu` chooses which CUDA GPUs are enabled; per-dataset `gpu` can be `auto`
+On multi-GPU hosts the `Select GPU` menu item chooses which CUDA GPUs are enabled; per-dataset `gpu` can be `auto`
 or a GPU index and is ignored on CPU/MPS. Resume allows changing only epoch count, checkpoint
 interval and GPU.
 
@@ -102,6 +104,7 @@ and exits with code 130; a second `Ctrl+C` exits immediately.
 | `train` | train every dataset in `_work/` in alphabetical order; on several CUDA GPUs one model per GPU with a queue, otherwise sequentially |
 | `train --only <dataset>` | train a single dataset |
 | `resume <dataset>` | continue the newest run of a dataset |
+| `resume --all` | continue all datasets with a run record and checkpoint |
 | `predict <dataset>` | run the final model of a dataset on its frames |
 | `verify <dataset>` | run full export checks on the final model |
 

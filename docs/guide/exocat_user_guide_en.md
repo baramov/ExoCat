@@ -92,8 +92,8 @@ To update ExoCat to a new version, unpack the new archive over the current progr
    - `<prefix>_gt_<frame>.exr` — reference frames (the result the model learns); the frame number must match the source frame number;
    - `<prefix>_test_<frame>.exr` — *(optional)* test frames without a reference pair (the frame number can be arbitrary) for visual quality checks during training.
 3. Launch the program through your OS launcher (`run-macos.command`, `run-linux.sh` or `run-windows.bat`) without arguments — the interactive user interface opens.
-4. Type `/inspect` and press `Enter` — the program checks the files and shows which frame pairs and channels it found.
-5. Type `/train` and press `Enter` — the training setup screen (**SETUP**) opens.
+4. In the main menu, select `Inspect` with `↑` / `↓` and press `Enter` — the program checks the files and shows which frame pairs and channels it found.
+5. Return to the main menu, select `Train` and press `Enter` — the training setup screen (**SETUP**) opens.
 6. Adjust parameters if necessary and press `Enter` to start.
 7. Training starts: on a host with several CUDA GPUs, one model runs on each enabled GPU simultaneously and the remaining datasets wait in the queue; on a single GPU, `cpu` or `mps`, datasets train one after another in alphabetical order.
 8. When training finishes, the **DONE** screen opens with a results summary and paths to the finished model files (`.pt`).
@@ -246,43 +246,23 @@ Launched by running the launcher without arguments in an interactive terminal. A
 | Key | Action |
 |---|---|
 | `Ctrl + C` | Softly stop all active models and save their checkpoints and `.pt` (exit code 130); pressing again exits immediately. Outside training — exit the program. |
-| `Ctrl + P` | Open the command palette with quick search. |
 | `Tab` | Switch focus between panels (on the SETUP screen — between the dataset list and the settings form). |
-| `Ctrl + A` | On the SETUP screen — copy the selected dataset's settings to all other datasets in the list. |
+| `Ctrl + A` | On dataset picker screens — select or deselect all available datasets. |
+| `Ctrl + D` | On the SETUP screen — copy the selected dataset's settings to all other datasets in the list. |
 | `Ctrl + R` | On the SETUP screen — reset the selected dataset's settings to defaults. On the DONE screen — open the resume training screen (`RESUME`) for the selected run. |
-| `↑` / `↓` | Select a dataset or file in a list; on the TRAINING screen — scroll GPU blocks when they do not fit on screen. |
+| `↑` / `↓` | Select a main-menu item, dataset or file in a list; on the TRAINING screen — scroll GPU blocks when they do not fit on screen. |
 | `←` / `→` | Select a parameter in the settings form. |
-| `Enter` | Confirm an action, start training or execute the entered command. |
-| `Esc` | Return to the previous screen, cancel input or close help. |
-| `?` | Open the built-in help for keys and commands. |
+| `Enter` | Open a main-menu item, confirm an action or start training. |
+| `Esc` | Return to the previous screen or cancel an action. |
 | `Q` | Quit the program (all settings changes are already saved to disk). |
 
 ### 5.2. Main screen
 
-Displays the logo, program version, list of main commands and a status line (for example: `idle · mps · torch 2.16 · 2 datasets in _work`). To run a command, start typing with `/` and press `Enter`.
+Displays the logo, program version, menu (`Inspect`, `Train`, `Resume`, `Predict`, `Verify`, `Select GPU`, `Previews`, `Quit`) and a status line (for example: `idle · mps · torch 2.16 · 2 datasets in _work`). The active item is marked with `▸` and an accent-coloured label. Select an item with `↑` / `↓` and open it with `Enter`. The footer of every screen lists all controls available there.
 
-### 5.3. Slash commands
+### 5.3. SETUP screen (run setup)
 
-| Command | Action |
-|---|---|
-| `/inspect` | Scan the `_work/` folder and open the dataset summary table (**INSPECT**). |
-| `/train` | Open the setup screen (**SETUP**) and start training the selected datasets. |
-| `/resume <dataset>` | Open the resume training screen (**RESUME**) for the latest run of the specified dataset. |
-| `/predict <dataset>` | Run the dataset's final model on test (or input) frames and save the EXR result. |
-| `/verify <dataset>` | Run full verification of the final `.pt` model. |
-| `/selectgpu` | Open the enabled CUDA GPU selection screen (available on machines with two or more CUDA GPUs). |
-| `/stop` | Softly stop all active models with checkpoint and `.pt` saving and clear the queue (the interface stays open and switches to the **DONE** screen; datasets not started are shown as skipped). |
-| `/preview` | Open the preview and contact-sheet viewer for the latest or specified dataset. |
-| `/help` | Open the help for controls. |
-| `/quit` | Close the program. |
-
-On the **INSPECT**, **DONE** and **PREVIEWS** screens, the permanent input line is hidden, but appears automatically (`> ...`) as soon as you start typing a command beginning with `/`.
-
-The `/selectgpu` command opens the **SELECT GPU** screen only on machines with several CUDA GPUs; otherwise the program reports that GPU selection is unavailable. The screen lists each GPU's number, name, memory and state (`enabled` / `disabled`). `↑` / `↓` select a row, `Space` toggles the state (the last enabled GPU cannot be disabled), and `Enter` or `Esc` save the selection and return to the previous screen. The selected set is saved and is not reset after a restart.
-
-### 5.4. SETUP screen (run setup)
-
-Opened via the `/train` command.
+Opened via the main-menu `Train` item.
 
 - **Dataset list:** shows a table of datasets (`▸` — currently selected, `*` — settings differ from defaults) and their status (`empty`, `new exr`, `ready`, `done`, `failed`).
 - The `↑` / `↓` arrows **always** switch the selected dataset — even when focus is in the settings form.
@@ -294,31 +274,46 @@ Opened via the `/train` command.
   - digits (and the `.` point for `symlog b`) — direct numeric input (`Backspace` erases a character);
   - `Enter` — start training;
   - `Esc` — return to the main screen without starting.
-- `Ctrl + A` copies the current dataset's parameters to all other datasets in the list.
+- `Ctrl + D` copies the current dataset's parameters to all other datasets in the list.
 - `Ctrl + R` resets the current dataset's parameters to defaults.
 - The `crop size` parameter switches only through fixed values (`32, 64, 128, 256, 512, 1024`); direct numeric input is disabled for it.
 - The `gpu` parameter chooses `auto` or an available CUDA GPU number with `Space` / `+` / `-`; it is ignored on `cpu` and `mps`.
 - Any changes are written instantly to `_work/<dataset>/settings.json`. During active training, settings editing is locked.
 
+### 5.4. Dataset picker screen (Resume / Predict / Verify / Previews)
+
+Opened via the main-menu `Resume`, `Predict`, `Verify` and `Previews` items. Shows all datasets in `_work/` with `✓` (selected) and `○` (not selected) marks. Unavailable datasets are also shown in the list with a short reason next to them (for example, the dataset has not been trained yet, has no checkpoint, no exported model or no previews).
+
+- `↑` / `↓` — move through the list.
+- `Space` — toggle the current available dataset (for **Resume**, **Predict** and **Verify**).
+- `Ctrl + A` — select or deselect all available datasets (for **Resume**, **Predict** and **Verify**).
+- `Enter` — for **Resume** opens the **RESUME** screen; for **Predict** and **Verify** runs the selected datasets and opens one shared log; for **Previews** opens the **PREVIEWS** screen for the highlighted available dataset.
+- `Esc` — return to the previous screen.
+- **Previews** selects a single dataset: move with `↑` / `↓` and press `Enter`.
+
 ### 5.5. RESUME screen (resuming training)
 
-Opened with the `/resume <dataset>` command or by pressing `Ctrl + R` on the **DONE** screen.
+Opened via the main-menu `Resume` item (after dataset selection) or `Ctrl + R` on the **DONE** screen.
 
 - Only the `epochs` field (with the previous value shown next to it as `(was N)`), `checkpoint interval` and `gpu` can be edited.
 - `↑` / `↓` — switch between the three fields; `←` / `→` — change epochs or interval by one or cycle the GPU (`auto` / number); digits — direct numeric input for epochs and interval.
-- Locked parameters of the previous run are shown below in the line `locked by the run record: ...`.
+- When several datasets are selected, each defaults to the values from its own run record (the field displays `from run record`). Editing a field applies the common value to all selected datasets.
+- Locked parameters are shown below in the line `locked by the run record: ...` (or `locked settings stay per run record: ...` for several datasets) and remain individual for each run.
 - `Enter` — continue training, `Esc` — cancel.
 
-### 5.6. INSPECT screen (dataset check)
+### 5.6. SELECT GPU screen (GPU selection)
 
-Opened with the `/inspect` command. Shows a summary of all folders in `_work/`: readiness status, number of `_in_`/`_gt_` pairs, number of test frames, resolution, EXR bit depth, list of input and output channels (long lists are shortened, for example `R G B A +8`). Warnings and calculated normalisation coefficients are shown at the bottom.
+Opened via the main-menu `Select GPU` item. Shows the available CUDA GPUs, including a single-GPU host; on a machine without CUDA GPUs the program reports that GPU selection is unavailable. The screen lists each GPU's number, name, memory and state (`enabled` / `disabled`). `↑` / `↓` select a row, `Space` toggles the state (the last enabled GPU cannot be disabled), and `Enter` or `Esc` save the selection and return to the previous screen. The selected set is saved and is not reset after a restart.
+
+### 5.7. INSPECT screen (dataset check)
+
+Opened via the main-menu `Inspect` item. Shows a summary of all folders in `_work/`: readiness status, number of `_in_`/`_gt_` pairs, number of test frames, resolution, EXR bit depth, list of input and output channels (long lists are shortened, for example `R G B A +8`). Warnings and calculated normalisation coefficients are shown at the bottom.
 
 - `↑` / `↓` — scroll the table (when there are more than 6 datasets).
 - `Esc` — return to the main screen.
-- When you type `/...`, an input line appears; `Enter` executes the command.
 - The full channel list, brightness ranges and normalisation coefficients without shortening are shown by the console command `inspect`. Run it in a separate terminal window through the launcher for your OS, for example `./run-macos.command inspect`.
 
-### 5.7. TRAINING screen (training progress)
+### 5.8. TRAINING screen (training progress)
 
 The event log is not shown on this screen; instead the screen is split into two panels:
 
@@ -327,25 +322,24 @@ The event log is not shown on this screen; instead the screen is split into two 
 
 PSNR, baseline and delta values are updated every `metrics_interval` epochs; loss and speed are updated on every step.
 
-Controls: `Ctrl + C` — soft stop all active models with checkpoint saving and exit the program; `/stop` — soft stop and switch to the results screen; a second `Ctrl + C` — immediate exit.
+Controls: `Ctrl + C` — soft stop all active models with checkpoint saving; the results screen opens and the program stays open. A second `Ctrl + C` exits immediately. Use `Q` to quit.
 
-### 5.8. DONE screen (training results)
+### 5.9. DONE screen (training results)
 
-Shows aggregated results for each dataset: status (`✓` — success, `✗` — error, `!` — skipped or stopped), final PSNR, baseline PSNR, `delta` gain, epochs completed and elapsed time. All models are listed: successful, failed, stopped by `/stop` or `Ctrl + C`, and not started because the queue was cleared (`skipped: not started (stopped)`). When a row is selected with `↑` / `↓`, the full path to the final `.pt` file is shown at the bottom.
+Shows aggregated results for each dataset: status (`✓` — success, `✗` — error, `!` — skipped or stopped), final PSNR, baseline PSNR, `delta` gain, epochs completed and elapsed time. All models are listed: successful, failed, stopped by `Ctrl + C`, and not started because the queue was cleared (`skipped: not started (stopped)`). When a row is selected with `↑` / `↓`, the full path to the final `.pt` file is shown at the bottom.
 
 - `Ctrl + R` — continue training the selected model (`RESUME`).
-- `/preview` — open result previews.
+- `Esc` — go back.
 - `Q` — exit the program.
 
-### 5.9. PREVIEWS screen (viewing results)
+### 5.10. PREVIEWS screen (viewing results)
 
-Shows the list of generated images in the `previews_<ts>/` folder (`input | output` composite in PNG and the final EXR file) and `contact_sheets_<ts>/` folder (`input | gt | output` table by training epoch). Select a file with `↑` / `↓`, open in the system default viewer with `Enter`, return with `Esc`.
+Opened via the main-menu `Previews` item and dataset selection. Shows the list of generated images in the `previews_<ts>/` folder (`input | output` composite in PNG and the final EXR file) and `contact_sheets_<ts>/` folder (`input | gt | output` table by training epoch). Select a file with `↑` / `↓`, open with the default viewer application with `Enter`, return with `Esc`.
 
-### 5.10. Auxiliary screens and launch flags
+### 5.11. Auxiliary screens and launch flags
 
 - **ERROR** — detailed error description and a fix hint; exit with `Esc`.
-- **VERIFY / PREDICT** — log and results of model verification or test rendering; exit with `Esc`.
-- **HELP** (`?` or `/help`) — table of hotkeys and commands; close with `Esc`.
+- **VERIFY / PREDICT** — shared log and results of model verification or test rendering for the selected datasets; exit with `Esc`.
 - Interface launch flags: `--no-color` (disable colours), `--ascii` (use only basic ASCII characters for borders and logo), `--no-tui` (run in plain text log mode without pseudographics), `--json` (output events as one JSON line per event).
 
 ---
@@ -361,6 +355,7 @@ For automation and farm launches, ExoCat can be invoked directly with arguments 
 | `train` | Train all ready datasets in `_work/` in alphabetical order: on a host with several CUDA GPUs, one model per GPU with a queue; on a single GPU, `cpu` or `mps`, sequentially. |
 | `train --only <dataset>` | Train only one specified dataset. |
 | `resume <dataset>` | Continue training the latest run of the dataset from the last saved checkpoint. |
+| `resume --all` | Continue all datasets that have a run record and checkpoint; unavailable datasets are skipped. |
 | `predict <dataset>` | Run the final `.pt` model on test frames (or `_in_` input frames if there are no test frames) and save the result as EXR. |
 | `verify <dataset>` | Run full verification of the final `.pt` model. |
 
@@ -377,11 +372,12 @@ Common flags for all commands: `--no-tui`, `--json`, `--no-color`, `--ascii`, `-
 ./run-linux.sh train --only shot01 --perceptual-loss --perceptual-weights /path/to/vgg16.pth
 ./run-linux.sh train --only shot01 --cache --rebuild-cache
 ./run-linux.sh resume shot01 --epochs 800 --checkpoint-interval 50 --gpu 0
+./run-linux.sh resume --all --epochs 800
 ./run-linux.sh predict shot01
 ./run-linux.sh verify shot01
 ```
 
-The `resume` command accepts only `--epochs`, `--checkpoint-interval`, `--gpu auto|N`, `--rebuild-cache` and common output formatting flags.
+The `resume` command accepts only `--epochs`, `--checkpoint-interval`, `--gpu auto|N`, `--rebuild-cache`, `--all` and common output formatting flags. `resume --all` continues every dataset with a run record and checkpoint: without flags it uses each dataset's `epochs`, `checkpoint_interval` and `gpu` from its run record; explicit flags apply to all selected datasets. On a host with several CUDA GPUs the same queue as `train` is used.
 
 ### 6.2. Exit codes
 
@@ -426,12 +422,12 @@ ExoCat trains a U-Net neural network in one of three sizes: `S` (fastest and mos
 
 ### 7.4. Checkpoints, resuming and stopping
 
-- Checkpoints are saved every `checkpoint_interval` epochs, at the end of training and on soft stop (`Ctrl + C` or `/stop`).
+- Checkpoints are saved every `checkpoint_interval` epochs, at the end of training and on soft stop (`Ctrl + C`).
 - To save disk space, only the **latest** checkpoint of a run is kept (the previous `.safetensors` + `.json` pair is deleted after the new one is successfully exported), but all exported `model_epoch_*.pt` models, contact sheets and previews are kept for every interval.
 - When a checkpoint is saved, the program immediately exports and verifies the corresponding `model_epoch_<5d>_<ts>.pt` file.
 - The dataset's final model is the `.pt` file with the highest epoch number from the latest run.
 - The `resume` command continues training from the latest checkpoint, restoring weights and training state, and appends new results to the existing log and metrics table.
-- Soft stop: the first `Ctrl + C` in the CLI/TUI or `/stop` in the TUI; the checkpoint and `.pt` are saved.
+- Soft stop: `Ctrl + C`; the checkpoint and `.pt` are saved.
 
 #### Adding new frames and continuing training
 
@@ -456,10 +452,11 @@ If you add new channels or change the order of existing ones, resume fails with 
 
 ### 7.6. Training on multiple GPUs
 
-- If the host has several CUDA GPUs and more than one is enabled in `/selectgpu`, the program trains one model on each enabled GPU at the same time. Remaining datasets wait in an alphabetical queue and start on a GPU as soon as it frees.
+- If the host has several CUDA GPUs and more than one is enabled in the `Select GPU` menu, the program trains one model on each enabled GPU at the same time. Remaining datasets wait in an alphabetical queue and start on a GPU as soon as it frees.
 - For a dataset with `gpu = auto`, any free enabled GPU is used. When a specific `gpu` number is set, the dataset waits for that GPU even if another one is free.
-- If a dataset requests a GPU that is disabled in `/selectgpu` or missing on the host, the dataset fails with a clear error and is not moved to another GPU.
-- On soft stop (`/stop` or the first `Ctrl + C`), all active models save checkpoints and `.pt`, and datasets still in the queue receive the `not started` status.
+- If a dataset requests a GPU that is disabled in the `Select GPU` menu or missing on the host, the dataset fails with a clear error and is not moved to another GPU.
+- On soft stop (`Ctrl + C`), all active models save checkpoints and `.pt`, and datasets still in the queue receive the `not started` status.
+- `resume --all` and resuming several datasets in the TUI on a host with several CUDA GPUs use the same GPU queue as training.
 - On a host with one CUDA GPU, and on `cpu` and `mps`, datasets train sequentially one at a time. Empty datasets are skipped and do not occupy a queue slot.
 
 ---
@@ -505,7 +502,7 @@ Loads the final `.pt` model of the latest run, processes all test frames `_test_
 | `... smaller than crop size ...` | Frame dimensions are smaller than the selected `crop_size`. Reduce `crop_size` in settings or use larger frames. |
 | `perceptual loss needs a weights file path` | When `perceptual_loss` is enabled, you must specify the VGG16 weights file path via `--perceptual-weights`. |
 | `out of memory even with batch size 1` | Not enough memory. Reduce `crop_size` (for example, from `512` to `256`) or choose a smaller model size (`S` or `M`). |
-| `GPU N is disabled or unavailable in the global GPU selection` | The GPU is disabled in `/selectgpu` or missing. Enable it in `/selectgpu` or choose `auto` or another enabled GPU in the `gpu` setting. |
+| `GPU N is disabled or unavailable in the global GPU selection` | The GPU is disabled in the `Select GPU` menu or missing. Enable it there or choose `auto` or another enabled GPU in the `gpu` setting. |
 | `verify` fails or runs slowly on resolution tests | Verifying a full 4K frame requires a large amount of memory (see section 10). |
 | Model export error | Launch the launcher with `--setup` and check status with the `doctor` command via the launcher. |
 | The program takes a long time on `inspect` with a large dataset | When scanning, ExoCat reads EXR frames to calculate normalisation statistics. Wait for completion or run `inspect` via the launcher in the console to monitor progress. |
