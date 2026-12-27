@@ -1171,7 +1171,7 @@ def render_error(state: ErrorState, *, width: int = 92) -> list[str]:
     inner_width = max(20, width - 4)
     label = f"✗ {state.dataset}".rstrip()
     if state.centered:
-        body = ["", pad_cell(state.message, inner_width, align="center"), ""]
+        body = ["", " " + state.message, ""]
         return _boxed(width, label, body, footer_left="esc back · q quit")
     body = _wrap_path_lines(state.message, inner_width)
     if state.hint:
