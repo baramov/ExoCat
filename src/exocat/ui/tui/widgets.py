@@ -767,11 +767,11 @@ def _gpu_block_full(gpu: GpuProgressState, width: int, ascii_mode: bool) -> list
     if not gpu.assigned:
         lines.extend(
             [
-                f"epoch  {_progress_bar(0.0, bar_width, ascii_mode):<{bar_width}}{'-':>16}  -",
-                f"step   {'-':<14}ETA {'-':<12}mem -",
-                f"loss   {'-':<9}{' ' * 16}{'-':>11} -> -",
-                "psnr   -   baseline -   -",
-                f"speed  {'-':<11}stg -/- -  batch -, crop -",
+                f"epoch  {_progress_bar(0.0, bar_width, ascii_mode):<{bar_width}}       -  -",
+                f"step   {'-':<14}ETA {'-':<14}mem -",
+                f"loss   {'-':<9}{' ' * 16}{'-':>13} -> -",
+                "psnr   -    baseline -    -",
+                f"speed  {'-':<11}{'stg -/- -':<21}batch -, crop -",
             ]
         )
         return [fit_tail(line, width, ellipsis=ellipsis) for line in lines]
@@ -779,20 +779,18 @@ def _gpu_block_full(gpu: GpuProgressState, width: int, ascii_mode: bool) -> list
     bar = _progress_bar(ratio, bar_width, ascii_mode)
     percent = int(round(ratio * 100))
     progress = f"{gpu.epoch}/{gpu.total_epochs}"
-    line2 = f"epoch  {bar:<{bar_width}}{progress:>16}  {percent:>2}%"
+    line2 = f"epoch  {bar:<{bar_width}}       {progress}  {percent}%"
     step_text = f"{gpu.step}/{gpu.total_steps}"
     line3 = (
-        f"step   {step_text:<14}ETA {_eta_text(gpu):<12}"
+        f"step   {step_text:<14}ETA {_eta_text(gpu):<14}"
         f"mem {gpu.memory_used_gb:.1f}/{gpu.memory_total_gb:.0f} GB"
     )
     spark = pad_cell(_sparkline_text(gpu, ascii_mode, 16), 16)
-    line4 = f"loss   {gpu.loss:.4f}   {spark}{gpu.loss_first:>11.4f} -> {gpu.loss_last:.4f}"
-    line5 = f"psnr   {gpu.psnr:.1f} dB   baseline {gpu.baseline_psnr:.1f} dB   {gpu.delta:+.1f}"
+    line4 = f"loss   {gpu.loss:.4f}   {spark}{gpu.loss_first:>13.4f} -> {gpu.loss_last:.4f}"
+    line5 = f"psnr   {gpu.psnr:.1f} dB    baseline {gpu.baseline_psnr:.1f} dB    {gpu.delta:+.1f}"
     speed_text = f"{gpu.speed:.1f} it/s"
-    line6 = (
-        f"speed  {speed_text:<11}stg {gpu.stage}/{gpu.stage_count} {sep} "
-        f"{gpu.stage_label}  batch {gpu.batch}, crop {gpu.crop}"
-    )
+    stage_part = f"stg {gpu.stage}/{gpu.stage_count} {sep} {gpu.stage_label}"
+    line6 = f"speed  {speed_text:<11}{stage_part:<21}batch {gpu.batch}, crop {gpu.crop}"
     lines.extend([line2, line3, line4, line5, line6])
     return [fit_tail(line, width, ellipsis=ellipsis) for line in lines]
 
@@ -806,8 +804,8 @@ def _active_row_line(row: TrainingDatasetRow, right_width: int, ascii_mode: bool
     ellipsis = _ellipsis(ascii_mode)
     gpu_text = row.gpu_label or (f"GPU {row.gpu}" if row.gpu is not None else "")
     suffix = f"{pad_cell(gpu_text, 7)}{pad_cell(row.detail, 5, align='right')}"
-    name_width = max(4, right_width - 2 - cell_len(suffix))
-    line = f"{g['running']} " + fit_middle(row.name, name_width, ellipsis=ellipsis) + suffix
+    name_width = max(4, right_width - 2 - cell_len(suffix) - 1)
+    line = f"{g['running']} " + fit_middle(row.name, name_width, ellipsis=ellipsis) + " " + suffix
     return fit_tail(line, right_width, ellipsis=ellipsis)
 
 

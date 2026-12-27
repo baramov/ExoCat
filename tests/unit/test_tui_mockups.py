@@ -101,18 +101,18 @@ INSPECT = [
 TRAINING_MULTI = [
     "╭─ exocat 1.0.0 ─ TRAIN · cuda · 2 GPUs ───────────────────────────────────────────────────╮",
     "│ GPU 0 · NVIDIA RTX 4090                             shot02 │ ACTIVE             2 active │",
-    "│ epoch  ███████████████░░░░░░░░░░     31000/50000  62%      │ ● shot02       GPU 0    62% │",
-    "│ step   14880/24000   ETA 08:12       mem 6.1/16 GB         │ ● shot03       GPU 1    24% │",
-    "│ loss   0.0183   ▁▁▂▂▃▃▄▄▅▅▆▆▇▇██     0.0312 -> 0.0183      │ QUEUE                     3 │",
-    "│ psnr   34.1 dB   baseline 22.7 dB   +11.4                  │ ○ shot04                    │",
-    "│ speed  3.2 it/s   stg 2/3 · 1/2 res  batch 8, crop 256     │ ○ shot05                    │",
+    "│ epoch  ███████████████░░░░░░░░░░       31000/50000  62%    │ ● shot02       GPU 0    62% │",
+    "│ step   14880/24000   ETA 08:12         mem 6.1/16 GB       │ ● shot03       GPU 1    24% │",
+    "│ loss   0.0183   ▁▁▂▂▃▃▄▄▅▅▆▆▇▇██       0.0312 -> 0.0183    │ QUEUE                     3 │",
+    "│ psnr   34.1 dB    baseline 22.7 dB    +11.4                │ ○ shot04                    │",
+    "│ speed  3.2 it/s   stg 2/3 · 1/2 res    batch 8, crop 256   │ ○ shot05                    │",
     "│ ────────────────────────────────────────────────────────── │ ○ shot06                    │",
     "│ GPU 1 · NVIDIA H200                                 shot03 │                             │",
-    "│ epoch  ██████░░░░░░░░░░░░░░░░░░░      4800/20000  24%      │                             │",
-    "│ step   5760/24000    ETA 01:45:20    mem 5.8/16 GB         │                             │",
-    "│ loss   0.0241   ▁▂▂▃▃▄▄▅▅▆▆▇▇███     0.0400 -> 0.0241      │                             │",
-    "│ psnr   31.8 dB   baseline 22.4 dB   +9.4                   │                             │",
-    "│ speed  12.9 it/s  stg 3/3 · full res  batch 8, crop 1024   │                             │",
+    "│ epoch  ██████░░░░░░░░░░░░░░░░░░░       4800/20000  24%     │                             │",
+    "│ step   5760/24000    ETA 01:45:20      mem 5.8/16 GB       │                             │",
+    "│ loss   0.0241   ▁▂▂▃▃▄▄▅▅▆▆▇▇███       0.0400 -> 0.0241    │                             │",
+    "│ psnr   31.8 dB    baseline 22.4 dB    +9.4                 │                             │",
+    "│ speed  12.9 it/s  stg 3/3 · full res   batch 8, crop 1024  │                             │",
     "│                                                            │                             │",
     "│                                                            │ ✓ 1 done · ○ 3 queued       │",
     "│ > /stop                                                                                  │",
@@ -857,6 +857,7 @@ def test_training_long_dataset_name_uses_middle_ellipsis_in_right_panel():
         if " │ " in line and "GPU 0" in line and "cln" in line
     ]
     assert right
+    assert "…" in right[0] and " GPU 0" in right[0]
     assert "…" in right[0] and "GPU 0" in right[0]
 
 
