@@ -1,4 +1,11 @@
-# ExoCat
+```
+  ███████╗██╗  ██╗ ██████╗  ██████╗ █████╗ ████████╗     /\_/\
+  ██╔════╝╚██╗██╔╝██╔═══██╗██╔════╝██╔══██╗╚══██╔══╝    ( o.o )
+  █████╗   ╚███╔╝ ██║   ██║██║     ███████║   ██║        > ^ <
+  ██╔══╝   ██╔██╗ ██║   ██║██║     ██╔══██║   ██║       /|   |\
+  ███████╗██╔╝ ██╗╚██████╔╝╚██████╗██║  ██║   ██║      (_|   |_)
+  ╚══════╝╚═╝  ╚═╝ ╚═════╝  ╚═════╝╚═╝  ╚═╝   ╚═╝
+```
 
 ExoCat is a standalone console application for training a U-Net neural network on pairs of EXR frames
 and exporting the finished model in TorchScript format (`.pt`), compatible with the `CatFileCreator`
