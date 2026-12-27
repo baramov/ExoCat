@@ -131,6 +131,8 @@ Exported `.pt` files are verified under torch 2.7.1+.
 
 ## Documentation
 
-* [User Guide (English)](docs/guide/exocat_user_guide_en.md)
-* [Руководство пользователя (Russian)](docs/guide/exocat_user_guide_ru.md)
-* [Technical Documentation](docs/documentation/README.md)
+The full documentation lives in the repository under `docs/`:
+
+* English user guide: `docs/guide/exocat_user_guide_en.md`
+* Russian user guide: `docs/guide/exocat_user_guide_ru.md`
+* Technical documentation: `docs/documentation/README.md`
