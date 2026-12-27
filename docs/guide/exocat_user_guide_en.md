@@ -245,7 +245,7 @@ Launched by running the launcher without arguments in an interactive terminal. A
 
 | Key | Action |
 |---|---|
-| `Ctrl + C` | On the TRAINING screen — soft stop all active models (like `/stop`) without exiting the program; ignored outside training. |
+| `Ctrl + C` | Softly stop all active models and save their checkpoints and `.pt` (exit code 130); pressing again exits immediately. Outside training — exit the program. |
 | `Ctrl + P` | Open the command palette with quick search. |
 | `Tab` | Switch focus between panels (on the SETUP screen — between the dataset list and the settings form). |
 | `Ctrl + A` | On the SETUP screen — copy the selected dataset's settings to all other datasets in the list. |
@@ -327,7 +327,7 @@ The event log is not shown on this screen; instead the screen is split into two 
 
 PSNR, baseline and delta values are updated every `metrics_interval` epochs; loss and speed are updated on every step.
 
-Controls: `/stop` or `Ctrl + C` — soft stop all active models with checkpoint saving and switch to the results screen; the program stays open. Use `Q` or `/quit` to exit.
+Controls: `Ctrl + C` — soft stop all active models with checkpoint saving and exit the program; `/stop` — soft stop and switch to the results screen; a second `Ctrl + C` — immediate exit.
 
 ### 5.8. DONE screen (training results)
 
@@ -431,7 +431,7 @@ ExoCat trains a U-Net neural network in one of three sizes: `S` (fastest and mos
 - When a checkpoint is saved, the program immediately exports and verifies the corresponding `model_epoch_<5d>_<ts>.pt` file.
 - The dataset's final model is the `.pt` file with the highest epoch number from the latest run.
 - The `resume` command continues training from the latest checkpoint, restoring weights and training state, and appends new results to the existing log and metrics table.
-- Soft stop: `Ctrl + C` in the CLI, or `/stop` and `Ctrl + C` in the TUI; the checkpoint and `.pt` are saved.
+- Soft stop: the first `Ctrl + C` in the CLI/TUI or `/stop` in the TUI; the checkpoint and `.pt` are saved.
 
 #### Adding new frames and continuing training
 
@@ -459,7 +459,7 @@ If you add new channels or change the order of existing ones, resume fails with 
 - If the host has several CUDA GPUs and more than one is enabled in `/selectgpu`, the program trains one model on each enabled GPU at the same time. Remaining datasets wait in an alphabetical queue and start on a GPU as soon as it frees.
 - For a dataset with `gpu = auto`, any free enabled GPU is used. When a specific `gpu` number is set, the dataset waits for that GPU even if another one is free.
 - If a dataset requests a GPU that is disabled in `/selectgpu` or missing on the host, the dataset fails with a clear error and is not moved to another GPU.
-- On soft stop (`/stop` or `Ctrl + C` in the TUI, `Ctrl + C` in the CLI), all active models save checkpoints and `.pt`, and datasets still in the queue receive the `not started` status.
+- On soft stop (`/stop` or the first `Ctrl + C`), all active models save checkpoints and `.pt`, and datasets still in the queue receive the `not started` status.
 - On a host with one CUDA GPU, and on `cpu` and `mps`, datasets train sequentially one at a time. Empty datasets are skipped and do not occupy a queue slot.
 
 ---
