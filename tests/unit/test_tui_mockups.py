@@ -9,6 +9,7 @@ from exocat.ui.tui import widgets as w
 pytestmark = pytest.mark.unit
 
 START_SCREEN = [
+    "",
     "  ███████╗██╗  ██╗ ██████╗  ██████╗ █████╗ ████████╗     /\\_/\\",
     "  ██╔════╝╚██╗██╔╝██╔═══██╗██╔════╝██╔══██╗╚══██╔══╝    ( o.o )",
     "  █████╗   ╚███╔╝ ██║   ██║██║     ███████║   ██║        > ^ <",
@@ -26,6 +27,7 @@ START_SCREEN = [
     "    Select GPU   choose enabled CUDA GPUs",
     "    Previews     open previews for a dataset",
     "    Quit         close ExoCat",
+    "",
     "  ↑↓ select · enter open · q quit",
     "",
     "  idle · mps · torch 2.16 · 20 datasets in _work",
@@ -505,7 +507,8 @@ def test_start_screen_matches_mockup():
         version="1.0.0", mode="idle", device="mps", torch_version="2.16", dataset_count=20, width=40
     )
     assert not any("█" in line for line in narrow)
-    assert narrow[0].startswith("  EXOCAT")
+    assert narrow[0] == ""
+    assert narrow[1].startswith("  EXOCAT")
     ascii_lines = render_start_lines(
         version="1.0.0",
         mode="idle",

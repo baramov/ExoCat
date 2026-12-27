@@ -66,6 +66,7 @@ def render_start_lines(
     menu = _render_menu(menu_selected, ascii_mode)
     if fallback:
         body = [
+            "",
             f"  EXOCAT  v{version.lstrip('v')}",
             "",
             "  EXR pairs -> TorchScript .pt",
@@ -75,6 +76,7 @@ def render_start_lines(
         ]
     else:
         body = [
+            "",
             *LOGO_LINES,
             "",
             _tagline(version),
@@ -98,5 +100,6 @@ def _render_menu(selected: int, ascii_mode: bool) -> list[str]:
     for index, (_key, label, description) in enumerate(START_MENU_ITEMS):
         marker = g["selected"] if index == selected else " "
         lines.append(f"  {marker} {label:<12} {description}")
+    lines.append("")
     lines.append(f"  ↑↓ select {sep} enter open {sep} q quit")
     return lines
