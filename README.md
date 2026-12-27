@@ -65,19 +65,15 @@ EXR files into it, creates `output/` for results and saves `settings.json`. Enab
 
 ### TUI
 
-Start the launcher without arguments to open the interactive TUI. The main menu drives Inspect,
-Train, Resume, Predict, Verify, Select GPU, Previews and Quit with `↑↓` and `Enter`; the active item
-uses `▸` and an accent label. Resume, Predict, Verify and Previews open a dataset picker (`Space`
-toggles a row, `Ctrl + A` toggles all available; Previews selects one dataset). Each dataset keeps
-its settings in `_work/<dataset>/settings.json`; on SETUP, `Ctrl + D` copies settings to all
-datasets.
+Start the launcher without arguments to open the interactive TUI and choose Inspect, Train, Resume,
+Predict, Verify, Select GPU, Previews or Quit from the main menu. Each dataset keeps its settings in
+`_work/<dataset>/settings.json`.
 
 ### Configuration
 
 Each dataset has its own settings, edited in the SETUP screen or overridden with command-line flags.
-On multi-GPU hosts the `Select GPU` menu item chooses which CUDA GPUs are enabled; per-dataset `gpu` can be `auto`
-or a GPU index and is ignored on CPU/MPS. Resume allows changing only epoch count, checkpoint
-interval and GPU.
+Per-dataset `gpu` can be `auto` or a GPU index and is ignored on CPU/MPS. Resume allows changing only
+epoch count, checkpoint interval and GPU.
 
 ### Command line
 
