@@ -10,7 +10,8 @@ node in Nuke 17.0+ (libtorch 2.7.1+).
 
 * **Automatic dataset discovery:** every folder in `_work/` is a dataset; pairs are recognised by
   the `_in_`, `_gt_` and `_test_` markers and matched by frame number.
-* **Scene-linear EXR pipeline:** half or float EXR frames are read and written without colour
+* **Scene-linear EXR pipeline:** half or float input EXR frames are read without colour conversion
+  or clamping; preview and `predict` result EXRs are also written scene-linear without colour
   conversion or clamping, with per-channel normalisation computed from the dataset.
 * **Training:** automatic model and batch selection, resolution stages, checkpoints, resume, OOM
   recovery, optional EMA and optional VGG16 perceptual loss.
