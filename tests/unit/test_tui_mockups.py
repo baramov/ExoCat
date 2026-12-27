@@ -145,7 +145,7 @@ ERROR = [
 PREVIEWS = [
     "╭─ exocat ─ PREVIEWS · shot07 ─────────────────────────────────────────────────────────────╮",
     "│ _work/shot07/output/previews_20261226_183520/                                            │",
-    "│   shot07_test_1050.png    input | output, view transform                                 │",
+    "│ ▸ shot07_test_1050.png    input | output, view transform                                 │",
     "│   shot07_test_1050.exr    output channels, scene-linear                                  │",
     "│ _work/shot07/output/contact_sheets_20261226_183520/                                      │",
     "│   epoch_00100.png         input | gt | output                                            │",
@@ -706,6 +706,13 @@ def test_error_mockup():
 
 def test_previews_mockup():
     assert_lines(w.render_previews(make_previews(), width=92), PREVIEWS)
+    state = make_previews()
+    state.selected = 2
+    lines = w.render_previews(state, width=92)
+    assert any("▸ epoch_00100.png" in line for line in lines)
+    assert not any("▸ shot07_test_1050.png" in line for line in lines)
+    state.ascii_mode = True
+    assert any("> epoch_00100.png" in line for line in w.render_previews(state, width=92))
 
 
 def test_all_screens_fit_widths_80_92_120():

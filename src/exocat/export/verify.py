@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import gc
 import json
 import re
@@ -496,23 +497,27 @@ def verify_dataset(
     )
     temp_root = Path.cwd() / "_temporary"
     temp_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=str(temp_root)) as temp_dir:
-        crops_path = Path(temp_dir) / "verify_crops.npz"
-        np.savez(crops_path, crops=crops, full=full)
-        arguments = [
-            "verify",
-            "--pt",
-            str(final_model),
-            "--metadata",
-            str(metadata),
-            "--weights",
-            str(weights),
-            "--crops",
-            str(crops_path),
-        ]
-        if skip_size_matrix:
-            arguments.append("--skip-size-matrix")
-        return run_in_export_env(arguments, timeout=3600)
+    try:
+        with tempfile.TemporaryDirectory(dir=str(temp_root)) as temp_dir:
+            crops_path = Path(temp_dir) / "verify_crops.npz"
+            np.savez(crops_path, crops=crops, full=full)
+            arguments = [
+                "verify",
+                "--pt",
+                str(final_model),
+                "--metadata",
+                str(metadata),
+                "--weights",
+                str(weights),
+                "--crops",
+                str(crops_path),
+            ]
+            if skip_size_matrix:
+                arguments.append("--skip-size-matrix")
+            return run_in_export_env(arguments, timeout=3600)
+    finally:
+        with contextlib.suppress(OSError):
+            temp_root.rmdir()
 
 
 def run_verify_cli(dataset: str, *, reporter, work_dir: Path) -> int:

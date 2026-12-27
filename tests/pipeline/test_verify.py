@@ -75,6 +75,7 @@ def test_verify_gates_pass_on_fixture_without_size_matrix(tmp_path, monkeypatch)
     assert result["contract"]["cin"] == 3
     assert result["contract"]["cout"] == 4
     assert result["sizes"]["skipped"] is True
+    assert not (tmp_path / "_temporary").exists()
 
 
 def test_cli_verify_reports_missing_model(tmp_path, monkeypatch, capsys):

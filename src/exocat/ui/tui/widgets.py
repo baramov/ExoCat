@@ -1180,21 +1180,26 @@ def render_previews(state: PreviewsState, *, width: int = 92) -> list[str]:
     g = _g(state.ascii_mode)
     ellipsis = _ellipsis(state.ascii_mode)
     body: list[str] = []
+    index = 0
     body.extend(_wrap_path_lines(state.preview_folder, inner_width))
     for item in state.previews:
+        marker = g["selected"] if index == state.selected else " "
         name = fit_middle(item.name, 24, ellipsis=ellipsis)
         desc = fit_tail(item.description, inner_width - 26, ellipsis=ellipsis)
-        body.append("  " + name + desc)
+        body.append(f"{marker} " + name + desc)
+        index += 1
     if state.sheets_folder:
         body.extend(_wrap_path_lines(state.sheets_folder, inner_width))
         for item in state.sheets:
+            marker = g["selected"] if index == state.selected else " "
             name = fit_middle(item.name, 24, ellipsis=ellipsis)
             desc = (
                 fit_tail(item.description, inner_width - 26, ellipsis=ellipsis)
                 if item.description
                 else ""
             )
-            body.append("  " + name + desc)
+            body.append(f"{marker} " + name + desc)
+            index += 1
     sep = g["separator"]
     title = f"PREVIEWS {sep} {state.dataset}"
     return _boxed(
