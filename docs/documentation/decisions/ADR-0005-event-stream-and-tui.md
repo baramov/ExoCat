@@ -21,14 +21,11 @@ The core must not depend on the interface.
 - The Textual app renders those lines through a single focusable `Canvas` widget using Rich `Text`
   with no-wrap; styling is applied by `style_lines` using the defined palette, disabled by
   `--no-color`. Terminal background stays transparent.
-- Each flow is a Textual `Screen` (Canvas screens only; no help modal or command palette); key
-  dispatch lives in the app state machine for menu, list/form navigation and digit/arrow editing.
-  There is no text input or slash-command layer in the TUI.
+- Each flow is a Textual `Screen`; key dispatch lives in the app state machine for menu, list/form
+  navigation and digit/arrow editing.
 - Training/inspect/verify/predict run in worker threads and push tagged tuples to a `queue.Queue`;
   a 0.1 s timer drains the queue and refreshes the UI (≤10 redraws/s), keeping the event log bounded
   at 500 events.
-- Textual's built-in command palette is disabled (`ENABLE_COMMAND_PALETTE = False`) and `Ctrl+P` is
-  not bound, so no default palette can break the ExoCat design.
 
 ## Consequences
 

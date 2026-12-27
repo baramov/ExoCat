@@ -21,14 +21,12 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
 - **Screens** are Textual `Screen` subclasses (`StartScreen`, `SetupScreen`, `DatasetPickerScreen`,
   `ResumeScreen`, `GpuSelectScreen`, `InspectScreen`, `TrainingScreen`, `DoneScreen`,
   `ErrorScreen`, `PreviewsScreen`, `LogScreen`). Keys are handled in `CanvasScreen.on_key` and
-  dispatched through `ExoCatApp.handle_key`. The built-in Textual command palette is disabled
-  (`ENABLE_COMMAND_PALETTE = False`) and `Ctrl+P` is not bound, so no palette or help overlay can
-  appear.
+  dispatched through `ExoCatApp.handle_key`.
 - **Main menu:** the start screen renders a keyboard menu (`Inspect`, `Train`, `Resume`, `Predict`,
   `Verify`, `Select GPU`, `Previews`, `Quit`) with `↑↓`/`Enter`; the active row highlights `▸` and
   the item label in the accent colour, while its description stays text-coloured.
-- **No text input:** the TUI has no slash commands, input line or `HelpScreen`; every screen's
-  footer lists all controls available there, and `q` quits from any screen.
+- **Footers:** every screen's footer lists all controls available there, and `q` quits from any
+  screen.
 - **Dataset pickers:** `Resume`, `Predict`, `Verify` and `Previews` share `DatasetPickerScreen` with
   per-row availability reasons (`no run record`, `no checkpoint`, `no final model`, `no previews`).
   The first three are multi-select (`space` toggles, `ctrl+a` toggle-all, `Enter` launches);
@@ -90,8 +88,9 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
   block for `mps`/`cpu`/single device), separated by a horizontal `─` line. Each block has a header
   with GPU id/name and assigned dataset or `idle`, fixed-column epoch bar/progress/percent,
   step/ETA/memory, loss sparkline with first→last loss, PSNR/baseline/delta, and
-  speed/`stg`/batch/crop. There is no compact mode: when blocks do not fit vertically, a scrollable
-  window shows the GPU range in the title and `↑↓` scrolls; the footer always advertises `↑↓ scroll`.
+  speed/`stg`/batch/crop. GPU blocks are always full height; when they do not fit vertically, a
+  scrollable window shows the GPU range in the title and `↑↓` scrolls; the footer always advertises
+  `↑↓ scroll`.
 - **Right** panel: `ACTIVE` rows (glyph, middle-ellipsis dataset, GPU label, progress detail), then
   `QUEUE` rows for remaining datasets (with `+N more` when truncated), and a bottom counters line
   (`done/failed/skipped/queued` icons) with no extra leading cell.

@@ -91,16 +91,15 @@ the plain reporter passes terminal width, and the training log file uses width 8
 Implemented in [`ui/tui/app.py`](../../src/exocat/ui/tui/app.py) with pure renderers in
 [`ui/tui/widgets.py`](../../src/exocat/ui/tui/widgets.py); layouts are verified at fixed column widths.
 
-- **Layout:** start screen with logo, interactive menu and idle line (no text input and no help
-  overlay); run setup; dataset picker; resume form; GPU selection screen; inspect table; training
+- **Layout:** start screen with logo, interactive menu and idle line; run setup; dataset picker;
+  resume form; GPU selection screen; inspect table; training
   dashboard with per-GPU progress blocks on the left and active/queue dataset panel on the right (no
   log pane, footer retained); done table; error box; previews list; verify/predict log screen.
 - **Width:** full layout is designed at 92 columns; narrower terminals drop table columns in order
   `SIZE`, `TEST`, `MODEL`, `DTYPE`; every screen fits 80, 92 and 120 columns without overflow.
 - **Keys:** the main screen is a menu (`Inspect`, `Train`, `Resume`, `Predict`, `Verify`, `Select
   GPU`, `Previews`, `Quit`) driven by `↑↓` and `enter`; the active item uses `▸` and an accent label.
-  There is no slash/text command input. The built-in Textual command palette is disabled and `Ctrl+P`
-  is not bound. `tab` moves between panels/form, `ctrl+d` copies the selected dataset settings to
+  `tab` moves between panels/form, `ctrl+d` copies the selected dataset settings to
   all datasets, `ctrl+r` resets the selected setup dataset settings to defaults and opens resume on
   the done screen, `↑↓` navigate lists or scroll GPU progress blocks on TRAINING, `enter`
   confirms/starts, `esc` cancels/backs, `q` quits immediately. In dataset pickers `space` toggles one

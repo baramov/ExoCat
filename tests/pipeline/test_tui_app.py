@@ -121,7 +121,7 @@ async def open_menu(app, pilot, index):
     await pilot.pause(0.2)
 
 
-def test_tui_main_menu_navigation_and_no_text_input():
+def test_tui_main_menu_navigation_and_inert_keys():
     async def scenario():
         root = make_workdir()
         app = ExoCatApp(work_dir=root / "_work")
@@ -341,7 +341,7 @@ def test_tui_multi_resume_picker_params_and_local_worker(monkeypatch):
     asyncio.run(scenario())
 
 
-def test_tui_resume_all_slash_uses_scheduler_on_multi_gpu(monkeypatch):
+def test_tui_resume_picker_uses_scheduler_on_multi_gpu(monkeypatch):
     async def scenario():
         root = make_workdir()
         for name in ("shot01", "shot02"):
@@ -692,7 +692,7 @@ def test_tui_ctrl_c_ignored_when_idle_and_stops_training_without_exit():
     asyncio.run(scenario())
 
 
-def test_inspect_screen_ignores_text_input_and_returns_to_menu():
+def test_inspect_screen_ignores_unused_keys_and_returns_to_menu():
     async def scenario():
         root = make_workdir()
         app = ExoCatApp(work_dir=root / "_work")
