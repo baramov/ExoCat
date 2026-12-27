@@ -931,6 +931,33 @@ def test_training_four_gpus_uses_scroll_when_height_is_tight():
     assert sum(1 for line in all_lines if line.startswith("│ ──")) == 3
 
 
+def test_training_initial_zero_state_keeps_columns():
+    gpu = w.GpuProgressState(label="mps", name="", gpu_index=None, amp="fp32")
+    gpu.start_dataset("shot01")
+    state = w.TrainingState(
+        version="1.0.0",
+        device="mps",
+        gpus=[gpu],
+        datasets=[w.TrainingDatasetRow("shot01", "training", "0%", None, "mps")],
+    )
+    lines = w.render_training(state, width=92, height=18)
+    left = [line.split(" │ ")[0][2:] for line in lines if " │ " in line]
+    epoch_line = next(line for line in left if line.startswith("epoch"))
+    step_line = next(line for line in left if line.startswith("step"))
+    loss_line = next(line for line in left if line.startswith("loss"))
+    psnr_line = next(line for line in left if line.startswith("psnr"))
+    speed_line = next(line for line in left if line.startswith("speed"))
+    assert epoch_line.index("0/1") == 39
+    assert epoch_line.index("0%") == 45
+    assert step_line.index("ETA") == 21
+    assert step_line.index("mem") == 39
+    assert loss_line.index("0.0000", 20) == 39
+    assert psnr_line.index("baseline") == 18
+    assert psnr_line.index("+0.0") == 38
+    assert speed_line.index("stg") == 18
+    assert speed_line.index("batch") == 39
+
+
 def test_training_block_labels_align_after_speed_label_fix():
     lines = w.render_training(make_training_multi(), width=92, height=18)
     left = [line.split(" │ ")[0][2:] for line in lines if " │ " in line]

@@ -904,7 +904,7 @@ def _gpu_block_full(gpu: GpuProgressState, width: int, ascii_mode: bool) -> list
     bar = _progress_bar(ratio, bar_width, ascii_mode)
     percent = int(round(ratio * 100))
     progress = f"{gpu.epoch}/{gpu.total_epochs}"
-    line2 = f"epoch  {bar:<{bar_width}}       {progress}  {percent}%"
+    line2 = f"epoch  {bar:<{bar_width}}       {progress}  {percent:>2}%"
     step_text = f"{gpu.step}/{gpu.total_steps}"
     line3 = (
         f"step   {step_text:<14}ETA {_eta_text(gpu):<14}"
@@ -912,7 +912,9 @@ def _gpu_block_full(gpu: GpuProgressState, width: int, ascii_mode: bool) -> list
     )
     spark = pad_cell(_sparkline_text(gpu, ascii_mode, 16), 16)
     line4 = f"loss   {gpu.loss:.4f}   {spark}{gpu.loss_first:>13.4f} -> {gpu.loss_last:.4f}"
-    line5 = f"psnr   {gpu.psnr:.1f} dB    baseline {gpu.baseline_psnr:.1f} dB    {gpu.delta:+.1f}"
+    line5 = (
+        f"psnr   {gpu.psnr:>4.1f} dB    baseline {gpu.baseline_psnr:>4.1f} dB    {gpu.delta:+.1f}"
+    )
     speed_text = f"{gpu.speed:.1f} it/s"
     stage_part = f"stg {gpu.stage}/{gpu.stage_count} {sep} {gpu.stage_label}"
     line6 = f"speed  {speed_text:<11}{stage_part:<21}batch {gpu.batch}, crop {gpu.crop}"
