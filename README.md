@@ -148,9 +148,8 @@ starts a slash command input. The interface has a run setup screen, inspect tabl
 dashboard (log pane, progress, datasets panel, hardware), done table, error box, previews list and
 help overlay. Keys: `ctrl+c`, `ctrl+p` command palette, `ctrl+l` log, `tab` next panel, `ctrl+a`
 copy settings, `ctrl+r` reset setup settings / resume on done, `↑↓`, `enter`, `esc`, `?`, `q`. Slash
-commands: `/inspect`,
-`/train`, `/resume <dataset>`, `/predict <dataset>`, `/verify <dataset>`, `/stop`, `/preview`,
-`/help`, `/quit`. Mouse is not supported. All interface text is English.
+commands: `/inspect`, `/train`, `/resume <dataset>`, `/predict <dataset>`, `/verify <dataset>`,
+`/stop`, `/preview`, `/help`, `/quit`. Mouse is not supported. All interface text is English.
 
 ---
 
@@ -173,8 +172,8 @@ commands: `/inspect`,
 
 * Exported `.pt` files target torch 2.7.1 and host runtimes that support TorchScript archives from
   that version or newer (17.0+); older runtimes are not supported.
-* Inference runs on full frames; internal tiling is not implemented in v1. Measured full-frame
-  forward peak memory on an Apple Silicon development machine was about 4.5/14.8 GB (S, 2K/4K),
+* Inference runs on full frames; internal tiling is not implemented in v1. Reference full-frame
+  forward peak memory on Apple Silicon (MPS, torch 2.7.1, fp32) is about 4.5/14.8 GB (S, 2K/4K),
   6.8/22.1 GB (M), 9.9/31.2 GB (L), so large 4K frames with M/L models can exhaust memory.
 * The perceptual loss needs VGG16 weights supplied by the user and is off by default; weights are
   not shipped and not embedded in `.pt`. The weights are ImageNet-trained; the user accepts their
@@ -184,23 +183,6 @@ commands: `/inspect`,
 * Resume allows only epoch count and checkpoint interval changes; changing other settings requires
   a new run.
 * Quality threshold never blocks training; it only warns.
-
----
-
-## Testing
-
-```sh
-uv sync
-uv sync --project envs/export-torch2.7.1
-uv run pytest -q -m "not slow and not gpu and not model_eval and not nuke"
-uv run pytest -q -m slow
-uv run ruff check .
-uv run ruff format --check .
-```
-
-Local-only host parity tests live in `tests_nuke/` and are marked `nuke`; they are not part of CI
-and require the host application installed. Detailed documentation is in `docs/documentation/` in
-the repository.
 
 ---
 
