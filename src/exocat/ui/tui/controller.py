@@ -83,17 +83,8 @@ class KeyActionsMixin:
         if isinstance(self.screen, ModalScreen):
             self.pop_screen()
             return
-        self.ctrl_c_count += 1
-        if self.ctrl_c_count >= 2:
-            for process in list(getattr(self, "active_processes", []) or []):
-                with contextlib.suppress(Exception):
-                    process.terminate()
-            os._exit(130)
         if self.running:
             self.stop_event.set()
-            self.exit_after_stop = True
-            return
-        self.exit(return_code=130)
 
     def request_quit(self) -> None:
         if self.running:

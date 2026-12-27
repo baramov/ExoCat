@@ -962,7 +962,7 @@ def render_training(
     lines = [_top_border(title, width)]
     lines.extend(_box_line(item, width) for item in panel_rows)
     lines.append(_box_line("> " + state.input_text, width))
-    footer = f"↑↓ scroll {sep} ctrl+c stop {sep} ctrl+p commands {sep} ? help"
+    footer = f"↑↓ scroll {sep} /stop {sep} ctrl+p commands {sep} ? help"
     lines.append(_bottom_border(width, footer, _format_duration(state.elapsed_seconds)))
     return lines
 
@@ -1094,7 +1094,6 @@ def render_previews(state: PreviewsState, *, width: int = 92) -> list[str]:
 
 
 HELP_KEYS = [
-    ("ctrl+c", "stop run, save checkpoint"),
     ("ctrl+p", "command palette"),
     ("tab", "next panel"),
     ("ctrl+a", "copy settings to all datasets"),
@@ -1110,6 +1109,7 @@ HELP_COMMANDS = [
     "/predict <dataset>",
     "/verify <dataset>",
     "/selectgpu",
+    "/stop",
     "/preview",
     "/quit",
 ]

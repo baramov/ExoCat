@@ -88,9 +88,9 @@ the main project and export environment, runs ruff check/format and the default 
      slot frees.
   3. Run the TUI on the same host, train three datasets, and confirm TRAINING shows stacked GPU
      blocks without a log pane, active rows on the right with GPU labels, queued rows below, and
-     `↑↓` scrolls when there are more GPU blocks than height allows. Send `/stop` and confirm active
-     models save checkpoints/`.pt`, queued datasets show `not started (stopped)` on DONE, and a
-     second `Ctrl+C` terminates children.
+     `↑↓` scrolls when there are more GPU blocks than height allows. Send `/stop` (or press `Ctrl+C`
+     during training) and confirm active models save checkpoints/`.pt`, queued datasets show
+     `not started (stopped)` on DONE, and the TUI stays open.
   4. Run `/selectgpu`, disable one GPU, restart training with an explicit `--gpu <disabled>` and
      confirm the dataset fails with the disabled/unavailable GPU error; `--gpu auto` uses enabled
      GPUs only.

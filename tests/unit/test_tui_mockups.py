@@ -116,7 +116,7 @@ TRAINING_MULTI = [
     "│                                                            │                             │",
     "│                                                            │ ✓ 1 done · ○ 3 queued       │",
     "│ > /stop                                                                                  │",
-    "╰─ ↑↓ scroll · ctrl+c stop · ctrl+p commands · ? help ────────────────────────── 00:12:40 ─╯",
+    "╰─ ↑↓ scroll · /stop · ctrl+p commands · ? help ──────────────────────────────── 00:12:40 ─╯",
 ]
 DONE = [
     "╭─ exocat ─ DONE · 17 done · 2 failed · 1 skipped ─────────────────────────────────────────╮",
@@ -155,14 +155,15 @@ HELP = [
     "╭─ help ───────────────────────────────────────────────────────────────────────────────────╮",
     "│ KEYS                                                     │ COMMANDS                      │",
     "├──────────────────────────────────────────────────────────┬───────────────────────────────┤",
-    "│ ctrl+c    stop run, save checkpoint                      │ /inspect                      │",
-    "│ ctrl+p    command palette                                │ /train                        │",
-    "│ tab       next panel                                     │ /resume <dataset>             │",
-    "│ ctrl+a    copy settings to all datasets                  │ /predict <dataset>            │",
-    "│ ctrl+r    reset settings / resume on done                │ /verify <dataset>             │",
-    "│ ↑↓        select dataset / scroll GPUs                   │ /selectgpu                    │",
-    "│ ?         this help                                      │ /preview                      │",
-    "│ q         quit                                           │ /quit                         │",
+    "│ ctrl+p    command palette                                │ /inspect                      │",
+    "│ tab       next panel                                     │ /train                        │",
+    "│ ctrl+a    copy settings to all datasets                  │ /resume <dataset>             │",
+    "│ ctrl+r    reset settings / resume on done                │ /predict <dataset>            │",
+    "│ ↑↓        select dataset / scroll GPUs                   │ /verify <dataset>             │",
+    "│ ?         this help                                      │ /selectgpu                    │",
+    "│ q         quit                                           │ /stop                         │",
+    "│                                                          │ /preview                      │",
+    "│                                                          │ /quit                         │",
     "╰─ esc close ──────────────────────────────────────────────────────────────────────────────╯",
 ]
 GPU_SELECT = [

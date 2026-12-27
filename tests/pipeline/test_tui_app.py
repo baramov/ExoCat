@@ -308,6 +308,37 @@ def test_tui_soft_stop_saves_checkpoint_and_shows_done():
     asyncio.run(scenario())
 
 
+def test_tui_ctrl_c_ignored_when_idle_and_stops_training_without_exit():
+    async def scenario():
+        root = make_workdir()
+        dataset = create_dataset(root, "shot01")
+        write_prefill_record(dataset, fast_settings(epochs=50))
+        app = ExoCatApp(work_dir=root / "_work")
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "StartScreen"
+            await pilot.press("ctrl+c")
+            await pilot.pause(0.2)
+            assert app.is_running
+            assert type(app.screen).__name__ == "StartScreen"
+            await pilot.press(*list("/train"), "enter")
+            await pilot.pause(0.2)
+            await pilot.press("enter")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "TrainingScreen"
+            await pilot.press("ctrl+c")
+            await wait_for_screen(app, pilot, "DoneScreen", timeout=30.0)
+            await pilot.pause(0.1)
+            assert app.is_running
+            assert app.state.last_results
+            assert app.state.last_results[0].status == "stopped"
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
+
+
 def test_inspect_screen_shows_typed_command_and_accepts_it():
     async def scenario():
         root = make_workdir()

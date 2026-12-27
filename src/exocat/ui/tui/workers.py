@@ -223,7 +223,6 @@ class SessionActionsMixin:
     def begin_training(self, rows: list[w.SetupRow]) -> None:
         self.running = True
         self.stop_event = threading.Event()
-        self.exit_after_stop = False
         self._training_started = time.monotonic()
         self._training_elapsed = 0.0
         self.state.last_results = []
@@ -400,7 +399,6 @@ class SessionActionsMixin:
             return
         self.running = True
         self.stop_event = threading.Event()
-        self.exit_after_stop = False
         self._training_started = time.monotonic()
         self._training_elapsed = 0.0
         record = self.state.resume_record
@@ -925,9 +923,6 @@ class SessionActionsMixin:
             self.active_processes.clear()
         rows = [self._done_row(result) for result in results]
         self.state.done = w.DoneState(rows=rows, selected=0, ascii_mode=self.state.ascii_mode)
-        if self.exit_after_stop:
-            self.exit(130)
-            return
         self.push_canvas(DoneScreen())
         if results:
             self.state.last_run_dataset = results[-1].dataset

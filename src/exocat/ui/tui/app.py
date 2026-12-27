@@ -72,8 +72,6 @@ class ExoCatApp(KeyActionsMixin, SessionActionsMixin, App[int]):
         self.active_processes: list[Any] = []
         self.running = False
         self.stop_event = threading.Event()
-        self.exit_after_stop = False
-        self.ctrl_c_count = 0
         self._timer = None
         self._refresh_datasets()
 

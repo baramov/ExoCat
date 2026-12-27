@@ -83,10 +83,10 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
 - **Right** panel: `ACTIVE` rows (glyph, middle-ellipsis dataset, GPU label, progress detail), then
   `QUEUE` rows for remaining datasets (with `+N more` when truncated), and a bottom counters line
   (`done/failed/skipped/queued` icons) with no extra leading cell.
-- The input line and footer stay fixed for slash commands. `Ctrl+C` first press soft-stops all active
-  models (checkpoints/`.pt` saved), clears the pending queue, and exits 130 after workers finish;
-  second press terminates child workers and calls `os._exit(130)`. `/stop` soft-stops without
-  exiting; pending datasets appear as skipped `not started (stopped)` on DONE.
+- The input line and footer stay fixed for slash commands. `/stop` soft-stops all active models
+  (checkpoints/`.pt` saved), clears the pending queue, and switches to DONE; the program stays open.
+  `Ctrl+C` during training is treated like `/stop` without exiting and is ignored outside training;
+  exit with `q` or `/quit`. Pending datasets appear as skipped `not started (stopped)` on DONE.
 - On completion the done screen aggregates all models: rows in a six-row window, range line, selected
   path and resume hint; statuses include done, failed, skipped, stopped (note `stopped`) and queued
   cleared jobs (`skipped: not started (stopped)`). `Ctrl+R` opens resume for the selected/last

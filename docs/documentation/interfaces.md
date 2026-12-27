@@ -94,12 +94,12 @@ Implemented in [`ui/tui/app.py`](../../src/exocat/ui/tui/app.py) with pure rende
   list; verify/predict log screen; help overlay.
 - **Width:** full layout is designed at 92 columns; narrower terminals drop table columns in order
   `SIZE`, `TEST`, `MODEL`, `DTYPE`; every screen fits 80, 92 and 120 columns without overflow.
-- **Keys:** `ctrl+c` soft-stops all active runs or exits when idle (second press terminates children
-  and exits hard), `ctrl+p` opens the Textual command palette, `tab` moves between panels/form,
-  `ctrl+a` copies the selected dataset settings to all datasets, `ctrl+r` resets the selected setup
-  dataset settings to defaults and opens resume on the done screen, `↑↓` navigate or scroll GPU
-  progress blocks on TRAINING, `enter` confirms/starts/executes input, `esc` cancels/backs/closes
-  help, `?` help, `q` quits immediately.
+- **Keys:** `ctrl+p` opens the Textual command palette, `tab` moves between panels/form, `ctrl+a`
+  copies the selected dataset settings to all datasets, `ctrl+r` resets the selected setup dataset
+  settings to defaults and opens resume on the done screen, `↑↓` navigate or scroll GPU progress
+  blocks on TRAINING, `enter` confirms/starts/executes input, `esc` cancels/backs/closes help, `?`
+  help, `q` quits immediately. `Ctrl+C` during training is handled like `/stop` without exiting;
+  outside training it is ignored. `/stop` soft-stops all active runs and switches to DONE.
 - **Slash commands:** `/inspect`, `/train`, `/resume <dataset>`, `/predict <dataset>`,
   `/verify <dataset>`, `/selectgpu`, `/stop`, `/preview`, `/help`, `/quit`. `/predict` and `/verify`
   also work without a dataset argument from the command palette, using the last dataset.
