@@ -216,7 +216,7 @@ class ScheduledRunner:
     def _record_failure(self, dataset: str, reason: str) -> None:
         error = ConfigError(
             reason,
-            hint="enable the GPU with /selectgpu or choose an enabled GPU in SETUP",
+            hint="enable the GPU in the Select GPU menu or choose an enabled GPU in SETUP",
         )
         self._state.results[dataset] = TrainResult(
             dataset=dataset,

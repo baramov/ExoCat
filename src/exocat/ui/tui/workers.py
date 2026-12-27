@@ -812,11 +812,11 @@ class SessionActionsMixin:
             self.push_error("", "a training run is active")
             return
         infos = self.state.gpu_infos
-        if len(infos) <= 1:
+        if not infos:
             self.push_error(
                 "",
                 "no GPU selection available",
-                "GPU selection requires more than one CUDA GPU",
+                "no CUDA GPUs detected",
             )
             return
         available = [info.index for info in infos]

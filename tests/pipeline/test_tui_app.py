@@ -863,6 +863,26 @@ def test_tui_selectgpu_screen_reports_no_choice_and_saves_toggle():
             await pilot.pause(0.1)
         assert app.return_code == 0
 
+        app = ExoCatApp(work_dir=root / "_work")
+        app.state.gpu_infos = [gpu.GpuInfo(0, "GPU A", 24.0)]
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await open_menu(app, pilot, 5)
+            assert type(app.screen).__name__ == "GpuSelectScreen"
+            lines = app.screen.query_one(Canvas).plain_lines
+            assert any("SELECT GPU" in line and "1 of 1 enabled" in line for line in lines)
+            await pilot.press("space")
+            await pilot.pause(0.1)
+            assert app.state.gpu_select is not None
+            assert [entry.enabled for entry in app.state.gpu_select.entries] == [True]
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "StartScreen"
+            assert gpu.load_enabled_gpus(root / "_work", [0]) == [0]
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
     asyncio.run(scenario())
 
 

@@ -75,8 +75,9 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
   only epochs, checkpoint interval and GPU, and validates the new target against the checkpoint
   epoch. Multi-dataset resume defaults each row to its run record values, applies edited fields to
   all selected datasets, and uses the same scheduled queue as training on multi-CUDA hosts.
-- The main-menu `Select GPU` item opens the GPU selection screen only when more than one CUDA GPU
-  exists; otherwise it reports `no GPU selection available`. The screen lists GPU index, name and
+- The main-menu `Select GPU` item opens the GPU selection screen whenever at least one CUDA GPU is
+  available (including a single-GPU host); with no CUDA GPUs it reports `no GPU selection available`.
+  The screen lists GPU index, name and
   memory, toggles with `space`, refuses to disable the last enabled GPU, and saves on `enter`/`esc`
   to `_work/.exocat.json`. Saved enabled GPUs are intersected with currently available GPUs on
   load; an empty intersection enables all available GPUs.
