@@ -67,10 +67,10 @@ EXR files into it, creates `output/` for results and saves `settings.json`. Enab
 
 Start the launcher without arguments to open the interactive TUI. The main menu drives Inspect,
 Train, Resume, Predict, Verify, Select GPU, Previews and Quit with `↑↓` and `Enter`; the active item
-uses `▸` and an accent label. There is no text command input or Ctrl+P palette. Resume, Predict,
-Verify and Previews open a dataset picker (`Space` toggles a row, `Ctrl + A` toggles all available;
-Previews selects one dataset). Each dataset keeps its settings in `_work/<dataset>/settings.json`;
-on SETUP, `Ctrl + D` copies settings to all datasets.
+uses `▸` and an accent label. Resume, Predict, Verify and Previews open a dataset picker (`Space`
+toggles a row, `Ctrl + A` toggles all available; Previews selects one dataset). Each dataset keeps
+its settings in `_work/<dataset>/settings.json`; on SETUP, `Ctrl + D` copies settings to all
+datasets.
 
 ### Configuration
 
