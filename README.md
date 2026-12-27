@@ -1,9 +1,8 @@
 # ExoCat
 
-A standalone console tool that trains an image-to-image model on pairs of EXR frames prepared by the
-user and exports a ready TorchScript `.pt` model. The exported model can be used in Nuke 17 via
-`CatFileCreator`. ExoCat is self-contained: datasets live in `_work/` inside the tool folder and all
-results are written next to the data.
+ExoCat is a standalone console application for training a U-Net neural network on pairs of EXR frames
+and exporting the finished model in TorchScript format (`.pt`), compatible with the `CatFileCreator`
+node in Nuke 17.0+ (libtorch 2.7.1+).
 
 ---
 
