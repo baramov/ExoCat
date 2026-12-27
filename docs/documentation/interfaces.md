@@ -29,7 +29,7 @@ reporter is used. `--no-color` disables ANSI colouring.
 ### Training flags
 
 All setting fields in [data-model.md](data-model.md#settings) have matching flags on `train`:
-`--epochs`, `--checkpoint-interval`, `--model-size`, `--batch-size`, `--crop-size`, `--loss-domain`,
+`--epochs`, `--checkpoint-interval`, `--metrics-interval`, `--model-size`, `--batch-size`, `--crop-size`, `--loss-domain`,
 `--symlog-b`, `--perceptual-loss/--no-perceptual-loss`, `--perceptual-weights`, `--ema/--no-ema`,
 `--resolution-stages/--no-resolution-stages`, `--cache/--no-cache`,
 `--augmentations/--no-augmentations`, `--seed`, `--device`, `--quality-threshold`,

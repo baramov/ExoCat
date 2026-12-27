@@ -26,6 +26,7 @@ def _check(condition: bool, message: str) -> None:
 class Settings:
     epochs: int = 500
     checkpoint_interval: int = 50
+    metrics_interval: int = 10
     model_size: str = "auto"
     batch_size: int | str = "auto"
     crop_size: int = 256
@@ -48,6 +49,10 @@ class Settings:
         _check(
             _is_int(self.checkpoint_interval) and self.checkpoint_interval >= 1,
             "checkpoint interval must be a positive integer",
+        )
+        _check(
+            _is_int(self.metrics_interval) and self.metrics_interval >= 1,
+            "metrics interval must be a positive integer",
         )
         _check(self.model_size in MODEL_SIZES, f"model size must be one of {MODEL_SIZES}")
         _check(

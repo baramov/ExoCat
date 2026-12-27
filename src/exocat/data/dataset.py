@@ -402,14 +402,31 @@ def inspect_datasets(work_dir: Path) -> list[InspectEntry]:
     return entries
 
 
+FRAME_MEMORY_CACHE_BYTES = 256 * 1024 * 1024
+
+
 class CropLoader:
     def __init__(self, dataset: DatasetScan, cache: FrameCache | None = None) -> None:
         self.dataset = dataset
         self.cache = cache
+        self._memory_frames: dict[Path, np.ndarray] = {}
+        self._memory_bytes = 0
 
     def _full_frame(self, path: Path) -> np.ndarray:
         if self.cache is not None:
-            return self.cache.get_frame(path)
+            cached = self._memory_frames.get(path)
+            if cached is not None:
+                return cached
+            frame = self.cache.get_frame(path)
+            size = int(frame.nbytes)
+            if size <= FRAME_MEMORY_CACHE_BYTES:
+                while self._memory_frames and self._memory_bytes + size > FRAME_MEMORY_CACHE_BYTES:
+                    old_path, old_frame = next(iter(self._memory_frames.items()))
+                    del self._memory_frames[old_path]
+                    self._memory_bytes -= int(old_frame.nbytes)
+                self._memory_frames[path] = frame
+                self._memory_bytes += size
+            return frame
         return exr.read_frame(path)
 
     def _canonical_input(self, path: Path, frame: np.ndarray) -> np.ndarray:

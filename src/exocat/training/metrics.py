@@ -91,6 +91,86 @@ def quality_warning(psnr: float, threshold: float | None) -> str | None:
     return None
 
 
+class MetricEvaluator:
+    def __init__(
+        self,
+        *,
+        dataset: DatasetScan,
+        loader: CropLoader,
+        crops: list[MetricCrop],
+        device: torch.device,
+    ) -> None:
+        self.count = len(crops)
+        if not crops:
+            self.x: torch.Tensor | None = None
+            self.target_norm: torch.Tensor | None = None
+            self.baseline_psnr = 0.0
+            return
+        norm_out_values = [float(dataset.norm_out.get(name, 1.0)) for name in dataset.channels_out]
+        inputs: list[np.ndarray] = []
+        targets: list[np.ndarray] = []
+        baselines: list[float] = []
+        for crop in crops:
+            input_crop, gt_crop = loader.load_pair(crop.frame, crop.x, crop.y, dataset.crop_size)
+            inputs.append(np.ascontiguousarray(input_crop.transpose(2, 0, 1)))
+            targets.append(np.ascontiguousarray(gt_crop.transpose(2, 0, 1)))
+            baseline_np = baseline_output(
+                input_crop, dataset.channels_in, dataset.channels_out, dataset.norm_out
+            )
+            target_norm_np = gt_crop * np.asarray(norm_out_values, dtype=np.float32)
+            baselines.append(psnr_db(baseline_np, target_norm_np))
+        x = torch.from_numpy(np.stack(inputs)).float().to(device)
+        target = torch.from_numpy(np.stack(targets)).float().to(device)
+        norm_out = torch.tensor(norm_out_values, dtype=torch.float32, device=device).view(
+            1, -1, 1, 1
+        )
+        self.x = x
+        self.target_norm = target * norm_out
+        self.baseline_psnr = float(np.mean(baselines))
+
+    def evaluate(
+        self,
+        *,
+        model: torch.nn.Module,
+        criterion: LossComputer,
+    ) -> dict[str, float]:
+        if self.x is None or self.target_norm is None:
+            return {
+                "loss": 0.0,
+                "psnr": 0.0,
+                "baseline_psnr": 0.0,
+                "delta": 0.0,
+                "l1": 0.0,
+                "l2": 0.0,
+                "dice": 0.0,
+                "perceptual": 0.0,
+            }
+        was_training = model.training
+        model.eval()
+        with torch.no_grad():
+            pred_norm = model.forward_norm(self.x)  # type: ignore[operator]
+            total, parts = criterion.compute(pred_norm.float(), self.target_norm.float())
+            pred_np = pred_norm.detach().to(torch.float32).cpu().numpy()
+            target_np = self.target_norm.detach().to(torch.float32).cpu().numpy()
+        if was_training:
+            model.train()
+        diff = pred_np.astype(np.float64) - target_np.astype(np.float64)
+        mse = np.maximum(np.mean(diff * diff, axis=(2, 3)), 1e-12)
+        channel_psnr = 10.0 * np.log10(1.0 / mse)
+        psnr = float(np.mean(channel_psnr))
+        baseline = self.baseline_psnr
+        return {
+            "loss": float(total.item()),
+            "psnr": psnr,
+            "baseline_psnr": baseline,
+            "delta": psnr - baseline,
+            "l1": parts["l1"],
+            "l2": parts["l2"],
+            "dice": parts["dice"],
+            "perceptual": parts["perceptual"],
+        }
+
+
 def evaluate_metrics(
     *,
     model: torch.nn.Module,
@@ -100,66 +180,8 @@ def evaluate_metrics(
     criterion: LossComputer,
     device: torch.device,
 ) -> dict[str, float]:
-    was_training = model.training
-    model.eval()
-    norm_out = torch.tensor(
-        [dataset.norm_out.get(name, 1.0) for name in dataset.channels_out],
-        dtype=torch.float32,
-        device=device,
-    ).view(1, -1, 1, 1)
-    losses: list[float] = []
-    l1s: list[float] = []
-    l2s: list[float] = []
-    dices: list[float] = []
-    perceptuals: list[float] = []
-    psnrs: list[float] = []
-    baselines: list[float] = []
-    with torch.no_grad():
-        for crop in crops:
-            input_crop, gt_crop = loader.load_pair(crop.frame, crop.x, crop.y, dataset.crop_size)
-            x = torch.from_numpy(np.ascontiguousarray(input_crop.transpose(2, 0, 1))).unsqueeze(0)
-            x = x.to(device)
-            gt = torch.from_numpy(np.ascontiguousarray(gt_crop.transpose(2, 0, 1))).unsqueeze(0)
-            target_norm = gt.to(device) * norm_out
-            pred_norm = model.forward_norm(x)  # type: ignore[operator]
-            total, parts = criterion.compute(pred_norm.float(), target_norm.float())
-            losses.append(float(total.item()))
-            l1s.append(parts["l1"])
-            l2s.append(parts["l2"])
-            dices.append(parts["dice"])
-            perceptuals.append(parts["perceptual"])
-            pred_np = pred_norm[0].permute(1, 2, 0).detach().cpu().numpy()
-            target_np = target_norm[0].permute(1, 2, 0).detach().cpu().numpy()
-            psnrs.append(psnr_db(pred_np, target_np))
-            baseline_np = baseline_output(
-                input_crop, dataset.channels_in, dataset.channels_out, dataset.norm_out
-            )
-            baselines.append(psnr_db(baseline_np, target_np))
-    if was_training:
-        model.train()
-    if not crops:
-        return {
-            "loss": 0.0,
-            "psnr": 0.0,
-            "baseline_psnr": 0.0,
-            "delta": 0.0,
-            "l1": 0.0,
-            "l2": 0.0,
-            "dice": 0.0,
-            "perceptual": 0.0,
-        }
-    psnr = float(np.mean(psnrs))
-    baseline = float(np.mean(baselines))
-    return {
-        "loss": float(np.mean(losses)),
-        "psnr": psnr,
-        "baseline_psnr": baseline,
-        "delta": psnr - baseline,
-        "l1": float(np.mean(l1s)),
-        "l2": float(np.mean(l2s)),
-        "dice": float(np.mean(dices)),
-        "perceptual": float(np.mean(perceptuals)),
-    }
+    evaluator = MetricEvaluator(dataset=dataset, loader=loader, crops=crops, device=device)
+    return evaluator.evaluate(model=model, criterion=criterion)
 
 
 def append_metrics_row(path: Path, row: dict[str, Any]) -> None:

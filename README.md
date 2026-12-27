@@ -101,6 +101,7 @@ command trains:
 |---|---|---|
 | `--epochs N` | `500` | training epochs |
 | `--checkpoint-interval N` | `50` | checkpoint/export/contact-sheet interval in epochs |
+| `--metrics-interval N` | `10` | validation metrics/CSV interval in epochs (first and last epoch always) |
 | `--model-size auto\|S\|M\|L` | `auto` | U-Net size |
 | `--batch-size auto\|1..32` | `auto` | minibatch size |
 | `--crop-size N` | `256` | square training crop size |

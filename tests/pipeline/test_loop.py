@@ -83,9 +83,9 @@ def test_train_dataset_writes_checkpoints_models_metrics_and_log(tmp_path):
     assert models[1].startswith("model_epoch_00003_")
     metrics_csv = output / f"metrics_{result.run_suffix}.csv"
     lines = metrics_csv.read_text().strip().splitlines()
-    assert len(lines) == 4
+    assert len(lines) == 3
     assert lines[1].startswith("1,")
-    assert lines[3].startswith("3,")
+    assert lines[2].startswith("3,")
     log_text = (output / f"train_{result.run_suffix}.log").read_text()
     assert "scan" in log_text and "channels" in log_text and "ckpt" in log_text
     assert "model_epoch_00002_" in log_text

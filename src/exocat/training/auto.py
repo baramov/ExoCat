@@ -113,8 +113,10 @@ def reduce_batch(batch: int) -> int:
     return max(1, batch // 2)
 
 
-def _search_max_batch(measure: Measure, size: str, budget: int) -> int:
-    low, high = 1, MAX_BATCH_SIZE
+def _search_max_batch(
+    measure: Measure, size: str, budget: int, max_batch: int = MAX_BATCH_SIZE
+) -> int:
+    low, high = 1, max(1, min(MAX_BATCH_SIZE, max_batch))
     best = 0
     while low <= high:
         mid = (low + high) // 2
@@ -223,6 +225,7 @@ def _candidate(
     settings: Settings,
     probe: Measure,
     budget: int,
+    max_batch: int = MAX_BATCH_SIZE,
 ) -> AutoResult | None:
     explicit_batch = None if settings.batch_size == "auto" else int(settings.batch_size)
     sizes = ["L", "M", "S"] if settings.model_size == "auto" else [settings.model_size]
@@ -234,7 +237,7 @@ def _candidate(
             if fits or size == "S":
                 return AutoResult(size, explicit_batch, {"mode": "batch-set"})
             continue
-        batch = _search_max_batch(probe, size, budget)
+        batch = _search_max_batch(probe, size, budget, max_batch)
         if batch >= minimum:
             return AutoResult(size, batch, {"mode": "auto"})
         if size == "S":
@@ -251,6 +254,7 @@ def resolve_auto(
     device: str,
     measure: Measure | None = None,
     memory_budget: int | None = None,
+    max_batch: int | None = None,
 ) -> AutoResult:
     settings.validate()
     budget = (
@@ -266,7 +270,8 @@ def resolve_auto(
             int(settings.batch_size),
             {"mode": "explicit", "memory_budget_bytes": budget},
         )
-    result = _candidate(settings, probe, budget)
+    batch_cap = MAX_BATCH_SIZE if max_batch is None else max(1, min(MAX_BATCH_SIZE, max_batch))
+    result = _candidate(settings, probe, budget, batch_cap)
     if result is None:
         fallback_size = "S" if settings.model_size == "auto" else settings.model_size
         fallback_batch = 1 if settings.batch_size == "auto" else int(settings.batch_size)

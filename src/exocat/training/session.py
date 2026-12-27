@@ -51,8 +51,8 @@ from exocat.training.auto import is_oom_error, reduce_batch
 from exocat.training.losses import LossComputer
 from exocat.training.metrics import (
     MetricCrop,
+    MetricEvaluator,
     append_metrics_row,
-    evaluate_metrics,
     quality_warning,
 )
 from exocat.training.preview import (
@@ -219,6 +219,7 @@ class _Session:
     ctx: dist.DistContext
     criterion: LossComputer
     metric_crops: list[MetricCrop]
+    metric_evaluator: MetricEvaluator
     start_epoch: int
     target_epochs: int
     steps_done: int
@@ -335,10 +336,6 @@ def _build_batch_arrays(
     return input_tensor, target_tensor
 
 
-def _norm_out_tensor(spec: ModelSpec, device: torch.device) -> torch.Tensor:
-    return torch.tensor(spec.norm_out, dtype=torch.float32, device=device).view(1, spec.cout, 1, 1)
-
-
 def _forward_normalised(
     session: _Session,
     x: torch.Tensor,
@@ -398,7 +395,7 @@ def _training_step(
     input_cpu, target_cpu = _build_batch_arrays(session, indices, plan, divisor)
     x = input_cpu.to(session.device)
     target = target_cpu.to(session.device)
-    norm_out = _norm_out_tensor(session.spec, session.device)
+    norm_out = session.model.norm_out  # type: ignore[operator]
     target_norm = target * norm_out
     start = time.monotonic()
     while True:
@@ -411,7 +408,7 @@ def _training_step(
         ):
             pred_norm = _forward_normalised(session, x, norm_out)
         with torch.autocast(session.device_type, enabled=False):
-            loss, parts = session.criterion.compute(pred_norm.float(), target_norm.float())
+            loss = session.criterion.compute_loss(pred_norm.float(), target_norm.float())
         if not torch.isfinite(loss):
             if amp["enabled"]:
                 _disable_amp(session)
@@ -438,13 +435,14 @@ def _training_step(
     speed = 1.0 / avg_step if avg_step > 0 else 0.0
     remaining = max(0, total_steps - session.steps_done)
     used_gb, total_gb = memory_snapshot(session.device)
+    loss_value = float(loss.detach().item())
     event = ProgressEvent(
         dataset=session.dataset,
         epoch=epoch,
         total_epochs=session.target_epochs,
         step=session.steps_done,
         total_steps=total_steps,
-        loss=float(loss.detach().item()),
+        loss=loss_value,
         psnr=session.last_metrics.get("psnr", 0.0),
         baseline_psnr=session.last_metrics.get("baseline_psnr", 0.0),
         delta=session.last_metrics.get("delta", 0.0),
@@ -460,9 +458,7 @@ def _training_step(
         memory_total_gb=total_gb,
     )
     _emit_event(session, event)
-    parts["loss"] = float(loss.detach().item())
-    parts["lr"] = lr
-    return parts
+    return {"loss": loss_value, "lr": lr}
 
 
 def _steps_per_epoch(session: _Session) -> int:
@@ -599,18 +595,23 @@ def _finish_epoch(session: _Session, epoch: int, total_steps: int) -> None:
         dist.barrier(session.ctx)
     metrics: dict[str, float] = {}
     if dist.is_main(session.ctx):
-        metrics = evaluate_metrics(
-            model=session.model,
-            dataset=session.scan,
-            loader=session.loader,
-            crops=session.metric_crops,
-            criterion=session.criterion,
-            device=session.device,
+        evaluated = (
+            not session.last_metrics
+            or epoch == 1
+            or epoch == session.target_epochs
+            or epoch % session.settings.metrics_interval == 0
         )
-        session.last_metrics = dict(metrics)
-        warning = quality_warning(metrics["psnr"], session.settings.quality_threshold)
-        if warning:
-            _warn(session, warning)
+        if evaluated:
+            metrics = session.metric_evaluator.evaluate(
+                model=session.model,
+                criterion=session.criterion,
+            )
+            session.last_metrics = dict(metrics)
+            warning = quality_warning(metrics["psnr"], session.settings.quality_threshold)
+            if warning:
+                _warn(session, warning)
+        else:
+            metrics = dict(session.last_metrics)
         elapsed = time.monotonic() - session.started
         avg_step = sum(session.step_times) / len(session.step_times) if session.step_times else 0.0
         speed = 1.0 / avg_step if avg_step > 0 else 0.0
@@ -631,7 +632,8 @@ def _finish_epoch(session: _Session, epoch: int, total_steps: int) -> None:
             "lr": session.epoch_lr,
             "elapsed_s": elapsed,
         }
-        append_metrics_row(session.metrics_path, row)
+        if evaluated:
+            append_metrics_row(session.metrics_path, row)
         session.record.epochs_completed = epoch
         session.record.settings = session.settings
         session.record.extra["last_metrics"] = dict(metrics)

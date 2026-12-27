@@ -137,6 +137,7 @@ values; `extra` fields (`probe`, `last_metrics`, `latest_model`, `previews_folde
 |---|---|---|
 | `epochs` | `500` | integer ≥ 1 |
 | `checkpoint_interval` | `50` | integer ≥ 1 |
+| `metrics_interval` | `10` | integer ≥ 1; validation metrics evaluated every N epochs (first/last always) |
 | `model_size` | `auto` | `auto`, `S`, `M`, `L` |
 | `batch_size` | `auto` | `auto` or integer 1..32 |
 | `crop_size` | `256` | integer ≥ 1 |
@@ -176,8 +177,9 @@ Export reads `model` and `export_prefix` from this JSON; verification and `predi
 ## Metrics CSV
 
 `metrics_<ts>.csv`, columns in order: `epoch,step,loss,psnr,baseline_psnr,delta,l1,l2,dice,perceptual,lr,elapsed_s`.
-One row per finished epoch; `psnr` and `baseline_psnr` are mean per-channel PSNR with peak 1 in
-normalised linear output space, using MSE floored at `1e-12`.
+Rows are written when validation metrics are evaluated: epoch 1, the last epoch, and every
+`metrics_interval` epochs (default 10). `psnr` and `baseline_psnr` are mean per-channel PSNR with
+peak 1 in normalised linear output space, using MSE floored at `1e-12`.
 
 ## Cache manifest
 

@@ -31,6 +31,7 @@ from exocat.ui.plain import PlainReporter
 TRAIN_SETTING_FLAGS = (
     "epochs",
     "checkpoint_interval",
+    "metrics_interval",
     "model_size",
     "batch_size",
     "crop_size",
@@ -62,6 +63,7 @@ def _add_common(parser: argparse.ArgumentParser, *, suppress_defaults: bool) -> 
 def _add_setting_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--epochs", type=int, default=None)
     parser.add_argument("--checkpoint-interval", type=int, default=None)
+    parser.add_argument("--metrics-interval", type=int, default=None)
     parser.add_argument("--model-size", choices=["auto", "S", "M", "L"], default=None)
     parser.add_argument("--batch-size", default=None)
     parser.add_argument("--crop-size", type=int, default=None)

@@ -30,7 +30,7 @@ from exocat.models.wrapper import ModelSpec
 from exocat.training import checkpoint, dist
 from exocat.training.auto import resolve_auto
 from exocat.training.losses import LossComputer, PerceptualLoss
-from exocat.training.metrics import choose_metric_crops
+from exocat.training.metrics import MetricEvaluator, choose_metric_crops
 from exocat.training.preview import ViewTransform, detect_view_transform
 from exocat.training.session import (  # re-exported public helpers
     BASE_LR,
@@ -165,6 +165,12 @@ def _build_session(
         rebuild_cache=rebuild_cache,
         ctx=ctx,
     )
+    metric_evaluator = MetricEvaluator(
+        dataset=scan,
+        loader=loader,
+        crops=metric_crops,
+        device=device,
+    )
     return _Session(
         dataset=dataset,
         output_dir=dataset_dir / "output",
@@ -188,6 +194,7 @@ def _build_session(
         ctx=ctx,
         criterion=criterion,
         metric_crops=metric_crops,
+        metric_evaluator=metric_evaluator,
         start_epoch=start_epoch,
         target_epochs=settings.epochs,
         steps_done=steps_done,
@@ -284,6 +291,7 @@ def train_dataset(
                 cout=len(scan.channels_out),
                 crop=settings.crop_size,
                 device=ctx.device,
+                max_batch=len(scan.pairs),
             )
             auto_probe = dict(auto_result.probe)
             effective = replace(

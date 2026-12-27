@@ -17,6 +17,7 @@ def test_settings_defaults_match_plan():
     s = Settings()
     assert s.epochs == 500
     assert s.checkpoint_interval == 50
+    assert s.metrics_interval == 10
     assert s.model_size == "auto"
     assert s.batch_size == "auto"
     assert s.crop_size == 256
@@ -47,6 +48,8 @@ def test_settings_validation_rejects_bad_values():
         Settings(epochs=0).validate()
     with pytest.raises(ConfigError):
         Settings(checkpoint_interval=0).validate()
+    with pytest.raises(ConfigError):
+        Settings(metrics_interval=0).validate()
     with pytest.raises(ConfigError):
         Settings(model_size="XL").validate()
     with pytest.raises(ConfigError):

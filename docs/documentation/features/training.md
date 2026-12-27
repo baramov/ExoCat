@@ -36,7 +36,8 @@ Related code: [`training/loop.py`](../../../src/exocat/training/loop.py),
 
 - If both size and batch are explicit, no probe runs.
 - With `auto` size and batch: `L` if it fits with batch ≥ 8, else `M` if it fits with batch ≥ 4,
-  else `S`; batch is the largest fitting value from 1 to 32.
+  else `S`; batch is the largest fitting value from 1 to 32, capped by the number of dataset pairs
+  for auto selection.
 - Memory budget is `0.85 × available device memory` (CUDA free memory; MPS recommended max capped by
   system available; CPU system available) — about 15% headroom.
 - Selection uses an analytic estimator (`estimate_memory_bytes`) with binary search; on CUDA/MPS the
@@ -78,9 +79,12 @@ Implemented in [`losses.py`](../../../src/exocat/training/losses.py):
 ## Metrics and previews
 
 - Eight metric crops on up to eight distinct frames chosen once from the seed (`choose_metric_crops`);
-  markers compute them once per epoch in normalised linear space.
+  they are preloaded once and evaluated as one batch in normalised linear space every
+  `metrics_interval` epochs (default 10), plus the first and last epoch. Between evaluations the last
+  values are reported to progress events; metrics CSV rows are written only when evaluated.
 - `psnr` is mean per-channel PSNR with peak 1; baseline uses input channel value for output channels
-  present in the input and 0 for absent channels. `delta = psnr - baseline_psnr`.
+  present in the input and 0 for absent channels and is computed once per run.
+  `delta = psnr - baseline_psnr`.
 - Optional `quality_threshold` emits a warning when PSNR is below it; it never blocks.
 - Contact sheets at checkpoint epochs show up to 4 rows of input | gt | output. Test previews show
   input | output PNG plus a scene-linear EXR of model output. View transform is OCIO `sRGB - Display`

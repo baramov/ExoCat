@@ -66,7 +66,8 @@ Related code: [`data/shots.py`](../../../src/exocat/data/shots.py),
 
 - Crop reads on scanline EXR decode at least the scanline blocks covering the crop y-range; storing
   EXR frames as tiled files gives finer-grained sub-region reads.
-- Cache stores every decoded EXR in the dataset (paired input + output + test) as float32; `predict`
-  does not currently use the cache for its scan pass.
+- Cache stores every decoded EXR in the dataset (paired input + output + test) as float32;
+  `CropLoader` keeps a bounded in-memory copy (up to 256 MB) of recently used cached frames to avoid
+  re-reading `.npy` files every step. `predict` does not currently use the cache for its scan pass.
 - Normalisation percentiles are sampled for very large channels (deterministic stride, default cap
   1,000,000 samples per channel).

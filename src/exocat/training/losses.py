@@ -173,9 +173,14 @@ class LossComputer:
         self.colour_indices = [i for i, flag in enumerate(colour_mask_out) if flag]
         self.perceptual = perceptual
 
-    def compute(
+    def _domain_pair(
         self, pred_norm: torch.Tensor, target_norm: torch.Tensor
-    ) -> tuple[torch.Tensor, dict[str, float]]:
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        if not self.matte_indices:
+            return (
+                domain_transform(pred_norm, self.domain, self.symlog_b),
+                domain_transform(target_norm, self.domain, self.symlog_b),
+            )
         matte = self.matte_mask.to(pred_norm.device).view(1, -1, 1, 1)
         pred_domain = torch.where(
             matte, pred_norm, domain_transform(pred_norm, self.domain, self.symlog_b)
@@ -183,17 +188,48 @@ class LossComputer:
         target_domain = torch.where(
             matte, target_norm, domain_transform(target_norm, self.domain, self.symlog_b)
         )
+        return pred_domain, target_domain
+
+    def _dice(self, pred_norm: torch.Tensor, target_norm: torch.Tensor) -> torch.Tensor:
+        if not self.matte_indices:
+            return pred_norm.new_zeros(())
+        indices = torch.tensor(self.matte_indices, device=pred_norm.device)
+        return soft_dice_loss(
+            torch.index_select(pred_norm, 1, indices),
+            torch.index_select(target_norm, 1, indices),
+        )
+
+    def _perceptual(
+        self, pred_norm: torch.Tensor, target_norm: torch.Tensor
+    ) -> torch.Tensor | None:
+        if self.perceptual is None:
+            return None
+        index_tensor = torch.tensor(self.colour_indices, device=pred_norm.device)
+        pred_colour = torch.index_select(pred_norm, 1, index_tensor)
+        target_colour = torch.index_select(target_norm, 1, index_tensor)
+        return self.perceptual(pred_colour, target_colour)
+
+    def compute_loss(self, pred_norm: torch.Tensor, target_norm: torch.Tensor) -> torch.Tensor:
+        pred_domain, target_domain = self._domain_pair(pred_norm, target_norm)
+        diff = pred_domain - target_domain
+        total = L1_WEIGHT * diff.abs().mean()
+        if L2_WEIGHT:
+            total = total + L2_WEIGHT * (diff * diff).mean()
+        if self.matte_indices:
+            total = total + self._dice(pred_norm, target_norm)
+        perceptual_value = self._perceptual(pred_norm, target_norm)
+        if perceptual_value is not None:
+            total = total + PERCEPTUAL_WEIGHT * perceptual_value
+        return total
+
+    def compute(
+        self, pred_norm: torch.Tensor, target_norm: torch.Tensor
+    ) -> tuple[torch.Tensor, dict[str, float]]:
+        pred_domain, target_domain = self._domain_pair(pred_norm, target_norm)
         diff = pred_domain - target_domain
         l1 = diff.abs().mean()
         l2 = (diff * diff).mean()
-        if self.matte_indices:
-            indices = torch.tensor(self.matte_indices, device=pred_norm.device)
-            dice = soft_dice_loss(
-                torch.index_select(pred_norm, 1, indices),
-                torch.index_select(target_norm, 1, indices),
-            )
-        else:
-            dice = pred_norm.new_zeros(())
+        dice = self._dice(pred_norm, target_norm)
         total = L1_WEIGHT * l1 + L2_WEIGHT * l2 + dice
         parts = {
             "l1": float(l1.detach().item()),
@@ -201,11 +237,8 @@ class LossComputer:
             "dice": float(dice.detach().item()),
             "perceptual": 0.0,
         }
-        if self.perceptual is not None:
-            index_tensor = torch.tensor(self.colour_indices, device=pred_norm.device)
-            pred_colour = torch.index_select(pred_norm, 1, index_tensor)
-            target_colour = torch.index_select(target_norm, 1, index_tensor)
-            perceptual_value = self.perceptual(pred_colour, target_colour)
+        perceptual_value = self._perceptual(pred_norm, target_norm)
+        if perceptual_value is not None:
             total = total + PERCEPTUAL_WEIGHT * perceptual_value
             parts["perceptual"] = float(perceptual_value.detach().item())
         return total, parts

@@ -202,3 +202,19 @@ def test_parameter_count_matches_built_model(size):
 
 def test_estimate_memory_has_fifteen_percent_headroom_formula():
     assert auto.HEADROOM == 0.85
+
+
+def test_auto_batch_is_capped_by_dataset_pairs():
+    measure = linear_probe({"L": 1, "M": 1, "S": 1}, {"L": 1, "M": 1, "S": 1})
+    result = auto.resolve_auto(
+        Settings(),
+        cin=3,
+        cout=4,
+        crop=16,
+        device="cpu",
+        measure=measure,
+        memory_budget=10_000_000,
+        max_batch=7,
+    )
+    assert result.model_size == "M"
+    assert result.batch_size == 7
