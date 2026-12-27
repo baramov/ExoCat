@@ -6,7 +6,7 @@ Accepted.
 
 ## Context
 
-Users unpack a zip and double-click/shell-run a launcher with no Python or uv preinstalled. Nothing
+Users unpack a zip and run a launcher with no Python or uv preinstalled. Nothing
 may be written to system Python or user cache directories. Developers instead clone the repository
 and use `uv sync`. Lock files are the single source of versions.
 

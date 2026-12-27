@@ -2,7 +2,7 @@
 
 ExoCat is split into a pure core (data scanning, model, training, export, verification), a thin
 subscriber layer (plain/JSON reporter and Textual TUI), and an isolated export environment. The core
-emits typed events and never imports UI code; training runs in a worker thread and communicates with
+emits typed events and does not import UI code; training runs in a worker thread and communicates with
 the TUI through a queue.
 
 ## Components
@@ -97,7 +97,7 @@ Key invariants:
   `export/torchscript.py` share the current timestamp as suffix so a checkpoint and its `.pt` can be
   matched; checkpoint metadata also records the stable run suffix.
 - `DatasetScan.scan()` validates headers before decoding frames; normalisation is computed from
-  paired training frames only (test frames never enter statistics).
+  paired training frames only (test frames do not enter statistics).
 - In distributed mode only rank 0 moves files, builds the cache, writes checkpoints, previews, logs
   and metrics; all ranks scan read-only after a barrier.
 
@@ -117,7 +117,7 @@ Export and verification run in a separate uv project [`envs/export-torch2.7.1`](
 pinned to `torch==2.7.1`, `safetensors==0.8.0`, `numpy>=2.5.5`. The main CLI invokes
 `uv run --project envs/export-torch2.7.1 --frozen python -m exocat.export.torchscript ...` with
 `PYTHONPATH` pointing at `src/`. The subprocess receives paths only and returns a single JSON line on
-stdout. The export process never imports OpenImageIO; verification inputs (real crops + full frame)
+stdout. The export process does not import OpenImageIO; verification inputs (real crops + full frame)
 are extracted by the main environment and passed as an `.npz`.
 
 ## Packaging and runtime view
@@ -133,7 +133,7 @@ are extracted by the main environment and passed as an `.npz`.
 ## Trust boundaries
 
 - EXR files are untrusted input: they are opened through OpenImageIO, validated for shape/channels,
-  and never executed. Names are matched with a strict regex before any file move.
+  and are not executed. Names are matched with a strict regex before any file move.
 - The `.pt` is executable TorchScript: verification loads it in the pinned export environment and
   compares it against the eager model on real crops before it is considered valid.
 - The export subprocess is launched with an explicit environment; no shell string interpolation is

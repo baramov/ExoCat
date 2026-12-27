@@ -6,15 +6,15 @@ Accepted.
 
 ## Context
 
-Datasets are user-prepared EXR pairs with arbitrary prefixes and no manifest. The tool must never
-lose data, never convert colours implicitly, and produce deterministic tensor channel order and
+Datasets are user-prepared EXR pairs with arbitrary prefixes and no manifest. The tool must not
+lose data, must not convert colours implicitly, and must produce deterministic tensor channel order and
 normalisation shared by training and export.
 
 ## Decision
 
 - Recognise only `_in_`, `_gt_`, `_test_` markers with `^prefix_(in|gt|test)_frame.exr$`; pair by
   integer frame number; ignore unknown EXR files with warnings.
-- Move root EXRs into `input/` on first training start; pre-check collisions before moving and never
+- Move root EXRs into `input/` on first training start; pre-check collisions before moving and do not
   overwrite; collision is a dataset error.
 - Enforce identical channel lists (names and order) across paired files per side, identical
   resolution for training frames, and minimum crop size; test frames only need required input

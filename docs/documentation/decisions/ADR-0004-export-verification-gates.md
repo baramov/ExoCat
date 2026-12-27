@@ -13,7 +13,7 @@ importing OpenImageIO in the pinned torch 2.7.1 environment.
 
 ## Decision
 
-- Scripting uses `torch.jit.script`, never `trace`; weights fp32; `.eval()`; all preprocessing inside
+- Scripting uses `torch.jit.script`, not `trace`; weights fp32; `.eval()`; all preprocessing inside
   `forward()`; tensors created in `forward()` inherit dtype/device through buffers and casts.
 - Every checkpoint export runs a light check in the subprocess: script compiles, file loads, one
   deterministic crop matches eager within 1e-4, shape/dtype/finite checks.

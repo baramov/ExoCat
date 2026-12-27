@@ -61,7 +61,7 @@ the lock and installs/removes exactly differing packages, creating a missing env
 ### Updating
 
 Unpack the new zip over the old folder. `runtime/` and `_work/` are preserved; the next launch's
-`uv sync --frozen` repairs both environments against the new lock files. `_work/` is never touched.
+`uv sync --frozen` repairs both environments against the new lock files. `_work/` is left untouched.
 
 ### macOS Gatekeeper
 

@@ -5,8 +5,8 @@
 | `_work/` | Tool-root folder holding one directory per dataset; created by launchers. |
 | Dataset | A folder under `_work/`; its name is the dataset name. |
 | Input / GT pair | `<prefix>_in_<frame>.exr` and `<prefix>_gt_<frame>.exr` matched by frame number. |
-| Test frame | `<prefix>_test_<frame>.exr` input-only frame for previews/predict/checks; never trained on. |
-| `input/` | Folder created on first train; root EXR files are moved here; never overwritten. |
+| Test frame | `<prefix>_test_<frame>.exr` input-only frame for previews/predict/checks; not trained on. |
+| `input/` | Folder created on first train; root EXR files are moved here; existing files are not overwritten. |
 | Output (`output/`) | Folder next to `input/` holding run record, checkpoints, models, metrics, logs, previews, predict results. |
 | Run suffix `<ts>` | `YYYYMMDD_HHMMSS` (with `_2`, `_3` counter on collision) of run start; names the run record, log and metrics CSV, preserved on resume. |
 | Run record | `<dataset>_<ts>.json` storing effective settings, channels, norms, versions, status, resume history. |
@@ -14,7 +14,7 @@
 | Channel class | `colour` (R/G/B), `matte` (A) or `data` (other), overridable per name. |
 | `norm` | Per-channel multiplier chosen from p99.5 of absolute training values; baked into model input/output. |
 | Residual learning | When enabled and input/output channel sets are equal, model adds mapped normalised input to U-Net output. |
-| `symlog` domain | `sign(x) * log1p(|x| / b)` with `b = 0.18`; default loss/metric domain; never inside `forward()`. |
+| `symlog` domain | `sign(x) * log1p(|x| / b)` with `b = 0.18`; default loss/metric domain; not used inside `forward()`. |
 | Soft-Dice | Continuous Dice loss applied to matte channels in the linear domain. |
 | Metric crops | Eight (or fewer than eight pairs) deterministic crops from distinct frames used for per-epoch metrics/baseline. |
 | Baseline | "Do nothing" prediction: input channel value for matching output names, 0 for channels absent from input, in normalised linear space. |

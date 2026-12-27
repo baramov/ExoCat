@@ -29,8 +29,8 @@ node in Nuke 17.0+ (libtorch 2.7.1+).
 Download the latest release zip `exocat-1.0.0.zip` from the Releases page, unpack it anywhere and run
 the launcher for your operating system:
 
-* macOS (Apple Silicon only): double-click `run-macos.command`;
-* Linux: `./run-linux.sh`;
+* macOS (Apple Silicon): `run-macos.command`;
+* Linux: `run-linux.sh`;
 * Windows: `run-windows.bat`.
 
 The first launch needs internet and installs the required components into `runtime/` inside the
@@ -65,17 +65,15 @@ Put each dataset into its own folder inside `_work/`:
 
 ```
 _work/<dataset>/
-  settings.json  saved per-dataset settings
-  input/         created by the tool; EXR files are moved here on first training start
-  output/        run records, checkpoints, models, logs, metrics, contact sheets, previews
-  _cache/        optional decoded-frame cache
+  <prefix>_in_<frame>.exr
+  <prefix>_gt_<frame>.exr
+  <prefix>_test_<frame>.exr   optional
 ```
 
-EXR files in a dataset folder root are named `<prefix>_in_<frame>.exr`,
-`<prefix>_gt_<frame>.exr` and `<prefix>_test_<frame>.exr`. Prefix is free; pairing is by frame
-number. On the first training start the tool creates `input/` and moves all root EXR files into it
-(never overwriting an existing file; a name collision is an error). Test frames are input-only and
-never enter training.
+Prefix is free; pairing is by frame number. On the first training start the tool creates `input/`
+and moves all root EXR files into it (without overwriting existing files; a name collision is an
+error), creates `output/` for results and saves `settings.json`. Enabling the cache adds `_cache/`.
+Test frames are input-only and do not enter training.
 
 ### Configuration
 
@@ -112,7 +110,7 @@ command trains and are saved as their current settings:
 | `--augmentations/--no-augmentations` | on | flips, 90° rotation, exposure ±1 stop |
 | `--seed N` | `1337` | random seed |
 | `--device auto\|cpu\|mps\|cuda` | `auto` | training device |
-| `--quality-threshold DB` | unset | PSNR warning threshold (never blocks) |
+| `--quality-threshold DB` | unset | PSNR warning threshold (does not block) |
 | `--residual/--no-residual` | on | residual learning when input/output channel sets match |
 | `--channel-class NAME=CLASS` | defaults | override channel class (colour/matte/data) |
 
@@ -170,23 +168,17 @@ commands: `/inspect`, `/train`, `/resume <dataset>`, `/predict <dataset>`, `/ver
 
 * Exported `.pt` files are intended for TorchScript runtimes with libtorch 2.7.1 or newer; older
   runtimes are not supported.
-* Inference runs on full frames; internal tiling is not implemented in v1. Reference full-frame
-  memory on Apple Silicon is about 4.5/14.8 GB (S, 2K/4K), 6.8/22.1 GB (M), 9.9/31.2 GB (L), so
-  large 4K frames with M/L models can exhaust memory.
 * The perceptual loss needs VGG16 weights supplied by the user and is off by default; weights are
   not shipped and not embedded in `.pt`. In the TUI the option can only be toggled; the weights path
   is set with `--perceptual-weights` or in saved settings.
-* Models are exported without custom knobs, upscaling or output clamping; matte clamping is left to
-  the user.
 * Resume allows only epoch count and checkpoint interval changes; changing other settings requires
   a new run.
-* Quality threshold never blocks training; it only warns.
+* Quality threshold does not block training; it only warns.
 * Reproducibility is bit-exact on CPU only; GPU results may vary slightly between runs.
 
 ---
 
 ## Compatibility
 
-* Python 3.13 on macOS arm64, Linux x86_64/aarch64 and Windows amd64/arm64.
-* Intel macOS is not supported because the required builds are not available.
-* Exported `.pt` files are verified under torch 2.7.1 and load in newer TorchScript runtimes.
+macOS (Apple Silicon), Linux and Windows.
+Exported `.pt` files are verified under torch 2.7.1+.

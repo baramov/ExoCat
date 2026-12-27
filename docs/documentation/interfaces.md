@@ -111,7 +111,7 @@ Implemented in [`ui/tui/app.py`](../../src/exocat/ui/tui/app.py) with pure rende
 
 ## Model export contract (`.pt`)
 
-The exported file is produced by `torch.jit.script` (never `trace`) under torch 2.7.1 in the export
+The exported file is produced by `torch.jit.script` (not `trace`) under torch 2.7.1 in the export
 environment. The wrapper is a top-level `nn.Module` containing the U-Net as an attribute; it uses
 only standard modules, buffers and operations.
 

@@ -85,7 +85,7 @@ Implemented in [`losses.py`](../../../src/exocat/training/losses.py):
 - `psnr` is mean per-channel PSNR with peak 1; baseline uses input channel value for output channels
   present in the input and 0 for absent channels and is computed once per run.
   `delta = psnr - baseline_psnr`.
-- Optional `quality_threshold` emits a warning when PSNR is below it; it never blocks.
+- Optional `quality_threshold` emits a warning when PSNR is below it; it does not block.
 - Contact sheets at checkpoint epochs show up to 4 rows of input | gt | output. Test previews show
   input | output PNG plus a scene-linear EXR of model output. View transform is OCIO `sRGB - Display`
   with an ACES view when available (default config `$OCIO` or `ocio://default`), otherwise fixed

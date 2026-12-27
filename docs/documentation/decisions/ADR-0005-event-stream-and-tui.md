@@ -33,7 +33,7 @@ and async updates. The core must not depend on the interface.
 - Mockup correctness is directly testable without a terminal or screenshot comparison.
 - Some Textual widgets (DataTable, Input, RichLog, ProgressBar, Sparkline) are not used for layout;
   Textual is still the screen/runtime/palette/key infrastructure and tests use `App.run_test`.
-- Screen edits are persisted immediately to `_work/<dataset>/settings.json` and never discarded on
+- Screen edits are persisted immediately to `_work/<dataset>/settings.json` and not discarded on
   screen leave or app quit; `Ctrl+R` on the setup screen resets the selected dataset to defaults.
   Run records still store effective settings for each run, and resume keeps the persisted settings
   in sync for epochs and checkpoint interval.

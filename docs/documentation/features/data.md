@@ -32,7 +32,7 @@ Related code: [`data/shots.py`](../../../src/exocat/data/shots.py),
    checked for identical channel lists per side, identical resolution, minimum crop size, and float/
    half type; test frames are checked for missing input channels. Only then are frames decoded.
 5. **Normalisation:** paired training frames are streamed into `NormAccumulator` for `_in` and `_gt`
-   separately; test frames are decoded to verify readability but never enter statistics.
+   separately; test frames are decoded to verify readability but do not enter statistics.
 6. **Channel classes and residual:** classes are resolved with `Settings.channel_classes` overrides;
    `residual_channel_map()` returns an output→input index list only when the two channel sets have
    the same length and names, and `Settings.residual` is true.

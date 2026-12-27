@@ -48,7 +48,7 @@ dataset folder root into `input/`. Collisions are checked before moving anything
 dataset fails with an error and no file is moved or overwritten.
 
 `input/` is created only when there is at least one root EXR to move. `inspect` and `predict` use
-`prepare=False` and never move files.
+`prepare=False` and do not move files.
 
 ## Dataset scan invariants
 

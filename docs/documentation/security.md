@@ -4,17 +4,17 @@
 
 | Boundary | Untrusted side | Controls |
 |---|---|---|
-| EXR dataset files | User-supplied files in `_work/` | Strict filename regex; header/channel/resolution validation before decoding; OpenImageIO errors wrapped as `DataError`/`DatasetError`; no shell execution; file moves are collision-checked and never overwrite. |
+| EXR dataset files | User-supplied files in `_work/` | Strict filename regex; header/channel/resolution validation before decoding; OpenImageIO errors wrapped as `DataError`/`DatasetError`; no shell execution; file moves are collision-checked and do not overwrite existing files. |
 | Exported `.pt` | TorchScript archive is executable code | Produced and loaded only in the isolated torch 2.7.1 environment; export includes a light eager-vs-script parity check; `verify` checks parity on real crops plus device/dtype/size/contract gates. `predict` only loads the final model from the dataset's own output folder. |
 | Export subprocess | Main CLI → separate uv environment | Arguments passed as a list (no shell); explicit environment with `PYTHONPATH` to `src/`; JSON result parsed from the final stdout line; non-zero exit surfaces stderr tail as an error. |
 | Launcher downloads | uv release archive | HTTPS download from the official `astral.sh`/GitHub release URL; extraction inside `runtime/uv` temp folder; only the `uv` binary is moved out; `--offline` forbids all network access and fails clearly. |
-| Model weights | Optional perceptual VGG16 weights, user supplied | Never downloaded automatically; path must exist and shape of conv1_1 is validated; weights are not embedded in exported `.pt` and never committed. |
+| Model weights | Optional perceptual VGG16 weights, user supplied | Not downloaded automatically; path must exist and shape of conv1_1 is validated; weights are not embedded in exported `.pt` and not committed. |
 | Secrets | Repository/release | No `.env`, credentials or tokens are used or required; no secret files are part of the release. |
 | Network | Product runtime | ExoCat itself performs no network access. Network is used only by launchers/uv for provisioning packages and Python on first run or update. |
 
 ## Input handling details
 
-- EXR files are read as data through OpenImageIO wrappers; colour conversions are never applied.
+- EXR files are read as data through OpenImageIO wrappers; colour conversions are not applied.
 - Test frames are validated for required input channels; extra channels ignored.
 - Paths displayed in previews/done screens are dataset-relative where possible; no path CLI arguments
   are accepted, so `_work` is the only dataset root.
