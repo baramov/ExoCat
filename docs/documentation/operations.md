@@ -73,8 +73,10 @@ is lost, run `bash run-macos.command`. Windows users may see a SmartScreen promp
 ## Observability and artifacts
 
 - Console: plain fixed-column events or JSON lines; TUI screens and log pane.
+- Global in `_work/.exocat.json`: enabled CUDA GPU list for multi-GPU hosts (written on GPU
+  selection screen save).
 - Per dataset in `<dataset>/`: `settings.json` with the current run settings (updated immediately on
-  TUI edits and on train/resume).
+  TUI edits and on train/resume, including resume GPU changes).
 - Per run in `<dataset>/output/`: run record JSON, metrics CSV, training log, checkpoints, `.pt`
   files, contact sheets, previews.
 - `exocat doctor` reports versions, device, OIIO/OCIO availability and export pin.

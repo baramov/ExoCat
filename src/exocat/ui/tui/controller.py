@@ -14,13 +14,15 @@ from typing import Any
 from textual import events
 from textual.screen import ModalScreen
 
-from exocat.config import Settings, save_dataset_settings
+from exocat.config import Settings, parse_gpu, save_dataset_settings
 from exocat.errors import ConfigError
+from exocat.gpu import toggle_gpu_enabled
 from exocat.ui.tui import widgets as w
 from exocat.ui.tui.screens import (
     CanvasScreen,
     DoneScreen,
     ErrorScreen,
+    GpuSelectScreen,
     HelpScreen,
     InspectScreen,
     LogScreen,
@@ -45,6 +47,7 @@ SETUP_FIELDS = (
     "cache",
     "augmentations",
     "device",
+    "gpu",
 )
 CHOICE_FIELDS = {
     "model_size": ["auto", "S", "M", "L"],
@@ -98,6 +101,8 @@ class KeyActionsMixin:
     def handle_key(self, screen: CanvasScreen, event: events.Key) -> bool:
         key = event.key
         char = getattr(event, "character", None)
+        if isinstance(screen, GpuSelectScreen):
+            return self._handle_gpu_select_key(screen, key, char)
         if key == "escape":
             return self._handle_escape(screen)
         if isinstance(screen, SetupScreen):
@@ -113,6 +118,31 @@ class KeyActionsMixin:
         if isinstance(screen, PreviewsScreen):
             return self._handle_previews_key(screen, key, char)
         return self._handle_generic_key(screen, key, char)
+
+    def _handle_gpu_select_key(self, screen: GpuSelectScreen, key: str, char: str | None) -> bool:
+        state = self.state.gpu_select
+        if state is None:
+            return False
+        if key in {"up", "down"} and state.entries:
+            delta = -1 if key == "up" else 1
+            state.selected = max(0, min(state.selected + delta, len(state.entries) - 1))
+            self.refresh_all()
+            return True
+        if key == "space" or char == " ":
+            if state.entries:
+                entry = state.entries[state.selected]
+                enabled = [item.index for item in state.entries if item.enabled]
+                updated = toggle_gpu_enabled(enabled, entry.index)
+                if entry.index in updated:
+                    entry.enabled = True
+                elif entry.index in enabled and len(enabled) > 1:
+                    entry.enabled = False
+                self.refresh_all()
+            return True
+        if key in {"enter", "return", "escape"}:
+            self._save_gpu_selection()
+            return True
+        return False
 
     def _handle_escape(self, screen: CanvasScreen) -> bool:
         if isinstance(
@@ -359,7 +389,11 @@ class KeyActionsMixin:
         return False
 
     def _is_numeric_char(self, field_name: str, char: str) -> bool:
-        if field_name in BOOL_FIELDS or field_name in CHOICE_FIELDS or field_name == "crop_size":
+        if (
+            field_name in BOOL_FIELDS
+            or field_name in CHOICE_FIELDS
+            or field_name in {"crop_size", "gpu"}
+        ):
             return False
         if field_name in FLOAT_FIELDS:
             return char.isdigit() or char == "."
@@ -383,11 +417,24 @@ class KeyActionsMixin:
         except ConfigError:
             pass
 
+    def _gpu_choices(self) -> list[str]:
+        return ["auto"] + [str(info.index) for info in getattr(self.state, "gpu_infos", [])]
+
+    def _cycle_gpu_value(self, current: int | str, direction: int) -> int | str:
+        choices = self._gpu_choices()
+        current_text = str(current)
+        if current_text not in choices:
+            choices.append(current_text)
+        index = choices.index(current_text)
+        return parse_gpu(choices[(index + direction) % len(choices)])
+
     def _adjust_choice_or_number(
         self, settings: Settings, field_name: str, direction: int
     ) -> Settings:
         if field_name in BOOL_FIELDS:
             return replace(settings, **{field_name: not getattr(settings, field_name)})
+        if field_name == "gpu":
+            return replace(settings, gpu=self._cycle_gpu_value(settings.gpu, direction))
         if field_name in CHOICE_FIELDS:
             choices = CHOICE_FIELDS[field_name]
             current = getattr(settings, field_name)
@@ -431,30 +478,32 @@ class KeyActionsMixin:
             self._save_row_settings(row)
         self.refresh_all()
 
+    def _adjust_resume_field(self, state: w.ResumeState, delta: int) -> None:
+        if state.field_index == 0:
+            state.new_epochs = max(1, state.new_epochs + delta)
+        elif state.field_index == 1:
+            state.new_interval = max(1, state.new_interval + delta)
+        else:
+            state.new_gpu = self._cycle_gpu_value(state.new_gpu, delta)
+
     def _handle_resume_key(self, screen: ResumeScreen, key: str, char: str | None) -> bool:
         state = self.state.resume
         if state is None:
             return False
         if key in {"up", "down"}:
-            state.field_index = (state.field_index + (-1 if key == "up" else 1)) % 2
+            state.field_index = (state.field_index + (-1 if key == "up" else 1)) % 3
             self.state.edit_buffer = ""
             self.refresh_all()
             return True
-        if key in {"left", "right"}:
-            delta = -1 if key == "left" else 1
-            if state.field_index == 0:
-                state.new_epochs = max(1, state.new_epochs + delta)
-            else:
-                state.new_interval = max(1, state.new_interval + delta)
+        gpu_key = state.field_index == 2 and (key == "space" or char in {"+", "=", "-", "_"})
+        if key in {"left", "right"} or gpu_key:
+            delta = -1 if key in {"left", "-", "_"} else 1
+            self._adjust_resume_field(state, delta)
             self.refresh_all()
             return True
-        if char and char.isdigit():
+        if char and char.isdigit() and state.field_index in {0, 1}:
             self.state.edit_buffer += char
-            value = int(self.state.edit_buffer)
-            if state.field_index == 0:
-                state.new_epochs = max(1, value)
-            else:
-                state.new_interval = max(1, value)
+            self._apply_resume_number(state, int(self.state.edit_buffer))
             self.refresh_all()
             return True
         if key == "backspace":
@@ -471,6 +520,12 @@ class KeyActionsMixin:
             return True
         return self._handle_text_input(key, char, enter_callback=None)
 
+    def _apply_resume_number(self, state: w.ResumeState, value: int) -> None:
+        if state.field_index == 0:
+            state.new_epochs = max(1, value)
+        else:
+            state.new_interval = max(1, value)
+
     def execute_slash(self, line: str) -> None:
         parts = line.strip().split()
         if not parts:
@@ -483,6 +538,7 @@ class KeyActionsMixin:
             "/resume": lambda: self.command_resume(argument),
             "/predict": lambda: self.command_predict(argument),
             "/verify": lambda: self.command_verify(argument),
+            "/selectgpu": lambda: self.command_selectgpu(),
             "/stop": lambda: self.command_stop(),
             "/preview": lambda: self.command_preview(argument),
             "/help": lambda: self.open_help(),

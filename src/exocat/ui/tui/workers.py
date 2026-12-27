@@ -10,7 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from exocat import __version__
+from exocat import __version__, gpu
 from exocat.config import (
     Settings,
     load_dataset_settings,
@@ -37,6 +37,7 @@ from exocat.training import checkpoint, loop
 from exocat.ui.tui import widgets as w
 from exocat.ui.tui.screens import (
     DoneScreen,
+    GpuSelectScreen,
     InspectScreen,
     LogScreen,
     PreviewsScreen,
@@ -179,21 +180,26 @@ class SessionActionsMixin:
         self._training_elapsed = 0.0
         self.state.last_results = []
         datasets = []
+        first_index = self._first_trainable_index(rows)
         for index, row in enumerate(rows):
             if row.status == "empty":
                 datasets.append(w.TrainingDatasetRow(row.name, "skipped", "empty"))
-            elif index == self._first_trainable_index(rows):
+            elif index == first_index:
                 datasets.append(w.TrainingDatasetRow(row.name, "training", "0%"))
             else:
                 datasets.append(w.TrainingDatasetRow(row.name, "queued", ""))
-        first_name = next((row.name for row in rows if row.status != "empty"), rows[0].name)
+        first_row = rows[first_index] if rows else None
+        first_name = first_row.name if first_row is not None else ""
+        display_device = gpu.device_label(
+            self.state.device, first_row.settings.gpu if first_row is not None else None
+        )
         self.state.training = w.TrainingState(
             version=__version__,
             dataset=first_name,
-            device=self.state.device,
+            device=display_device,
             datasets=datasets,
             torch_version=torch_version_short(),
-            amp=amp_label(self.state.device),
+            amp=amp_label(display_device),
             ascii_mode=self.state.ascii_mode,
             input_text="",
         )
@@ -246,7 +252,13 @@ class SessionActionsMixin:
                 break
         self.queue.put(("training_done", results))
 
-    def begin_resume(self, dataset: str, epochs: int, checkpoint_interval: int) -> None:
+    def begin_resume(
+        self,
+        dataset: str,
+        epochs: int,
+        checkpoint_interval: int,
+        gpu_value: int | str = "auto",
+    ) -> None:
         if self.running:
             return
         self.running = True
@@ -255,7 +267,13 @@ class SessionActionsMixin:
         self._training_started = time.monotonic()
         self._training_elapsed = 0.0
         record = self.state.resume_record
-        device = record.device if record is not None else self.state.device
+        base_device = record.device if record is not None else self.state.device
+        effective_gpu = (
+            gpu_value
+            if isinstance(gpu_value, int)
+            else (record.gpu if record is not None else None)
+        )
+        device = gpu.device_label(base_device, effective_gpu)
         self.state.training = w.TrainingState(
             version=__version__,
             dataset=dataset,
@@ -280,6 +298,7 @@ class SessionActionsMixin:
                 self.state.work_dir / dataset,
                 epochs=epochs,
                 checkpoint_interval=checkpoint_interval,
+                gpu=gpu_value,
                 emit=emit,
                 stop_event=self.stop_event,
             )
@@ -326,6 +345,7 @@ class SessionActionsMixin:
             old_settings=record.settings,
             new_epochs=max(record.settings.epochs, epoch + 1),
             new_interval=record.settings.checkpoint_interval,
+            new_gpu=record.settings.gpu,
             ascii_mode=self.state.ascii_mode,
         )
         self.push_canvas(ResumeScreen())
@@ -339,13 +359,19 @@ class SessionActionsMixin:
             record.settings,
             epochs=state.new_epochs,
             checkpoint_interval=state.new_interval,
+            gpu=state.new_gpu,
         )
         try:
             validate_resume_change(record.settings, candidate, self.state.resume_current_epoch)
         except ConfigError as exc:
             self.push_error(state.dataset, exc.message, exc.hint)
             return
-        self.begin_resume(state.dataset, state.new_epochs, state.new_interval)
+        self.begin_resume(
+            state.dataset,
+            state.new_epochs,
+            state.new_interval,
+            state.new_gpu,
+        )
 
     def resume_last(self) -> None:
         last = self.state.last_run_dataset
@@ -373,6 +399,50 @@ class SessionActionsMixin:
             self.stop_event.set()
         else:
             self.push_error("", "no active run to stop")
+
+    def command_selectgpu(self) -> None:
+        if self.running:
+            self.push_error("", "a training run is active")
+            return
+        infos = self.state.gpu_infos
+        if len(infos) <= 1:
+            self.push_error(
+                "",
+                "no GPU selection available",
+                "GPU selection requires more than one CUDA GPU",
+            )
+            return
+        available = [info.index for info in infos]
+        enabled = gpu.load_enabled_gpus(self.state.work_dir, available)
+        entries = [
+            w.GpuEntry(
+                index=info.index,
+                name=info.name,
+                memory_gb=info.memory_gb,
+                enabled=info.index in enabled,
+            )
+            for info in infos
+        ]
+        self.state.gpu_select = w.GpuSelectState(
+            entries=entries,
+            selected=0,
+            ascii_mode=self.state.ascii_mode,
+        )
+        self.push_canvas(GpuSelectScreen())
+
+    def _save_gpu_selection(self) -> bool:
+        state = self.state.gpu_select
+        if state is None:
+            return False
+        available = [info.index for info in self.state.gpu_infos]
+        enabled = [entry.index for entry in state.entries if entry.enabled]
+        try:
+            gpu.save_enabled_gpus(self.state.work_dir, enabled, available)
+        except ConfigError as exc:
+            self.push_error("", exc.message, exc.hint)
+            return False
+        self.pop_canvas()
+        return True
 
     def command_predict(self, dataset: str) -> None:
         if self.running:
@@ -550,6 +620,8 @@ class SessionActionsMixin:
             training.total_epochs = settings.epochs
             training.batch = int(settings.batch_size) if settings.batch_size != "auto" else 1
             training.crop = settings.crop_size
+            training.device = gpu.device_label(self.state.device, settings.gpu)
+            training.amp = amp_label(training.device)
         for row in training.datasets:
             if row.name == name:
                 row.status = "training"

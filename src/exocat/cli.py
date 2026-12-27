@@ -45,6 +45,7 @@ TRAIN_SETTING_FLAGS = (
     "augmentations",
     "seed",
     "device",
+    "gpu",
     "quality_threshold",
     "residual",
 )
@@ -77,6 +78,7 @@ def _add_setting_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--augmentations", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--device", choices=["auto", "cpu", "mps", "cuda"], default=None)
+    parser.add_argument("--gpu", metavar="auto|N", default=None)
     parser.add_argument("--quality-threshold", type=float, default=None)
     parser.add_argument("--residual", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument(
@@ -109,6 +111,7 @@ def build_parser() -> argparse.ArgumentParser:
     resume_parser.add_argument("dataset")
     resume_parser.add_argument("--epochs", type=int, default=None)
     resume_parser.add_argument("--checkpoint-interval", type=int, default=None)
+    resume_parser.add_argument("--gpu", metavar="auto|N", default=None)
     resume_parser.add_argument("--rebuild-cache", action="store_true")
 
     predict_parser = subparsers.add_parser("predict", parents=[common_sub])
@@ -397,6 +400,7 @@ def _resume(args: argparse.Namespace, reporter: PlainReporter) -> int:
             dataset_dir,
             epochs=args.epochs,
             checkpoint_interval=args.checkpoint_interval,
+            gpu=args.gpu,
             emit=reporter,
             stop_event=stop_event,
             rebuild_cache=bool(args.rebuild_cache),

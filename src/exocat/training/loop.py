@@ -15,8 +15,10 @@ import torch.nn as nn
 from exocat.config import (
     RunRecord,
     Settings,
+    apply_cli_overrides,
     load_dataset_settings,
     newest_run_record,
+    parse_gpu,
     record_filename,
     save_dataset_settings,
     validate_resume_change,
@@ -26,6 +28,7 @@ from exocat.data.cache import FrameCache, estimate_cache_bytes
 from exocat.data.dataset import CropLoader, DatasetScan
 from exocat.errors import ConfigError, DataError, DatasetError, ExoCatError
 from exocat.events import ErrorEvent, RunFinished
+from exocat.gpu import device_label
 from exocat.models.wrapper import ModelSpec
 from exocat.training import checkpoint, dist
 from exocat.training.auto import resolve_auto
@@ -275,12 +278,17 @@ def train_dataset(
     emit: Emitter | None = None,
     stop_event: threading.Event | None = None,
     rebuild_cache: bool = False,
+    physical_gpu: int | None = None,
 ) -> TrainResult:
     emitter = emit or _noop_emit
     stopper = stop_event or threading.Event()
     try:
         settings.validate()
-        ctx = dist.init_distributed(settings.device)
+        ctx = dist.init_distributed(
+            settings.device,
+            gpu=settings.gpu,
+            physical_gpu=physical_gpu,
+        )
         scan = _scan_dataset_coordinated(dataset, dataset_dir, settings, ctx)
         effective = settings
         auto_probe: dict[str, Any] = {}
@@ -318,8 +326,9 @@ def train_dataset(
             norm_in=scan.norm_in,
             norm_out=scan.norm_out,
             versions=checkpoint.collect_versions(),
-            device=ctx.device,
+            device=_device_kind(ctx.device),
             view_transform=view.label,
+            gpu=ctx.gpu,
         )
         if auto_probe:
             record.extra["probe"] = auto_probe
@@ -378,14 +387,19 @@ def _resume_validate(
     epochs: int | None,
     checkpoint_interval: int | None,
     current_epoch: int,
+    gpu: int | str | None = None,
 ) -> Settings:
-    new_epochs = int(epochs) if epochs is not None else record.settings.epochs
-    new_interval = (
-        int(checkpoint_interval)
-        if checkpoint_interval is not None
-        else record.settings.checkpoint_interval
-    )
-    candidate = replace(record.settings, epochs=new_epochs, checkpoint_interval=new_interval)
+    overrides: dict[str, Any] = {
+        "epochs": int(epochs) if epochs is not None else record.settings.epochs,
+        "checkpoint_interval": (
+            int(checkpoint_interval)
+            if checkpoint_interval is not None
+            else record.settings.checkpoint_interval
+        ),
+    }
+    if gpu is not None:
+        overrides["gpu"] = gpu
+    candidate = apply_cli_overrides(record.settings, overrides)
     return validate_resume_change(record.settings, candidate, current_epoch)
 
 
@@ -397,8 +411,9 @@ def _prepare_resume_scan(
     epochs: int | None,
     checkpoint_interval: int | None,
     ctx: dist.DistContext,
+    gpu: int | str | None = None,
 ) -> tuple[Settings, DatasetScan]:
-    settings = _resume_validate(record, epochs, checkpoint_interval, restored_epoch)
+    settings = _resume_validate(record, epochs, checkpoint_interval, restored_epoch, gpu)
     scan = _scan_dataset_coordinated(dataset, dataset_dir, settings, ctx)
     if scan.channels_in != record.channels_in or scan.channels_out != record.channels_out:
         raise DatasetError(
@@ -419,9 +434,11 @@ def resume_dataset(
     *,
     epochs: int | None = None,
     checkpoint_interval: int | None = None,
+    gpu: int | str | None = None,
     emit: Emitter | None = None,
     stop_event: threading.Event | None = None,
     rebuild_cache: bool = False,
+    physical_gpu: int | None = None,
 ) -> TrainResult:
     emitter = emit or _noop_emit
     stopper = stop_event or threading.Event()
@@ -448,7 +465,15 @@ def resume_dataset(
             ),
             emitter,
         )
-    ctx = dist.init_distributed(record.settings.device)
+    try:
+        requested_gpu = record.settings.gpu if gpu is None else parse_gpu(gpu)
+        ctx = dist.init_distributed(
+            record.settings.device,
+            gpu=requested_gpu,
+            physical_gpu=physical_gpu,
+        )
+    except ExoCatError as exc:
+        return _early_failure(dataset, exc, emitter)
     try:
         restored = checkpoint.restore_checkpoint(pair[0], device=ctx.device)
         settings, scan = _prepare_resume_scan(
@@ -459,10 +484,13 @@ def resume_dataset(
             epochs,
             checkpoint_interval,
             ctx,
+            requested_gpu,
         )
-        record.record_resume(settings.epochs, settings.checkpoint_interval)
+        record.record_resume(settings.epochs, settings.checkpoint_interval, new_gpu=settings.gpu)
         record.status = "running"
         record.settings = settings
+        record.device = _device_kind(ctx.device)
+        record.gpu = ctx.gpu
         if dist.is_main(ctx):
             record.save(record_path)
             saved = load_dataset_settings(dataset_dir)
@@ -471,6 +499,7 @@ def resume_dataset(
                     saved,
                     epochs=settings.epochs,
                     checkpoint_interval=settings.checkpoint_interval,
+                    gpu=settings.gpu,
                 )
                 if saved is not None
                 else settings
@@ -518,6 +547,7 @@ def resume_dataset(
             started=time.monotonic(),
         )
         try:
+            _log(session, "device", device_label(record.device, record.gpu))
             _log(
                 session,
                 "resume",

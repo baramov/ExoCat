@@ -45,6 +45,7 @@ from exocat.events import (
     WarningEvent,
     format_log_lines,
 )
+from exocat.gpu import device_label
 from exocat.models.wrapper import ModelSpec
 from exocat.training import checkpoint, dist
 from exocat.training.auto import is_oom_error, reduce_batch
@@ -839,6 +840,13 @@ def _emit_initial_events(
     warnings: list[str],
     moved_count: int,
 ) -> None:
+    _emit_event(
+        session,
+        LogEvent(
+            tag="device",
+            message=device_label(session.record.device, session.record.gpu),
+        ),
+    )
     _emit_event(
         session,
         DatasetScanned(

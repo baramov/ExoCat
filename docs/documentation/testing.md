@@ -19,14 +19,18 @@ uv run pytest -q -m "not slow and not gpu and not model_eval and not nuke"
 
 ## Suites
 
-- `tests/unit/`: contract/name parsing, config/run-record validation, settings overrides, events and
-  log formatting, shot discovery/move/pairing, EXR read/write/crop, stats/nice rounding, augment,
-  cache invalidation, model sizes/wrapper math, losses, metrics, checkpoint roundtrip, auto probe
-  logic, preview/view transform, dist helpers, plain reporter, inspect, TUI mockups, launchers.
+- `tests/unit/`: contract/name parsing, config/run-record validation, settings overrides, GPU
+  detection/global config/toggle/intersection, events and log formatting, shot discovery/move/
+  pairing, EXR read/write/crop, stats/nice rounding, augment, cache invalidation, model sizes/
+  wrapper math, losses, metrics, checkpoint roundtrip, auto probe logic, preview/view transform,
+  dist helpers, plain reporter, inspect, TUI mockups (including GPU selection and SETUP/RESUME gpu
+  fields), launchers.
 - `tests/pipeline/`: export in torch 2.7.1 with light check, training loop (checkpoints, last epoch,
   soft stop, resume, cache, EMA, OOM batch reduction), CLI (doctor, inspect, train, resume, failed
-  dataset summary, JSON mode), predict, verify gates, Textual TUI flows (navigation, setup editing,
-  settings persistence and reset, immediate quit, end-to-end training done screen, previews, resume screen, soft stop), DDP
+  dataset summary, JSON mode, `--gpu` acceptance/rejection and resume GPU persistence), predict,
+  verify gates, Textual TUI flows (navigation, setup editing including gpu cycling, GPU selection
+  screen/no-choice error, settings persistence and reset, immediate quit, end-to-end training done
+  screen, previews, resume screen including gpu field, soft stop), DDP
   two-process CPU gloo parity (`slow`), L-model forward (`slow`).
 - `tests_nuke/`: `test_nuke_parity.py` (marker `nuke`) trains a tiny fixture, runs `predict`, invokes
   `/Applications/Nuke17.0v4/.../Nuke17.0 -t run_inference_parity.py` to create a `.cat` via
@@ -66,5 +70,7 @@ the main project and export environment, runs ruff check/format and the default 
 - Real production datasets and real 4K training runs.
 - Full first-run provisioning on real Linux and Windows hosts; launcher logic is covered by unit
   tests and the Windows batch script is content-checked only.
+- Real multi-GPU CUDA scheduling and execution (hosts without CUDA; scheduler/device logic is
+  covered with fake slots and monkeypatched CUDA checks).
 - Nuke GPU/fp16 inference path.
 - Gatekeeper and SmartScreen prompts on downloaded archives.

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 
+from exocat.errors import ConfigError
 from exocat.training import auto
 
 
@@ -18,6 +19,7 @@ class DistContext:
     local_rank: int = 0
     device: str = "cpu"
     initialized: bool = False
+    gpu: int | None = None
 
 
 def is_torchrun_env(env: dict[str, str] | None = None) -> bool:
@@ -29,18 +31,46 @@ def is_torchrun_env(env: dict[str, str] | None = None) -> bool:
     return world_size > 1 and "RANK" in source
 
 
-def init_distributed(requested_device: str) -> DistContext:
+def _single_cuda_context(gpu: int | str, physical_gpu: int | None) -> DistContext:
+    if physical_gpu is not None:
+        if not isinstance(physical_gpu, int) or isinstance(physical_gpu, bool) or physical_gpu < 0:
+            raise ConfigError("physical gpu must be a non-negative integer")
+        return DistContext(device="cuda:0", gpu=physical_gpu)
+    if gpu == "auto":
+        try:
+            current = int(torch.cuda.current_device())
+        except Exception:
+            current = 0
+        return DistContext(device="cuda", gpu=current)
+    if not isinstance(gpu, int) or isinstance(gpu, bool) or gpu < 0:
+        raise ConfigError("gpu must be 'auto' or a non-negative integer")
+    count = int(torch.cuda.device_count())
+    if gpu >= count:
+        raise ConfigError(f"GPU {gpu} is not available (found {count} CUDA GPU(s))")
+    return DistContext(device=f"cuda:{gpu}", gpu=gpu)
+
+
+def init_distributed(
+    requested_device: str,
+    gpu: int | str = "auto",
+    physical_gpu: int | None = None,
+) -> DistContext:
     if not is_torchrun_env():
-        return DistContext(device=auto.resolve_device(requested_device), initialized=False)
+        device = auto.resolve_device(requested_device)
+        if torch.device(device).type == "cuda":
+            return _single_cuda_context(gpu, physical_gpu)
+        return DistContext(device=device, initialized=False)
     world_size = int(os.environ["WORLD_SIZE"])
     rank = int(os.environ.get("RANK", "0"))
     local_rank = int(os.environ.get("LOCAL_RANK", "0"))
     if torch.cuda.is_available():
         backend = "nccl"
         device = f"cuda:{local_rank}"
+        physical = local_rank
     else:
         backend = "gloo"
         device = "cpu"
+        physical = None
     if not torch.distributed.is_initialized():
         torch.distributed.init_process_group(backend=backend, rank=rank, world_size=world_size)
     return DistContext(
@@ -49,6 +79,7 @@ def init_distributed(requested_device: str) -> DistContext:
         local_rank=local_rank,
         device=device,
         initialized=True,
+        gpu=physical,
     )
 
 

@@ -10,6 +10,7 @@ the TUI through a queue.
 ```mermaid
 flowchart TD
     CLI[exocat.cli] --> CFG[config.Settings / RunRecord]
+    CLI --> GPU[gpu detection / .exocat.json]
     CLI --> DATA[data.shots / exr / stats / dataset / cache / augment]
     CLI --> TRN[training.loop]
     CLI --> PRED[predict]
@@ -27,6 +28,7 @@ flowchart TD
     CLI --> UI1[ui.plain]
     TUI[ui.tui.app + widgets + ui.logo] --> EV
     TUI --> TRN
+    TUI --> GPU
     DATA --> OIIO[(OpenImageIO)]
 ```
 
@@ -34,6 +36,7 @@ flowchart TD
 |---|---|
 | [`src/exocat/contract.py`](../../src/exocat/contract.py) | File-name markers, channel classification, symlog math, timestamp format. |
 | [`src/exocat/config.py`](../../src/exocat/config.py) | `Settings`, validation, CLI overrides, `RunRecord` JSON persistence and resume validation. |
+| [`src/exocat/gpu.py`](../../src/exocat/gpu.py) | CUDA GPU detection, global enabled-GPU list in `_work/.exocat.json`, toggle/intersection helpers, device labels. |
 | [`src/exocat/errors.py`](../../src/exocat/errors.py) | Typed errors with optional hint and structured `to_dict()`. |
 | [`src/exocat/events.py`](../../src/exocat/events.py) | Typed event dataclasses, JSON serialisation and fixed-column log formatting. |
 | [`src/exocat/data/shots.py`](../../src/exocat/data/shots.py) | Dataset folder discovery, `input/` move with collision checks, frame pairing and duplicates. |

@@ -86,8 +86,12 @@ Each dataset has its own settings, selected on the TUI run setup screen:
   otherwise defaults; every edit is saved there immediately and survives quitting/restarting;
   datasets differing from defaults show `*`;
 * the form covers epochs, checkpoint interval, model size, batch size, crop size, loss domain,
-  symlog b, perceptual loss, EMA, resolution stages, cache, augmentations, seed and device;
-* settings are locked while a run is active; resume edits only epoch count and checkpoint interval.
+  symlog b, perceptual loss, EMA, resolution stages, cache, augmentations, seed, device and gpu;
+* on machines with several CUDA GPUs, `/selectgpu` chooses which GPUs are enabled (the enabled list
+  is remembered in `_work/`); per-dataset `gpu` can be `auto` or a GPU index and is ignored on
+  CPU/MPS;
+* settings are locked while a run is active; resume edits only epoch count, checkpoint interval and
+  gpu.
 
 Everything is equivalent on the command line; flags override the settings of every dataset the
 command trains and are saved as their current settings:
@@ -110,12 +114,13 @@ command trains and are saved as their current settings:
 | `--augmentations/--no-augmentations` | on | flips, 90° rotation, exposure ±1 stop |
 | `--seed N` | `1337` | random seed |
 | `--device auto\|cpu\|mps\|cuda` | `auto` | training device |
+| `--gpu auto\|N` | `auto` | CUDA GPU index (ignored on CPU/MPS) |
 | `--quality-threshold DB` | unset | PSNR warning threshold (does not block) |
 | `--residual/--no-residual` | on | residual learning when input/output channel sets match |
 | `--channel-class NAME=CLASS` | defaults | override channel class (colour/matte/data) |
 
 Plus `train --only <dataset>`, `--rebuild-cache` on train/resume, and for `resume` only `--epochs`,
-`--checkpoint-interval` and `--rebuild-cache`.
+`--checkpoint-interval`, `--gpu` and `--rebuild-cache`.
 
 The current settings of each dataset live in `_work/<dataset>/settings.json`; the effective settings
 of each run are also written to its run record in `<dataset>/output/` when the run starts.
@@ -127,7 +132,7 @@ exocat doctor
 exocat inspect
 exocat train
 exocat train --only <dataset>
-exocat resume <dataset> [--epochs N] [--checkpoint-interval N]
+exocat resume <dataset> [--epochs N] [--checkpoint-interval N] [--gpu auto|N]
 exocat predict <dataset>
 exocat verify <dataset>
 ```
@@ -145,7 +150,8 @@ dashboard (log pane, progress, datasets panel, hardware), done table, error box,
 help overlay. Keys: `ctrl+c`, `ctrl+p` command palette, `ctrl+l` log, `tab` next panel, `ctrl+a`
 copy settings, `ctrl+r` reset setup settings / resume on done, `↑↓`, `enter`, `esc`, `?`, `q`. Slash
 commands: `/inspect`, `/train`, `/resume <dataset>`, `/predict <dataset>`, `/verify <dataset>`,
-`/stop`, `/preview`, `/help`, `/quit`. Mouse is not supported. All interface text is English.
+`/selectgpu`, `/stop`, `/preview`, `/help`, `/quit`. Mouse is not supported. All interface text is
+English.
 
 ---
 
@@ -171,8 +177,8 @@ commands: `/inspect`, `/train`, `/resume <dataset>`, `/predict <dataset>`, `/ver
 * The perceptual loss needs VGG16 weights supplied by the user and is off by default; weights are
   not shipped and not embedded in `.pt`. In the TUI the option can only be toggled; the weights path
   is set with `--perceptual-weights` or in saved settings.
-* Resume allows only epoch count and checkpoint interval changes; changing other settings requires
-  a new run.
+* Resume allows only epoch count, checkpoint interval and GPU changes; changing other settings
+  requires a new run.
 * Quality threshold does not block training; it only warns.
 * Reproducibility is bit-exact on CPU only; GPU results may vary slightly between runs.
 

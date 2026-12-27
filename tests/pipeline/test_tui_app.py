@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from exocat import gpu
 from exocat.config import RunRecord, Settings, load_dataset_settings
 from exocat.data import exr
 from exocat.ui.tui.app import Canvas, ExoCatApp
@@ -241,12 +242,22 @@ def test_tui_training_done_and_resume_screen():
             metrics_files = list((dataset / "output").glob("metrics_*.csv"))
             last_row = metrics_files[0].read_text().strip().splitlines()[-1].split(",")
             assert app.state.done.rows[0].psnr == pytest.approx(float(last_row[3]), abs=1e-2)
+            app.state.gpu_infos = [
+                gpu.GpuInfo(0, "GPU A", 24.0),
+                gpu.GpuInfo(1, "GPU B", 24.0),
+            ]
             await pilot.press("ctrl+r")
             await pilot.pause(0.2)
             assert type(app.screen).__name__ == "ResumeScreen"
             resume_lines = app.screen.query_one(Canvas).plain_lines
             assert any("RESUME" in line for line in resume_lines)
             assert any("locked by the run record:" in line for line in resume_lines)
+            assert any("gpu" in line for line in resume_lines)
+            await pilot.press("down", "down", "right")
+            await pilot.pause(0.1)
+            assert app.state.resume is not None
+            assert app.state.resume.field_index == 2
+            assert app.state.resume.new_gpu == 0
             await pilot.press("escape")
             await pilot.pause(0.1)
             assert type(app.screen).__name__ == "DoneScreen"
@@ -364,6 +375,108 @@ def test_setup_digit_entry_and_crop_size_steps():
             assert saved.crop_size == 256
             await pilot.press("escape")
             await pilot.pause(0.1)
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
+
+
+def test_tui_setup_gpu_field_persists_and_cycles_detected_gpus():
+    async def scenario():
+        root = make_workdir()
+        create_dataset(root, "shot01")
+        app = ExoCatApp(work_dir=root / "_work")
+        app.state.gpu_infos = [
+            gpu.GpuInfo(0, "GPU A", 24.0),
+            gpu.GpuInfo(1, "GPU B", 24.0),
+        ]
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await pilot.press(*list("/train"), "enter")
+            await pilot.pause(0.2)
+            rows = app.state.setup_rows
+            await pilot.press("tab", "left")
+            await pilot.pause(0.1)
+            assert app.state.setup_field == 14
+            assert rows[0].settings.gpu == "auto"
+            await pilot.press("space")
+            await pilot.pause(0.1)
+            assert rows[0].settings.gpu == 0
+            assert load_dataset_settings(root / "_work" / "shot01").gpu == 0
+            await pilot.press("space")
+            await pilot.pause(0.1)
+            assert rows[0].settings.gpu == 1
+            assert load_dataset_settings(root / "_work" / "shot01").gpu == 1
+            await pilot.press("space")
+            await pilot.pause(0.1)
+            assert rows[0].settings.gpu == "auto"
+            await pilot.press("space")
+            await pilot.pause(0.1)
+            lines = "\n".join(app.screen.query_one(Canvas).plain_lines)
+            assert "gpu               [0]" in lines
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
+
+
+def test_tui_selectgpu_screen_reports_no_choice_and_saves_toggle():
+    async def scenario():
+        root = make_workdir()
+        app = ExoCatApp(work_dir=root / "_work")
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await pilot.press(*list("/selectgpu"), "enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "ErrorScreen"
+            lines = app.screen.query_one(Canvas).plain_lines
+            assert any("no GPU selection available" in line for line in lines)
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "StartScreen"
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+        app = ExoCatApp(work_dir=root / "_work")
+        app.state.gpu_infos = [
+            gpu.GpuInfo(0, "GPU A", 24.0),
+            gpu.GpuInfo(1, "GPU B", 48.0),
+        ]
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await pilot.press(*list("/selectgpu"), "enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "GpuSelectScreen"
+            lines = app.screen.query_one(Canvas).plain_lines
+            assert any("SELECT GPU" in line and "2 of 2 enabled" in line for line in lines)
+            assert any("GPU 1" in line and "48 GB" in line for line in lines)
+            await pilot.press("space")
+            await pilot.pause(0.1)
+            assert app.state.gpu_select is not None
+            assert [entry.enabled for entry in app.state.gpu_select.entries] == [False, True]
+            await pilot.press("down", "space")
+            await pilot.pause(0.1)
+            assert [entry.enabled for entry in app.state.gpu_select.entries] == [False, True]
+            await pilot.press("escape")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "StartScreen"
+            assert gpu.load_enabled_gpus(root / "_work", [0, 1]) == [1]
+            await pilot.press(*list("/selectgpu"), "enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "GpuSelectScreen"
+            assert [entry.enabled for entry in app.state.gpu_select.entries] == [False, True]
+            await pilot.press("space")
+            await pilot.pause(0.1)
+            assert [entry.enabled for entry in app.state.gpu_select.entries] == [True, True]
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "StartScreen"
+            assert gpu.load_enabled_gpus(root / "_work", [0, 1]) == [0, 1]
             await pilot.press("q")
             await pilot.pause(0.1)
         assert app.return_code == 0

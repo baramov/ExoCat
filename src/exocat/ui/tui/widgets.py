@@ -55,8 +55,24 @@ class ResumeState:
     old_settings: Settings
     new_epochs: int
     new_interval: int
+    new_gpu: int | str = "auto"
     field_index: int = 0
     input_text: str = ""
+    ascii_mode: bool = False
+
+
+@dataclass
+class GpuEntry:
+    index: int
+    name: str
+    memory_gb: float = 0.0
+    enabled: bool = True
+
+
+@dataclass
+class GpuSelectState:
+    entries: list[GpuEntry]
+    selected: int = 0
     ascii_mode: bool = False
 
 
@@ -405,7 +421,7 @@ def _setup_form(state: SetupState, g: dict[str, str]) -> list[str]:
         _form_row(
             ("augmentations", value(12, _on_off(s.augmentations))),
             ("device", value(13, device)),
-            None,
+            ("gpu", value(14, str(s.gpu))),
         )
     )
     lines.append(f"    flip 0.5 {sep} rot90 0.5 {sep} exposure {plus_minus}1 stop 0.5")
@@ -460,6 +476,10 @@ def render_resume(state: ResumeState, *, width: int = 92) -> list[str]:
     if state.new_epochs != old.epochs:
         lines[0] += f"   (was {old.epochs})"
     lines.append(f"  {'checkpoint every':<17} {state.new_interval}")
+    gpu_line = f"  {'gpu':<17} {state.new_gpu}"
+    if state.new_gpu != old.gpu:
+        gpu_line += f"   (was {old.gpu})"
+    lines.append(gpu_line)
     lines.append("")
     lines.append("  locked by the run record:")
     loss_label = f"{old.loss_domain} L1"
@@ -478,6 +498,41 @@ def render_resume(state: ResumeState, *, width: int = 92) -> list[str]:
         lines,
         footer_left=f"enter resume {sep} esc cancel",
     )
+
+
+def _format_memory_gb(value: float) -> str:
+    if value >= 10:
+        return f"{value:.0f} GB"
+    return f"{value:.1f} GB"
+
+
+def render_gpu_select(state: GpuSelectState, *, width: int = 92) -> list[str]:
+    inner_width = max(20, width - 4)
+    g = _g(state.ascii_mode)
+    ellipsis = _ellipsis(state.ascii_mode)
+    total = len(state.entries)
+    enabled_count = sum(1 for entry in state.entries if entry.enabled)
+    start, end = _visible_window(total, state.selected)
+    range_text = _range_label(start, end, total, state.ascii_mode)
+    body = [_list_header("GPUS", range_text, inner_width)]
+    for offset, entry in enumerate(state.entries[start:end]):
+        index = start + offset
+        marker = g["selected"] if index == state.selected else " "
+        check = g["done"] if entry.enabled else g["queued"]
+        status = "enabled" if entry.enabled else "disabled"
+        prefix = f"{marker} {check} {pad_cell(f'GPU {entry.index}', 8)} "
+        memory = pad_cell(_format_memory_gb(entry.memory_gb), 8, align="right")
+        suffix = f"{memory} {pad_cell(status, 8)}"
+        name_width = max(8, inner_width - cell_len(prefix) - cell_len(suffix) - 1)
+        line = prefix + fit_middle(entry.name, name_width, ellipsis=ellipsis) + " " + suffix
+        body.append(line)
+    body.append("")
+    body.append("at least one GPU stays enabled")
+    body.append("")
+    sep = g["separator"]
+    title = f"SELECT GPU {sep} {enabled_count} of {total} enabled"
+    footer = f"↑↓ select {sep} space toggle {sep} enter/esc save and back"
+    return _boxed(width, f"exocat ─ {title}", body, footer_left=footer)
 
 
 def _channels_short(channels: list[str], width: int, ellipsis: str) -> str:
@@ -1026,6 +1081,7 @@ HELP_COMMANDS = [
     "/resume <dataset>",
     "/predict <dataset>",
     "/verify <dataset>",
+    "/selectgpu",
     "/preview",
     "/quit",
 ]

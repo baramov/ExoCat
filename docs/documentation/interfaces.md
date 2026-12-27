@@ -32,15 +32,17 @@ All setting fields in [data-model.md](data-model.md#settings) have matching flag
 `--epochs`, `--checkpoint-interval`, `--metrics-interval`, `--model-size`, `--batch-size`, `--crop-size`, `--loss-domain`,
 `--symlog-b`, `--perceptual-loss/--no-perceptual-loss`, `--perceptual-weights`, `--ema/--no-ema`,
 `--resolution-stages/--no-resolution-stages`, `--cache/--no-cache`,
-`--augmentations/--no-augmentations`, `--seed`, `--device`, `--quality-threshold`,
+`--augmentations/--no-augmentations`, `--seed`, `--device`, `--gpu auto|N`, `--quality-threshold`,
 `--residual/--no-residual`, and repeatable `--channel-class NAME=CLASS`. Also `--only DATASET` and
 `--rebuild-cache`.
 
 Base settings for each dataset are taken from `_work/<dataset>/settings.json` if it exists, otherwise
 from its newest run record if one exists, otherwise from `Settings()` defaults; explicit CLI flags
 override the corresponding fields for every dataset trained by the command. Training writes the
-requested settings to `settings.json` (and resume updates `epochs`/`checkpoint_interval` there). `resume` accepts only `--epochs`, `--checkpoint-interval` and `--rebuild-cache`; any
-other setting is locked by the run record.
+requested settings to `settings.json` (and resume updates `epochs`/`checkpoint_interval`/`gpu`
+there). `resume` accepts only `--epochs`, `--checkpoint-interval`, `--gpu auto|N` and
+`--rebuild-cache`; any other setting is locked by the run record. `gpu` is accepted and ignored when
+the effective device is CPU or MPS.
 
 ### Exit codes and signals
 
@@ -85,9 +87,9 @@ the plain reporter passes terminal width, and the training log file uses width 8
 Implemented in [`ui/tui/app.py`](../../src/exocat/ui/tui/app.py) with pure renderers in
 [`ui/tui/widgets.py`](../../src/exocat/ui/tui/widgets.py); layouts are verified at fixed column widths.
 
-- **Layout:** start screen with logo and idle line; run setup; resume form; inspect table; training
-  dashboard (log pane, six-row progress/datasets panel, input line, footer); done table; error box;
-  previews list; verify/predict log screen; help overlay.
+- **Layout:** start screen with logo and idle line; run setup; resume form; GPU selection screen;
+  inspect table; training dashboard (log pane, six-row progress/datasets panel, input line, footer);
+  done table; error box; previews list; verify/predict log screen; help overlay.
 - **Width:** full layout is designed at 92 columns; narrower terminals drop table columns in order
   `SIZE`, `TEST`, `MODEL`, `DTYPE`; every screen fits 80, 92 and 120 columns without overflow.
 - **Keys:** `ctrl+c` soft-stops a run or exits when idle (second press exits hard), `ctrl+p` opens
@@ -96,18 +98,26 @@ Implemented in [`ui/tui/app.py`](../../src/exocat/ui/tui/app.py) with pure rende
   dataset settings to defaults and opens resume on the done screen, `↑↓` navigate, `enter`
   confirms/starts/executes input, `esc` cancels/backs/closes help, `?` help, `q` quits immediately.
 - **Slash commands:** `/inspect`, `/train`, `/resume <dataset>`, `/predict <dataset>`,
-  `/verify <dataset>`, `/stop`, `/preview`, `/help`, `/quit`. `/predict` and `/verify` also work
-  without a dataset argument from the command palette, using the last dataset.
+  `/verify <dataset>`, `/selectgpu`, `/stop`, `/preview`, `/help`, `/quit`. `/predict` and `/verify`
+  also work without a dataset argument from the command palette, using the last dataset.
+  `/selectgpu` opens the GPU selection screen only when more than one CUDA GPU is detected; on
+  MPS/single/no GPU it reports `no GPU selection available`. The command is also available from the
+  command palette and help overlay.
+- **GPU selection screen:** lists CUDA GPU index, name and memory with enabled/disabled state;
+  `↑↓` select, `space` toggles (the last enabled GPU stays enabled), `enter`/`esc` save the enabled
+  list to `_work/.exocat.json` and return.
 - **Run setup form fields (in navigation order):** `epochs`, `model size`, `perceptual loss`,
   `checkpoint every`, `batch size`, `EMA`, `crop size`, `loss domain`, `resolution stages`, `seed`,
-  `symlog b`, `cache`, `augmentations`, `device`. `↑↓` always select a dataset (also while the form
-  is focused); `tab` moves between the list and the form; in the form `←→` select a field and
-  `space`/`+`/`-` cycle, toggle or step the value; digits edit numeric values and `.` is accepted for `symlog b`; `crop size` steps through `32, 64, 128, 256, 512, 1024`; `ctrl+a`
-  copies selected settings to all rows; `ctrl+r` resets the selected row to defaults; settings are
-  saved to `_work/<dataset>/settings.json` immediately on each change, so they persist across
-  restarts (rows differing from defaults show `*`); settings are locked while a run is active.
-- **Resume form:** only `epochs` and `checkpoint interval` are editable; all other settings are shown
-  as locked from the run record.
+  `symlog b`, `cache`, `augmentations`, `device`, `gpu`. `↑↓` always select a dataset (also while the
+  form is focused); `tab` moves between the list and the form; in the form `←→` select a field and
+  `space`/`+`/`-` cycle, toggle or step the value; digits edit numeric values and `.` is accepted for `symlog b`; `crop size` steps through `32, 64, 128, 256, 512, 1024`; `gpu` cycles through
+  `auto` and detected CUDA GPU indices (or only `auto` on machines without CUDA); `ctrl+a` copies
+  selected settings to all rows; `ctrl+r` resets the selected row to defaults; settings are saved to
+  `_work/<dataset>/settings.json` immediately on each change, so they persist across restarts (rows
+  differing from defaults show `*`); settings are locked while a run is active.
+- **Resume form:** only `epochs`, `checkpoint interval` and `gpu` are editable; all other settings
+  are shown as locked from the run record. `↑↓` switches fields; `←→` changes epochs/interval or
+  cycles GPU choices; digits edit epochs/interval.
 
 ## Model export contract (`.pt`)
 

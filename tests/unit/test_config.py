@@ -31,6 +31,7 @@ def test_settings_defaults_match_plan():
     assert s.augmentations is True
     assert s.seed == 1337
     assert s.device == "auto"
+    assert s.gpu == "auto"
     assert s.quality_threshold is None
     assert s.residual is True
     assert s.channel_classes == {}
@@ -65,6 +66,12 @@ def test_settings_validation_rejects_bad_values():
     with pytest.raises(ConfigError):
         Settings(device="tpu").validate()
     with pytest.raises(ConfigError):
+        Settings(gpu=-1).validate()
+    with pytest.raises(ConfigError):
+        Settings(gpu="first").validate()
+    with pytest.raises(ConfigError):
+        Settings(gpu=True).validate()
+    with pytest.raises(ConfigError):
         Settings(seed=-1).validate()
     with pytest.raises(ConfigError):
         Settings(channel_classes={"A": "unknown"}).validate()
@@ -76,6 +83,18 @@ def test_settings_accepts_explicit_batch_size():
     s = Settings(batch_size=1)
     s.validate()
     assert s.batch_size == 1
+
+
+def test_settings_gpu_roundtrip_and_overrides():
+    s = Settings(gpu=2)
+    s.validate()
+    assert Settings.from_dict(s.to_dict()).gpu == 2
+    assert apply_cli_overrides(Settings(), {"gpu": "0"}).gpu == 0
+    assert apply_cli_overrides(Settings(gpu=1), {"gpu": "auto"}).gpu == "auto"
+    with pytest.raises(ConfigError):
+        apply_cli_overrides(Settings(), {"gpu": "first"})
+    with pytest.raises(ConfigError):
+        apply_cli_overrides(Settings(), {"gpu": "-1"})
 
 
 def test_apply_cli_overrides_only_changes_given_flags():
@@ -98,14 +117,20 @@ def test_apply_cli_overrides_rejects_unknown_and_bad_types():
         apply_cli_overrides(Settings(), {"ema": "maybe"})
 
 
-def test_validate_resume_change_allows_only_epochs_and_interval():
-    current = Settings(epochs=10, checkpoint_interval=5, seed=7)
-    resume = Settings(epochs=20, checkpoint_interval=10, seed=7)
+def test_validate_resume_change_allows_epochs_interval_and_gpu():
+    current = Settings(epochs=10, checkpoint_interval=5, seed=7, gpu=0)
+    resume = Settings(epochs=20, checkpoint_interval=10, seed=7, gpu=1)
     assert validate_resume_change(current, resume, current_epoch=6) == resume
     with pytest.raises(ConfigError):
         validate_resume_change(current, resume, current_epoch=20)
     with pytest.raises(ConfigError):
         validate_resume_change(current, Settings(epochs=20, checkpoint_interval=5, seed=8), 6)
+    with pytest.raises(ConfigError):
+        validate_resume_change(
+            current,
+            Settings(epochs=20, checkpoint_interval=5, device="cpu"),
+            6,
+        )
 
 
 def test_run_record_roundtrip_and_resume_history(tmp_path):
@@ -120,25 +145,55 @@ def test_run_record_roundtrip_and_resume_history(tmp_path):
         versions={"exocat": "1.0.0", "torch": "2.16.0"},
         device="mps",
         view_transform="symlog_srgb",
+        gpu=1,
     )
     path = tmp_path / "shot01_20261226_183520.json"
     record.save(path)
     loaded = RunRecord.load(path)
     assert loaded.dataset == "shot01"
     assert loaded.settings == Settings()
+    assert loaded.gpu == 1
     assert loaded.channels_in == ["R", "G", "B"]
     assert loaded.norm_out["A"] == 1.0
     assert loaded.versions["torch"] == "2.16.0"
     assert loaded.resume_history == []
 
-    loaded.record_resume(new_epochs=800, new_interval=100)
+    loaded.record_resume(new_epochs=800, new_interval=100, new_gpu=2)
     loaded.save(path)
     again = RunRecord.load(path)
     assert again.settings.epochs == 800
     assert again.settings.checkpoint_interval == 100
+    assert again.settings.gpu == 2
     assert len(again.resume_history) == 1
     assert again.resume_history[0]["epochs"] == {"from": 500, "to": 800}
     assert again.resume_history[0]["checkpoint_interval"] == {"from": 50, "to": 100}
+    assert again.resume_history[0]["gpu"] == {"from": "auto", "to": 2}
+
+
+def test_old_settings_and_records_without_gpu_default_to_auto(tmp_path):
+    dataset = tmp_path / "shot01"
+    dataset.mkdir()
+    old_settings = Settings().to_dict()
+    old_settings.pop("gpu")
+    import json
+
+    (dataset / "settings.json").write_text(json.dumps(old_settings), encoding="utf-8")
+    loaded = load_dataset_settings(dataset)
+    assert loaded is not None and loaded.gpu == "auto"
+    record = RunRecord.create(
+        dataset="shot01",
+        suffix="20261226_183520",
+        settings=Settings(),
+        channels_in=["R", "G", "B"],
+        channels_out=["R", "G", "B", "A"],
+        norm_in={"R": 1.0},
+        norm_out={"R": 1.0},
+        versions={"exocat": "1.0.0"},
+        device="cpu",
+        view_transform="symlog_srgb",
+    ).to_dict()
+    record.pop("gpu")
+    assert RunRecord.from_dict(record).gpu is None
 
 
 def test_run_suffix_counter_avoids_overwrite(tmp_path):

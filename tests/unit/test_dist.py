@@ -29,6 +29,51 @@ def test_init_distributed_without_torchrun_returns_single_process(monkeypatch):
     dist.cleanup(ctx)
 
 
+def test_init_distributed_ignores_gpu_for_cpu(monkeypatch):
+    import torch
+
+    monkeypatch.delenv("WORLD_SIZE", raising=False)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    ctx = dist.init_distributed("cpu", gpu=2)
+    assert ctx.device == "cpu"
+    assert ctx.gpu is None
+
+
+def test_init_distributed_selects_explicit_and_auto_cuda_gpu(monkeypatch):
+    import torch
+
+    from exocat.errors import ConfigError
+
+    monkeypatch.delenv("WORLD_SIZE", raising=False)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "device_count", lambda: 2)
+    monkeypatch.setattr(torch.cuda, "current_device", lambda: 0)
+    explicit = dist.init_distributed("cuda", gpu=1)
+    assert explicit.device == "cuda:1"
+    assert explicit.gpu == 1
+    auto = dist.init_distributed("auto", gpu="auto")
+    assert auto.device == "cuda"
+    assert auto.gpu == 0
+    masked = dist.init_distributed("cuda", gpu=1, physical_gpu=1)
+    assert masked.device == "cuda:0"
+    assert masked.gpu == 1
+    with pytest.raises(ConfigError, match="GPU 5 is not available"):
+        dist.init_distributed("cuda", gpu=5)
+    with pytest.raises(ConfigError):
+        dist.init_distributed("cuda", gpu=-1)
+
+
+def test_init_distributed_ignores_gpu_for_mps(monkeypatch):
+    import torch
+
+    monkeypatch.delenv("WORLD_SIZE", raising=False)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
+    ctx = dist.init_distributed("mps", gpu=1)
+    assert ctx.device == "mps"
+    assert ctx.gpu is None
+
+
 def test_shard_indices_are_disjoint_and_cover_all_items():
     shards = [dist.shard_indices(10, rank, 3) for rank in range(3)]
     flat = sorted(index for shard in shards for index in shard)

@@ -8,8 +8,9 @@ Known limits, v1 non-goals and technical constraints.
 - Custom model knobs (top-level attributes mapped to Nuke/CatFileCreator knobs).
 - Upscaling models.
 - Output clamping of matte channels (a `Clamp` node in Nuke is left to the user).
-- TensorBoard logging; gradient accumulation; a global configuration file (per-dataset settings are
-  stored in `_work/<dataset>/settings.json`).
+- TensorBoard logging; gradient accumulation; a general global configuration file (only the enabled
+  CUDA GPU list lives in `_work/.exocat.json`; per-dataset settings are stored in
+  `_work/<dataset>/settings.json`).
 - Tiled EXR writing for previews/cache reads (EXR output is scanline format via OpenImageIO).
 
 ## Full-frame inference memory and time
@@ -72,8 +73,8 @@ also run the model on full frames, so the same memory envelope applies there.
 
 - Datasets must fit the crop size; frames smaller than the crop are rejected rather than padded.
 - Result quality is not automatically gated: `quality_threshold` only warns.
-- Resume allows only epochs and checkpoint interval changes; changing batch/model/crop/seed requires a
-  new run. Changing dataset channels invalidates resume.
+- Resume allows only epochs, checkpoint interval and GPU changes; changing batch/model/crop/seed
+  requires a new run. Changing dataset channels invalidates resume.
 - Byte-level reproducibility is promised on CPU only; GPU/MPS training is deterministic per seed
   setup but not guaranteed bit-exact. Checkpoint state does not store RNG state; per-epoch plans are
   derived from seed+epoch so crops/augmentation for an epoch are reproducible, but optimizer

@@ -44,6 +44,8 @@ TRAIN_FLAGS = [
     "8",
     "--device",
     "cpu",
+    "--gpu",
+    "0",
     "--no-augmentations",
     "--no-resolution-stages",
     "--loss-domain",
@@ -101,17 +103,26 @@ def test_train_cli_only_and_resume(tmp_path, monkeypatch, capsys):
     record = RunRecord.load(records[0])
     assert record.settings.epochs == 1
     assert record.settings.device == "cpu"
+    assert record.settings.gpu == 0
+    assert record.gpu is None
     assert list(output.glob("model_epoch_00001_*.pt"))
 
-    code = cli.main(["resume", "shot01", "--epochs", "2", "--checkpoint-interval", "1"])
+    code = cli.main(
+        ["resume", "shot01", "--epochs", "2", "--checkpoint-interval", "1", "--gpu", "1"]
+    )
     out = capsys.readouterr().out
     assert code == 0, out
     assert "resume" in out
     assert "summary   1 done" in out
     record = RunRecord.load(records[0])
     assert record.settings.epochs == 2
-    assert len(record.resume_history) == 1
+    assert record.settings.gpu == 1
+    assert record.resume_history[0]["gpu"] == {"from": 0, "to": 1}
     assert list(output.glob("model_epoch_00002_*.pt"))
+    from exocat.config import load_dataset_settings
+
+    saved = load_dataset_settings(dataset)
+    assert saved is not None and saved.gpu == 1
 
 
 def test_train_cli_failed_dataset_reports_reason_and_nonzero_exit(tmp_path, monkeypatch, capsys):
@@ -171,6 +182,19 @@ def test_train_cli_rejects_invalid_settings(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert code == 1
     assert "perceptual loss needs a weights file path" in out
+
+
+def test_train_cli_rejects_invalid_gpu(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    create_dataset(tmp_path)
+    code = cli.main(["train", "--only", "shot01", "--gpu", "first", "--device", "cpu"])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "gpu must be" in out
+    code = cli.main(["train", "--only", "shot01", "--gpu=-1", "--device", "cpu"])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "non-negative integer" in out
 
 
 def test_train_cli_only_missing_dataset(tmp_path, monkeypatch, capsys):

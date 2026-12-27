@@ -40,6 +40,7 @@ class Settings:
     augmentations: bool = True
     seed: int = 1337
     device: str = "auto"
+    gpu: int | str = "auto"
     quality_threshold: float | None = None
     residual: bool = True
     channel_classes: dict[str, str] = field(default_factory=dict)
@@ -72,6 +73,10 @@ class Settings:
             "symlog b must be a positive number",
         )
         _check(self.device in DEVICES, f"device must be one of {DEVICES}")
+        _check(
+            self.gpu == "auto" or (_is_int(self.gpu) and int(self.gpu) >= 0),
+            "gpu must be 'auto' or a non-negative integer",
+        )
         _check(_is_int(self.seed) and self.seed >= 0, "seed must be a non-negative integer")
         _check(
             isinstance(self.channel_classes, dict)
@@ -150,11 +155,19 @@ def _parse_float(value: object, key: str, *, allow_none: bool = False) -> float 
     raise ConfigError(f"{key} must be a number")
 
 
+def parse_gpu(value: object) -> int | str:
+    if isinstance(value, str) and value.strip().lower() == "auto":
+        return "auto"
+    return _parse_int(value, "gpu")
+
+
 def _parse_value(key: str, value: object, current: Any) -> Any:
     if key == "batch_size":
         if isinstance(value, str) and value.strip().lower() == "auto":
             return "auto"
         return _parse_int(value, key)
+    if key == "gpu":
+        return parse_gpu(value)
     if isinstance(current, bool):
         return _parse_bool(value, key)
     if isinstance(current, int):
@@ -188,7 +201,7 @@ def validate_resume_change(current: Settings, new: Settings, current_epoch: int)
         new.epochs > current_epoch,
         f"new epoch count must be larger than the current epoch ({current_epoch})",
     )
-    locked = {f.name for f in fields(Settings)} - {"epochs", "checkpoint_interval"}
+    locked = {f.name for f in fields(Settings)} - {"epochs", "checkpoint_interval", "gpu"}
     for key in sorted(locked):
         _check(
             getattr(new, key) == getattr(current, key),
@@ -213,6 +226,7 @@ class RunRecord:
     versions: dict[str, str]
     device: str
     view_transform: str
+    gpu: int | None = None
     created: str = field(default_factory=_now_iso)
     updated: str = field(default_factory=_now_iso)
     status: str = "running"
@@ -234,6 +248,7 @@ class RunRecord:
         versions: dict[str, str],
         device: str,
         view_transform: str,
+        gpu: int | None = None,
     ) -> RunRecord:
         settings.validate()
         return cls(
@@ -247,6 +262,7 @@ class RunRecord:
             versions=dict(versions),
             device=device,
             view_transform=view_transform,
+            gpu=gpu,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -262,6 +278,7 @@ class RunRecord:
             "norm": {"in": dict(self.norm_in), "out": dict(self.norm_out)},
             "versions": dict(self.versions),
             "device": self.device,
+            "gpu": self.gpu,
             "view_transform": self.view_transform,
             "created": self.created,
             "updated": self.updated,
@@ -286,6 +303,11 @@ class RunRecord:
             versions=dict(data.get("versions", {})),
             device=data.get("device", "cpu"),
             view_transform=data.get("view_transform", "symlog_srgb"),
+            gpu=(
+                int(data["gpu"])
+                if isinstance(data.get("gpu"), int) and not isinstance(data.get("gpu"), bool)
+                else None
+            ),
             created=data.get("created", ""),
             updated=data.get("updated", ""),
             status=data.get("status", "running"),
@@ -301,6 +323,7 @@ class RunRecord:
             "norm",
             "versions",
             "device",
+            "gpu",
             "view_transform",
             "created",
             "updated",
@@ -320,7 +343,13 @@ class RunRecord:
     def load(cls, path: Path) -> RunRecord:
         return cls.from_dict(json.loads(path.read_text(encoding="utf-8")))
 
-    def record_resume(self, new_epochs: int, new_interval: int) -> None:
+    def record_resume(
+        self,
+        new_epochs: int,
+        new_interval: int,
+        new_gpu: int | str | None = None,
+    ) -> None:
+        gpu_value = self.settings.gpu if new_gpu is None else new_gpu
         self.resume_history.append(
             {
                 "time": _now_iso(),
@@ -329,9 +358,15 @@ class RunRecord:
                     "from": self.settings.checkpoint_interval,
                     "to": new_interval,
                 },
+                "gpu": {"from": self.settings.gpu, "to": gpu_value},
             }
         )
-        self.settings = replace(self.settings, epochs=new_epochs, checkpoint_interval=new_interval)
+        self.settings = replace(
+            self.settings,
+            epochs=new_epochs,
+            checkpoint_interval=new_interval,
+            gpu=gpu_value,
+        )
 
     @staticmethod
     def next_suffix(output_dir: Path, base: str) -> str:

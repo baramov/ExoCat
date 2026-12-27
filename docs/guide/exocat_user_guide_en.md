@@ -179,7 +179,7 @@ The `<ts>` label is the creation date and time in `YYYYMMDD_HHMMSS` format:
 
 ## 4. Settings
 
-Settings are configured **individually for each dataset** and are automatically saved to `_work/<dataset>/settings.json` on any change in the interface or when training is launched from the command line (`resume` updates only `epochs` and `checkpoint_interval` in this file).
+Settings are configured **individually for each dataset** and are automatically saved to `_work/<dataset>/settings.json` on any change in the interface or when training is launched from the command line (`resume` updates only `epochs`, `checkpoint_interval` and `gpu` in this file).
 
 When the **SETUP** screen opens, parameters are loaded from `settings.json`; if it does not exist yet, from the latest run record; and for a new dataset, default values are filled in. The selected dataset's settings can be reset to defaults with the `Ctrl + R` key.
 
@@ -203,6 +203,7 @@ Command-line flags on `train` override the corresponding parameters of the datas
 | `augmentations` | `--augmentations` / `--no-augmentations` | `true` | Random augmentations during training (flips, 90° rotations, exposure shifts). |
 | `seed` | `--seed N` | `1337` | Initial random number generator seed for reproducible crops. |
 | `device` | `--device auto\|cpu\|mps\|cuda` | `auto` | Computing device (`cuda` — NVIDIA, `mps` — Apple Silicon, `cpu` — processor). |
+| `gpu` | `--gpu auto\|N` | `auto` | CUDA GPU number (`auto` — choose automatically, or `0`, `1`, …). Ignored on `cpu` and `mps`. |
 | `quality_threshold` | `--quality-threshold DB` | not set | Minimum target PSNR threshold (in dB). A warning is printed if quality is lower (training is not interrupted). |
 | `residual` | `--residual` / `--no-residual` | `true` | Residual learning between input and output when the `_in_` and `_gt_` channel sets match. |
 | `channel_classes` | `--channel-class NAME=CLASS` | `{}` | Manual channel class assignment (`colour`, `matte` or `data`). |
@@ -219,8 +220,8 @@ The function `symlog(x) = sign(x) * log1p(|x| / b)` helps the network learn equa
 
 ### 4.2. Effective settings and resuming training (`resume`)
 
-- The run record stores the values actually applied, including the results of automatic selection of `model_size`, `batch_size` and `device`.
-- When resuming training (`resume`), only the total number of epochs (`epochs`, which must be strictly greater than the current checkpoint epoch) and the save interval (`checkpoint_interval`) may be changed. Other parameters are locked to preserve compatibility with already trained weights.
+- The run record stores the values actually applied, including the results of automatic selection of `model_size`, `batch_size`, `device` and the CUDA GPU actually used.
+- When resuming training (`resume`), only the total number of epochs (`epochs`, which must be strictly greater than the current checkpoint epoch), the save interval (`checkpoint_interval`) and the GPU (`gpu`) may be changed. Other parameters are locked to preserve compatibility with already trained weights.
 - To change model size, crop, loss function or other training parameters, launch a new training run (`train`) — the program creates a separate series of results with a new timestamp.
 
 ---
@@ -259,12 +260,15 @@ Displays the logo, program version, list of main commands and a status line (for
 | `/resume <dataset>` | Open the resume training screen (**RESUME**) for the latest run of the specified dataset. |
 | `/predict <dataset>` | Run the dataset's final model on test (or input) frames and save the EXR result. |
 | `/verify <dataset>` | Run full verification of the final `.pt` model. |
+| `/selectgpu` | Open the enabled CUDA GPU selection screen (available on machines with two or more CUDA GPUs). |
 | `/stop` | Softly stop the current training with checkpoint saving (the interface stays open and switches to the **DONE** screen). |
 | `/preview` | Open the preview and contact-sheet viewer for the latest or specified dataset. |
 | `/help` | Open the help for controls. |
 | `/quit` | Close the program. |
 
 On the **INSPECT**, **DONE** and **PREVIEWS** screens, the permanent input line is hidden, but appears automatically (`> ...`) as soon as you start typing a command beginning with `/`.
+
+The `/selectgpu` command opens the **SELECT GPU** screen only on machines with several CUDA GPUs; otherwise the program reports that GPU selection is unavailable. The screen lists each GPU's number, name, memory and state (`enabled` / `disabled`). `↑` / `↓` select a row, `Space` toggles the state (the last enabled GPU cannot be disabled), and `Enter` or `Esc` save the selection and return to the previous screen. The selected set is remembered between launches.
 
 ### 5.4. SETUP screen (run setup)
 
@@ -283,14 +287,15 @@ Opened via the `/train` command.
 - `Ctrl + A` copies the current dataset's parameters to all other datasets in the list.
 - `Ctrl + R` resets the current dataset's parameters to defaults.
 - The `crop size` parameter switches only through fixed values (`32, 64, 128, 256, 512, 1024`); direct numeric input is disabled for it.
+- The `gpu` parameter chooses `auto` or an available CUDA GPU number with `Space` / `+` / `-`; it is ignored on `cpu` and `mps`.
 - Any changes are written instantly to `_work/<dataset>/settings.json`. During active training, settings editing is locked.
 
 ### 5.5. RESUME screen (resuming training)
 
 Opened with the `/resume <dataset>` command or by pressing `Ctrl + R` on the **DONE** screen.
 
-- Only the `epochs` field (with the previous value shown next to it as `(was N)`) and `checkpoint interval` can be edited.
-- `↑` / `↓` — switch between the two fields, `←` / `→` — change by one, digits — direct numeric input.
+- Only the `epochs` field (with the previous value shown next to it as `(was N)`), `checkpoint interval` and `gpu` can be edited.
+- `↑` / `↓` — switch between the three fields; `←` / `→` — change epochs or interval by one or cycle the GPU (`auto` / number); digits — direct numeric input for epochs and interval.
 - Locked parameters of the previous run are shown below in the line `locked by the run record: ...`.
 - `Enter` — continue training, `Esc` — cancel.
 
@@ -357,16 +362,16 @@ Common flags for all commands: `--no-tui`, `--json`, `--no-color`, `--ascii`, `-
 ./run-linux.sh doctor
 ./run-linux.sh inspect
 ./run-linux.sh train
-./run-linux.sh train --only shot01 --epochs 100 --checkpoint-interval 10 --metrics-interval 10 --model-size M --device cuda
+./run-linux.sh train --only shot01 --epochs 100 --checkpoint-interval 10 --metrics-interval 10 --model-size M --device cuda --gpu 1
 ./run-linux.sh train --only shot01 --loss-domain linear --no-augmentations --no-resolution-stages
 ./run-linux.sh train --only shot01 --perceptual-loss --perceptual-weights /path/to/vgg16.pth
 ./run-linux.sh train --only shot01 --cache --rebuild-cache
-./run-linux.sh resume shot01 --epochs 800 --checkpoint-interval 50
+./run-linux.sh resume shot01 --epochs 800 --checkpoint-interval 50 --gpu 0
 ./run-linux.sh predict shot01
 ./run-linux.sh verify shot01
 ```
 
-The `resume` command accepts only `--epochs`, `--checkpoint-interval`, `--rebuild-cache` and common output formatting flags.
+The `resume` command accepts only `--epochs`, `--checkpoint-interval`, `--gpu auto|N`, `--rebuild-cache` and common output formatting flags.
 
 ### 6.2. Exit codes
 

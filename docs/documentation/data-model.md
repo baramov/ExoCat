@@ -6,6 +6,7 @@ The only writable dataset root is `_work/`.
 ## Directory layout
 
 ```
+_work/.exocat.json                        global enabled CUDA GPU list (written on GPU selection save)
 _work/<dataset>/
   settings.json                           persisted per-dataset run settings (written on TUI edit/train)
   input/                                  created on first train; root EXRs are moved here
@@ -107,13 +108,14 @@ Computed per channel over all paired training frames from `_in` and `_gt` separa
   "norm": { "in": {"R": 1.0}, "out": {"R": 0.1, "A": 0.5} },
   "versions": { "exocat": "1.0.0", "python": "3.13.x", "torch": "2.16.0", "numpy": "...", "openimageio": "..." },
   "device": "mps",
+  "gpu": null,
   "view_transform": "ocio:sRGB - Display:ACES 2.0 - SDR 100 nits (Rec.709)",
   "created": "2026-12-26T18:35:20+03:00",
   "updated": "2026-12-26T18:40:10+03:00",
   "status": "completed",
   "epochs_completed": 2,
   "resume_history": [
-    { "time": "...", "epochs": {"from": 1, "to": 2}, "checkpoint_interval": {"from": 1, "to": 1} }
+    { "time": "...", "epochs": {"from": 1, "to": 2}, "checkpoint_interval": {"from": 1, "to": 1}, "gpu": {"from": "auto", "to": "auto"} }
   ],
   "probe": { "mode": "auto", "memory_budget_bytes": 123 },
   "last_metrics": { "psnr": 30.0, "baseline_psnr": 20.0, "...": 0.0 },
@@ -126,8 +128,10 @@ Computed per channel over all paired training frames from `_in` and `_gt` separa
 
 Status values: `running`, `completed`, `stopped`, `failed`. Effective settings store the resolved
 `model_size` (`S`/`M`/`L`), resolved `batch_size` (integer), resolved `device` kind and the probed
-values; `extra` fields (`probe`, `last_metrics`, `latest_model`, `previews_folder`,
-`contact_sheets_folder`, `elapsed_seconds`, `error`) are passed through by `RunRecord.from_dict`.
+values. The top-level `gpu` field stores the effective physical CUDA GPU index (`null` for CPU/MPS);
+`settings.gpu` keeps the per-dataset preference (`auto` or explicit index). `extra` fields (`probe`,
+`last_metrics`, `latest_model`, `previews_folder`, `contact_sheets_folder`, `elapsed_seconds`,
+`error`) are passed through by `RunRecord.from_dict`.
 
 ## Settings
 
@@ -151,12 +155,27 @@ values; `extra` fields (`probe`, `last_metrics`, `latest_model`, `previews_folde
 | `augmentations` | `true` | bool |
 | `seed` | `1337` | integer ≥ 0 |
 | `device` | `auto` | `auto`, `cpu`, `mps`, `cuda` |
+| `gpu` | `auto` | `auto` or non-negative integer CUDA GPU index; ignored on CPU/MPS |
 | `quality_threshold` | `null` | positive float or null; warns only |
 | `residual` | `true` | bool; residual learning is used when input and output channel sets match |
 | `channel_classes` | `{}` | map channel name → `colour`/`matte`/`data` |
 
-`validate_resume_change()` locks every field except `epochs` and `checkpoint_interval` and requires
-the new epoch count to be strictly greater than the checkpoint's epoch.
+`validate_resume_change()` locks every field except `epochs`, `checkpoint_interval` and `gpu`, and
+requires the new epoch count to be strictly greater than the checkpoint's epoch. Old settings files
+and run records without `gpu` load with `gpu="auto"` / `gpu=null`.
+
+## Global GPU configuration
+
+`_work/.exocat.json` stores the enabled CUDA GPU indices:
+
+```json
+{ "enabled_gpus": [0, 1] }
+```
+
+`load_enabled_gpus()` defaults to all available CUDA indices when the file is missing or corrupt,
+intersects saved indices with currently available indices, and enables all available indices when
+the intersection is empty. `save_enabled_gpus()` writes atomically and rejects a selection that
+disables every available GPU.
 
 ## Checkpoint and export metadata
 

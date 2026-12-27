@@ -15,6 +15,7 @@ from textual.binding import Binding
 from textual.command import Hit, Hits, Provider
 from textual.screen import Screen
 
+from exocat import gpu
 from exocat.config import RunRecord
 from exocat.data import shots
 from exocat.events import Event
@@ -42,6 +43,8 @@ class AppState:
     done: w.DoneState | None = None
     inspect: w.InspectState | None = None
     previews: w.PreviewsState | None = None
+    gpu_infos: list[gpu.GpuInfo] = field(default_factory=list)
+    gpu_select: w.GpuSelectState | None = None
     resume: w.ResumeState | None = None
     resume_record: RunRecord | None = None
     resume_current_epoch: int = 0
@@ -65,6 +68,7 @@ class ExoCatApp(KeyActionsMixin, SessionActionsMixin, App[int]):
     def __init__(self, *, work_dir: Path, no_color: bool = False, ascii_mode: bool = False) -> None:
         super().__init__()
         self.state = AppState(work_dir=work_dir, ascii_mode=ascii_mode, no_color=no_color)
+        self.state.gpu_infos = gpu.detect_cuda_gpus()
         self.queue: queue.Queue[tuple[str, Any]] = queue.Queue()
         self.running = False
         self.stop_event = threading.Event()
@@ -100,6 +104,7 @@ class ExoCatCommands(Provider):
             ("Resume last run", lambda: app.resume_last()),
             ("Run predict", lambda: app.command_predict_for_last()),
             ("Run verify", lambda: app.command_verify_for_last()),
+            ("Select GPUs", lambda: app.execute_slash("/selectgpu")),
             ("Show previews", lambda: app.execute_slash("/preview")),
             ("Help", lambda: app.execute_slash("/help")),
             ("Quit", lambda: app.execute_slash("/quit")),

@@ -132,6 +132,16 @@ class ResumeScreen(CanvasScreen):
         return w.render_resume(state, width=width)
 
 
+class GpuSelectScreen(CanvasScreen):
+    def build_lines(self, width: int, height: int) -> list[str]:
+        app = self.app  # type: ignore[assignment]
+        state = app.state.gpu_select
+        if state is None:
+            return []
+        state.ascii_mode = app.state.ascii_mode
+        return w.render_gpu_select(state, width=width)
+
+
 class InspectScreen(CanvasScreen):
     def build_lines(self, width: int, height: int) -> list[str]:
         app = self.app  # type: ignore[assignment]

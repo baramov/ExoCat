@@ -48,7 +48,7 @@ SETUP3 = [
     "│   checkpoint every  50         batch size        auto       EMA               off        │",
     "│   crop size         256        loss domain       symlog     resolution stages on         │",
     "│   seed              1337       symlog b          0.18       cache             off        │",
-    "│   augmentations     on         device            mps                                     │",
+    "│   augmentations     on         device            mps        gpu               auto       │",
     "│     flip 0.5 · rot90 0.5 · exposure ±1 stop 0.5                                          │",
     "│                                                                                          │",
     "│ >                                                                                        │",
@@ -70,7 +70,7 @@ SETUP20 = [
     "│   checkpoint every  50         batch size        auto       EMA               off        │",
     "│   crop size         256        loss domain       symlog     resolution stages on         │",
     "│   seed              1337       symlog b          0.18       cache             off        │",
-    "│   augmentations     on         device            mps                                     │",
+    "│   augmentations     on         device            mps        gpu               auto       │",
     "│     flip 0.5 · rot90 0.5 · exposure ±1 stop 0.5                                          │",
     "│                                                                                          │",
     "│ >                                                                                        │",
@@ -80,6 +80,7 @@ RESUME = [
     "╭─ exocat ─ RESUME · shot07 · run 20261226_183520 ─────────────────────────────────────────╮",
     "│   epochs            800   (was 500)                                                      │",
     "│   checkpoint every  50                                                                   │",
+    "│   gpu               auto                                                                 │",
     "│                                                                                          │",
     "│   locked by the run record:                                                              │",
     "│   model size M · batch 8 · crop 256 · symlog L1 · stages on · cache off · seed 1337      │",
@@ -188,11 +189,22 @@ HELP = [
     "│ ctrl+l    focus log                                      │ /resume <dataset>             │",
     "│ tab       next panel                                     │ /predict <dataset>            │",
     "│ ctrl+a    copy settings to all datasets                  │ /verify <dataset>             │",
-    "│ ctrl+r    reset settings / resume on done                │ /preview                      │",
-    "│ ↑↓        select dataset                                 │ /quit                         │",
-    "│ ?         this help                                      │                               │",
+    "│ ctrl+r    reset settings / resume on done                │ /selectgpu                    │",
+    "│ ↑↓        select dataset                                 │ /preview                      │",
+    "│ ?         this help                                      │ /quit                         │",
     "│ q         quit                                           │                               │",
     "╰─ esc close ──────────────────────────────────────────────────────────────────────────────╯",
+]
+GPU_SELECT = [
+    "╭─ exocat ─ SELECT GPU · 2 of 3 enabled ───────────────────────────────────────────────────╮",
+    "│ GPUS                                                                            1–3 of 3 │",
+    "│   ✓ GPU 0    NVIDIA RTX 4090                                              24 GB enabled  │",
+    "│ ▸ ✓ GPU 1    NVIDIA RTX 4090                                              24 GB enabled  │",
+    "│   ○ GPU 2    NVIDIA A100                                                  80 GB disabled │",
+    "│                                                                                          │",
+    "│ at least one GPU stays enabled                                                           │",
+    "│                                                                                          │",
+    "╰─ ↑↓ select · space toggle · enter/esc save and back ─────────────────────────────────────╯",
 ]
 
 
@@ -575,6 +587,24 @@ def test_resume_mockup():
     assert_lines(
         w.render_resume(w.ResumeState("shot07", "20261226_183520", old, 800, 50), width=92), RESUME
     )
+    changed = w.ResumeState("shot07", "20261226_183520", old, 800, 50, new_gpu=1)
+    lines = w.render_resume(changed, width=92)
+    assert any("gpu               1   (was auto)" in line for line in lines)
+
+
+def make_gpu_select():
+    return w.GpuSelectState(
+        entries=[
+            w.GpuEntry(0, "NVIDIA RTX 4090", 24.0, True),
+            w.GpuEntry(1, "NVIDIA RTX 4090", 24.0, True),
+            w.GpuEntry(2, "NVIDIA A100", 80.0, False),
+        ],
+        selected=1,
+    )
+
+
+def test_gpu_select_mockup():
+    assert_lines(w.render_gpu_select(make_gpu_select(), width=92), GPU_SELECT)
 
 
 def test_inspect_mockup():
@@ -604,7 +634,9 @@ def test_previews_mockup():
 
 
 def test_help_mockup():
-    assert_lines(w.render_help(w.HelpState(), width=92), HELP)
+    lines = w.render_help(w.HelpState(), width=92)
+    assert_lines(lines, HELP)
+    assert any("/selectgpu" in line for line in lines)
 
 
 def test_all_screens_fit_widths_80_92_120():
@@ -618,6 +650,7 @@ def test_all_screens_fit_widths_80_92_120():
         (make_done(), w.render_done),
         (make_previews(), w.render_previews),
         (w.HelpState(), w.render_help),
+        (make_gpu_select(), w.render_gpu_select),
         (w.ErrorState("shot02", "message", "hint"), w.render_error),
     ]
     for state, render in states:
@@ -648,6 +681,7 @@ def test_ascii_mode_replaces_status_glyphs():
         (make_setup20(), w.render_setup),
         (make_done(), w.render_done),
         (make_training20(), w.render_training),
+        (make_gpu_select(), w.render_gpu_select),
     ):
         state.ascii_mode = True
         lines = render(state, width=92)
@@ -716,6 +750,10 @@ def test_setup_form_marks_selected_field_only_when_focused():
     lines = w.render_setup(focused, width=92)
     assert "model size        [auto]" in "\n".join(lines)
     assert "batch size        auto" in "\n".join(lines)
+    state.rows[1].settings = Settings(gpu=1)
+    focused.field_index = 14
+    lines = w.render_setup(focused, width=92)
+    assert "gpu               [1]" in "\n".join(lines)
 
 
 def test_long_dataset_name_keeps_gap_before_next_column():

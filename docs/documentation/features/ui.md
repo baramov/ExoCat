@@ -12,14 +12,14 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
 ## Structure
 
 - **Pure renderers** in `widgets.py` take state dataclasses and a width and return exact plain-text
-  lines. They render the start screen, setup (3 and 20 datasets), resume, inspect, training (20 and
-  3 datasets), done, error, previews and help with fixed cell geometry.
+  lines. They render the start screen, setup (3 and 20 datasets), resume, GPU selection, inspect,
+  training (20 and 3 datasets), done, error, previews and help with fixed cell geometry.
 - **Canvas widget** renders styled `rich.text.Text` lines with `no_wrap=True`, using the palette:
   text `#D7D7D7`, muted `#7C7C7C`, border `#3A3A3A`, accent `#58C4DD`, success `#7FD18B`, warning
   `#E6C36A`, error `#F08A8A`. Background stays transparent; `--no-color` disables styling.
 - **Screens** are Textual `Screen` subclasses (`StartScreen`, `SetupScreen`, `ResumeScreen`,
-  `InspectScreen`, `TrainingScreen`, `DoneScreen`, `ErrorScreen`, `PreviewsScreen`, `LogScreen`) plus
-  `ModalScreen` `HelpScreen`. Keys are handled in `CanvasScreen.on_key` and
+  `GpuSelectScreen`, `InspectScreen`, `TrainingScreen`, `DoneScreen`, `ErrorScreen`,
+  `PreviewsScreen`, `LogScreen`) plus `ModalScreen` `HelpScreen`. Keys are handled in `CanvasScreen.on_key` and
   dispatched through `ExoCatApp.handle_key`; the app also provides a Textual command palette
   (`Ctrl+P`) with its own provider.
 - **Text input** is rendered inside the screens at fixed screen positions (no separate Textual
@@ -55,8 +55,16 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
   selected row to defaults and persists them. Training start also saves the chosen settings for each
   trained dataset, and resume updates the persisted epochs/interval.
 - Starting validates every non-empty row; training launches in the worker.
+- The SETUP form includes `device` and `gpu` (`auto` or detected CUDA GPU index); the GPU value is
+  ignored on CPU/MPS.
 - `resume` loads the newest run record and checkpoint, shows old epochs as `(was N)`, allows editing
-  only epochs and checkpoint interval, and validates the new target against the checkpoint epoch.
+  only epochs, checkpoint interval and GPU, and validates the new target against the checkpoint
+  epoch.
+- `/selectgpu` opens the GPU selection screen only when more than one CUDA GPU exists; otherwise it
+  reports `no GPU selection available`. The screen lists GPU index, name and memory, toggles with
+  `space`, refuses to disable the last enabled GPU, and saves on `enter`/`esc` to
+  `_work/.exocat.json`. Saved enabled GPUs are intersected with currently available GPUs on load;
+  an empty intersection enables all available GPUs.
 - Quitting is immediate; there are no unsaved settings to confirm because every edit is on disk.
 
 ## Training dashboard and keys

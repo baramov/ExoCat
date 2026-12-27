@@ -29,7 +29,7 @@ artifact.
 | Top-level area | Files | Documented in |
 |---|---|---|
 | Package entry | `src/exocat/__init__.py`, `cli.py` | [interfaces.md](interfaces.md), [operations.md](operations.md) |
-| Config/errors/contract | `config.py`, `errors.py`, `contract.py` | [data-model.md](data-model.md), [glossary.md](glossary.md) |
+| Config/errors/contract | `config.py`, `gpu.py`, `errors.py`, `contract.py` | [data-model.md](data-model.md), [glossary.md](glossary.md) |
 | Events/formatting | `events.py` | [data-model.md](data-model.md#events), [interfaces.md](interfaces.md#event-stream) |
 | Data layer | `data/{shots,exr,stats,dataset,augment,cache}.py` | [features/data.md](features/data.md), [data-model.md](data-model.md) |
 | Models | `models/{sizes,blocks,unet,wrapper}.py` | [features/training.md](features/training.md), [interfaces.md](interfaces.md#model-export-contract-pt) |

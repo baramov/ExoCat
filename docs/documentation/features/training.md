@@ -44,6 +44,11 @@ Related code: [`training/loop.py`](../../../src/exocat/training/loop.py),
   chosen candidate is validated with one real forward/backward/AdamW probe step and reduced if
   over budget, falling back to a smaller size when required.
 - Resolved `model_size` and `batch_size` are stored in the run record as effective settings.
+- On CUDA, `Settings.gpu` selects `auto` (current/default GPU) or an explicit physical index; the
+  selected device is used for probing, training, checkpoints and previews, its physical index is
+  recorded in the run record `gpu` field, and a `device` log line shows labels such as `cuda:1`.
+  On CPU/MPS the `gpu` preference is ignored. `torchrun` distributed mode keeps its own rank-based
+  device assignment.
 - During training, an OOM `RuntimeError` reduces the batch by half (minimum 1), emits a warning,
   restarts the epoch with the new batch and rebuilds the schedule; batch 1 OOM fails the dataset.
 
@@ -107,10 +112,11 @@ Implemented in [`losses.py`](../../../src/exocat/training/losses.py):
 - Soft stop: first `Ctrl+C` in CLI or TUI (or `/stop` in TUI) sets the stop event; the loop stops at
   the next step/epoch boundary, saves a checkpoint and `.pt` for the last completed epoch, marks the
   run record `stopped`. CLI exits 130; TUI exits 130 after `Ctrl+C`, stays on done for `/stop`.
-- Resume: loads newest run record and latest checkpoint of that run; allows only `epochs` and
-  `checkpoint_interval` changes; requires new `epochs > current epoch`; restores model, EMA,
-  optimizer, scaler, step; rebuilds warm-up/cosine for the new total steps evaluated from the current
-  step; appends metrics and log to the same files; records a resume event in the run record.
+- Resume: loads newest run record and latest checkpoint of that run; allows only `epochs`,
+  `checkpoint_interval` and `gpu` changes; requires new `epochs > current epoch`; restores model,
+  EMA, optimizer, scaler, step; rebuilds warm-up/cosine for the new total steps evaluated from the
+  current step; appends metrics and log to the same files; updates the run record's effective GPU
+  and resumes the history entry; persists the new GPU to `settings.json`.
 
 ## Distributed training
 
@@ -118,6 +124,12 @@ Implemented in [`losses.py`](../../../src/exocat/training/losses.py):
 NCCL on CUDA or gloo on CPU, wraps the model in `DistributedDataParallel`, uses deterministic global
 batches split across ranks, and only rank 0 scans/moves files, builds the cache, evaluates metrics,
 writes checkpoints/previews/logs/records. All ranks participate in barriers.
+
+Outside `torchrun`, `init_distributed(requested_device, gpu, physical_gpu)` resolves CPU/MPS directly
+and for CUDA selects `cuda:<gpu>` (or the default device for `auto`), rejecting out-of-range explicit
+indices with a clear configuration error. A pre-masked worker can pass `physical_gpu` with
+`CUDA_VISIBLE_DEVICES=<physical id>`, so the process uses `cuda:0` while the record keeps the
+original physical GPU id.
 
 ## Failure semantics
 
