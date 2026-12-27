@@ -64,8 +64,7 @@ the main project and export environment, runs ruff check/format and the default 
 ## Not covered by automated tests
 
 - Real production datasets and real 4K training runs.
-- Linux and Windows launcher execution on real machines (POSIX launcher logic is tested with fake
-  uv/uname binaries; Windows batch is syntax/content checked only).
-- Nuke GPU/fp16 path (Nuke 17.0v4 reported no local GPU on the development Mac; see
-  [limitations.md](limitations.md)).
-- Gatekeeper/SmartScreen prompts on real downloaded zips.
+- Full first-run provisioning on real Linux and Windows hosts; launcher logic is covered by unit
+  tests and the Windows batch script is content-checked only.
+- Nuke GPU/fp16 inference path.
+- Gatekeeper and SmartScreen prompts on downloaded archives.

@@ -56,8 +56,8 @@ flowchart TD
 | [`src/exocat/predict.py`](../../src/exocat/predict.py) | Run final `.pt` on test frames (or input frames) and write EXR results. |
 | [`src/exocat/ui/plain.py`](../../src/exocat/ui/plain.py) | Plain and JSON-lines event reporter. |
 | [`src/exocat/ui/theme.py`](../../src/exocat/ui/theme.py) | Palette, glyph sets, width-aware text fitting. |
-| [`src/exocat/ui/logo.py`](../../src/exocat/ui/logo.py) | Approved logo/start wording with plain-text fallback. |
-| [`src/exocat/ui/tui/widgets.py`](../../src/exocat/ui/tui/widgets.py) | Pure screen renderers matching approved mockups. |
+| [`src/exocat/ui/logo.py`](../../src/exocat/ui/logo.py) | Logo and start wording with plain-text fallback. |
+| [`src/exocat/ui/tui/widgets.py`](../../src/exocat/ui/tui/widgets.py) | Pure screen renderers with fixed column layout. |
 | [`src/exocat/ui/tui/app.py`](../../src/exocat/ui/tui/app.py) | Textual app class, state dataclass, command palette provider, `run_tui`. |
 | [`src/exocat/ui/tui/screens.py`](../../src/exocat/ui/tui/screens.py) | Focusable Canvas widget, CanvasScreen base and all screen/modal classes. |
 | [`src/exocat/ui/tui/controller.py`](../../src/exocat/ui/tui/controller.py) | Key dispatch, setup/resume form editing, slash command parsing. |

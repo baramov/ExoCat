@@ -32,8 +32,8 @@ importing OpenImageIO in the pinned torch 2.7.1 environment.
 
 ## Consequences
 
-- Full-frame verification for M/L models can be heavy (measured up to ~31 GB peak for L 4K on MPS);
-  the gate intentionally exposes this risk.
+- Full-frame verification for M/L models can be heavy (about 31 GB peak for L 4K on MPS in the
+  reference measurements); the gate intentionally exposes this risk.
 - Host coupling remains minimal: the wrapper only assumes a single input and output tensor.
 - `verify` takes time on large frames and temporarily uses disk for the crops `.npz`; cleanup is
   automatic.

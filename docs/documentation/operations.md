@@ -21,8 +21,8 @@ exocat-<version>/
   envs/export-torch2.7.1/
 ```
 
-Not shipped: `tests/`, `tests_nuke/`, `docs/`, `_hangoff/`, `.git`, caches. `runtime/` and `_work/`
-are created inside the unpacked folder on first launch.
+Not shipped: tests, documentation, `.git` and caches. `runtime/` and `_work/` are created inside the
+unpacked folder on first launch.
 
 ## Launcher behaviour
 
@@ -70,19 +70,6 @@ one of: right-click → Open; System Settings → Privacy & Security → Open An
 `xattr -dr com.apple.quarantine exocat-<version>`; or download with `curl`. If the executable bit
 is lost, run `bash run-macos.command`. Windows users may see a SmartScreen prompt.
 
-## Developer workflow
-
-```sh
-uv sync
-uv sync --project envs/export-torch2.7.1
-uv run pytest -q -m "not slow and not gpu and not model_eval and not nuke"
-uv run ruff check .
-uv run ruff format --check .
-uv run exocat doctor
-```
-
-The export project is needed for any test or command that scripts or verifies a model.
-
 ## Observability and artifacts
 
 - Console: plain fixed-column events or JSON lines; TUI screens and log pane.
@@ -106,25 +93,12 @@ The export project is needed for any test or command that scripts or verifies a 
 | `perceptual loss needs a weights file path` | Download VGG16 weights manually and pass `--perceptual-weights <path>` alongside `--perceptual-loss`. |
 | `out of memory even with batch size 1` | Reduce crop size or choose a smaller model size. |
 | `verify` size gate fails or is very slow | Full-frame inference memory grows with size; see measured table in [limitations.md](limitations.md). |
-| Export subprocess failure | Check `uv sync --project envs/export-torch2.7.1 --frozen` and the export pin in `exocat doctor`. |
-
-## Release checklist (v1.0.0)
-
-1. All tests green: default suite, slow suite (includes DDP), and local `-m nuke` Nuke 17 parity test.
-2. Model scripts verified under torch 2.7.1 and `exocat verify` gates passed on fixture.
-3. Documentation set and README updated; LICENSE and NOTICE in place.
-4. No secrets; `_backup/`, `_temporary/`, `_hangoff/`, caches and weights are ignored and absent from
-   the release zip.
-5. Build `exocat-<version>.zip` from the tagged commit using the layout above; compute SHA-256;
-   publish release notes with the hash.
-6. Tag `v<version>` on the release commit (`v1.0.0`).
+| Export subprocess failure | Run the launcher with `--setup`; check `exocat doctor` and that `runtime/export` contains torch 2.7.1. |
 
 ## Build release zip
 
-Release artifacts are written to `_releases/exocat-<version>.zip` in the tool root. `_releases/` is
-an ignored service folder covered by the `_*/` pattern and is never committed; the zip is uploaded
-to the GitHub Release manually. The zip is built from a clean tagged tree containing only the
-shipped paths listed above. Exclude `__pycache__`, `*.pyc`, `.DS_Store`, `.venv`, `runtime`, `_work`,
-`_temporary`, `_backup`, tests, documentation and git metadata. Keep executable bits on
-`run-macos.command` and `run-linux.sh`. The GitHub Release description carries the SHA-256 of the
-zip.
+Release artifacts are built outside the repository from a clean tagged tree containing only the
+shipped paths listed above, and the zip is uploaded to the GitHub Release manually. Exclude
+`__pycache__`, `*.pyc`, `.DS_Store`, `.venv`, `runtime`, `_work`, `_temporary`, `_backup`, tests,
+documentation and VCS metadata. Keep executable bits on `run-macos.command` and `run-linux.sh`.
+The GitHub Release description carries the SHA-256 of the zip.

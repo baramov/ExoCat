@@ -103,7 +103,7 @@ Implemented in [`losses.py`](../../../src/exocat/training/losses.py):
 - Soft stop: first `Ctrl+C` in CLI or TUI (or `/stop` in TUI) sets the stop event; the loop stops at
   the next step/epoch boundary, saves a checkpoint and `.pt` for the last completed epoch, marks the
   run record `stopped`. CLI exits 130; TUI exits 130 after `Ctrl+C`, stays on done for `/stop`.
-- Resume: loads newest run record and latest checkpoint of its suffix; allows only `epochs` and
+- Resume: loads newest run record and latest checkpoint of that run; allows only `epochs` and
   `checkpoint_interval` changes; requires new `epochs > current epoch`; restores model, EMA,
   optimizer, scaler, step; rebuilds warm-up/cosine for the new total steps evaluated from the current
   step; appends metrics and log to the same files; records a resume event in the run record.
@@ -113,8 +113,7 @@ Implemented in [`losses.py`](../../../src/exocat/training/losses.py):
 `training/dist.py` detects `torchrun` environment variables. With `WORLD_SIZE > 1` it initialises
 NCCL on CUDA or gloo on CPU, wraps the model in `DistributedDataParallel`, uses deterministic global
 batches split across ranks, and only rank 0 scans/moves files, builds the cache, evaluates metrics,
-writes checkpoints/previews/logs/records. All ranks participate in barriers. A pure CPU gloo test
-(`tests/pipeline/test_ddp.py`, marker `slow`) verifies two ranks match a single process within noise.
+writes checkpoints/previews/logs/records. All ranks participate in barriers.
 
 ## Failure semantics
 

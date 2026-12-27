@@ -7,10 +7,9 @@ Accepted.
 ## Context
 
 The host runtime accepts TorchScript `.pt` files and packages them into `.cat` files; TorchScript
-archives are loadable in newer runtimes but not older ones. Planning inspection found libtorch 2.1.0
-in Nuke 15.2 and 2.7.1 in Nuke 17.0 within the local installation. The main development
-environment intentionally tracks the newest torch (2.16.0), which may script different bytecode than
-the pinned host runtime.
+archives are loadable in newer runtimes but not older ones. Nuke 15.2 ships libtorch 2.1.0 and
+Nuke 17.0 ships libtorch 2.7.1. The main environment tracks torch 2.16.0 for training and general
+tooling, which may script different bytecode than the pinned host runtime.
 
 ## Decision
 

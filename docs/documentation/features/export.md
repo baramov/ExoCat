@@ -42,8 +42,8 @@ the call.
 
 When no GPU/MPS device exists, GPU rows are marked skipped and do not fail the gate. The full gate
 JSON is printed by the subprocess and summarized through `verify` log events; exit code is 0 only
-if all non-skipped gates pass. `--skip-size-matrix` exists only on the internal subprocess for fast
-fixture tests; the product CLI always runs the full matrix.
+if all non-skipped gates pass. `--skip-size-matrix` exists only in the internal export subprocess;
+the product CLI always runs the full matrix.
 
 ## Predict
 
@@ -54,9 +54,5 @@ batch/output channel/spatial dims, and writes scene-linear float32 EXR results w
 names into `output/predict_<ts>/` named `<prefix>_out_<frame>.exr`. Repeated calls create `_2`, `_3`
 folders without overwriting previous results.
 
-## Verification measurements (this machine)
-
-From the personal development machine (Apple Silicon, 51.5 GB unified memory, torch 2.7.1 export
-environment, MPS, batch 1, cin 3, cout 4, fp32 eval): S/M/L 2K and 4K forward time and peak MPS
-driver allocation are recorded in [limitations.md](../limitations.md). Full-frame inference memory
-is non-trivial (L 4K ~31 GB); internal tiling is deferred to a later version.
+Full-frame inference memory and timing reference for S/M/L models at 2K and 4K are in
+[limitations.md](../limitations.md); internal tiling is deferred to a later version.

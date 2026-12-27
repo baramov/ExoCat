@@ -6,9 +6,9 @@ Accepted.
 
 ## Context
 
-ExoCat replaces externalised CopyCat training. The plan fixes the optimizer, schedule, loss defaults,
-multi-resolution fractions, EMA and resume semantics. Implementation details not fixed by the plan
-must stay deterministic, resumable and testable on CPU fixtures.
+The training design fixes the optimizer, schedule, loss defaults, multi-resolution fractions, EMA
+and resume semantics. Other implementation details must stay deterministic, resumable and testable
+on CPU fixtures.
 
 ## Decision
 

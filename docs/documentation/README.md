@@ -16,11 +16,11 @@ artifact.
 | [features/training.md](features/training.md) | Model, auto batch/size, schedule, losses, metrics, previews, checkpoints, resume, DDP. |
 | [features/export.md](features/export.md) | Export flow, light check, verify gates, predict. |
 | [features/ui.md](features/ui.md) | Terminal UI screens, responsive layout, setup/resume forms, keys, plain/JSON reporters. |
-| [operations.md](operations.md) | Release layout, launchers/flags, updating, Gatekeeper, developer workflow, troubleshooting, release checklist. |
+| [operations.md](operations.md) | Release layout, launchers/flags, updating, Gatekeeper, troubleshooting and release packaging. |
 | [testing.md](testing.md) | Markers, test suites, fixtures, commands, CI, uncovered areas. |
 | [security.md](security.md) | Trust boundaries, input handling, subprocess isolation, licensing, risks. |
-| [limitations.md](limitations.md) | Deferred features, measured full-frame memory/time, host findings, platform and data limits. |
-| [open-questions.md](open-questions.md) | Unverified assumptions and code/docs conflicts. |
+| [limitations.md](limitations.md) | Deferred features, full-frame memory/time reference, host application constraints, platform and data limits. |
+| [open-questions.md](open-questions.md) | Open technical questions outside current contracts. |
 | [glossary.md](glossary.md) | Domain and project terms. |
 | [decisions/](decisions/) | Architectural decision records (ADR-0001..0006). |
 
@@ -50,6 +50,7 @@ artifact.
 - [ADR-0005](decisions/ADR-0005-event-stream-and-tui.md) — event stream, pure TUI renderers, worker queue.
 - [ADR-0006](decisions/ADR-0006-distribution-and-launchers.md) — distribution layout and isolated launchers.
 
-## Technical log
+## Engineering notes
 
-Dated development notes and spike measurements live in [`docs/log/20261226.md`](../log/20261226.md).
+Technical implementation notes and reference measurements are in
+[`docs/log/20261226.md`](../log/20261226.md) and [`docs/log/20261227.md`](../log/20261227.md).

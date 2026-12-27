@@ -12,9 +12,8 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
 ## Structure
 
 - **Pure renderers** in `widgets.py` take state dataclasses and a width and return exact plain-text
-  lines. They implement the approved mockups in the handoff: start screen, setup (3 and 20
-  datasets), resume, inspect, training (20 and 3 datasets), done, error, previews and help. Tests
-  embed the mockup lines and compare line by line.
+  lines. They render the start screen, setup (3 and 20 datasets), resume, inspect, training (20 and
+  3 datasets), done, error, previews and help with fixed cell geometry.
 - **Canvas widget** renders styled `rich.text.Text` lines with `no_wrap=True`, using the palette:
   text `#D7D7D7`, muted `#7C7C7C`, border `#3A3A3A`, accent `#58C4DD`, success `#7FD18B`, warning
   `#E6C36A`, error `#F08A8A`. Background stays transparent; `--no-color` disables styling.
@@ -23,20 +22,20 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
   `ModalScreen` `HelpScreen`. Keys are handled in `CanvasScreen.on_key` and
   dispatched through `ExoCatApp.handle_key`; the app also provides a Textual command palette
   (`Ctrl+P`) with its own provider.
-- **Text input** is rendered inside the screens at mockup positions (no separate Textual `Input`
-  widget on the canvas). Commands start with `/`; at an empty prompt `/` starts input, `q` quits and
+- **Text input** is rendered inside the screens at fixed screen positions (no separate Textual
+  `Input` widget on the canvas). Commands start with `/`; at an empty prompt `/` starts input, `q` quits and
   `?` opens help. `Backspace` edits, `Enter` executes slash commands or confirms the current screen.
 - **Workers and queue:** training, resume, inspect, verify and predict run in daemon threads and push
   tagged tuples to a `queue.Queue`; a 0.1 s timer drains it on the UI thread, updates `AppState` and
   refreshes canvases. The training log buffer is bounded to 500 events.
-- **Logo:** the word EXOCAT in shadow style is copied verbatim from the approved mockup with the cat
-  at the right; `--ascii`, `TERM=dumb`, or terminals narrower than 64 cells fall back to a plain
-  `EXOCAT` text screen. The idle line shows mode, device, torch major.minor and dataset count.
+- **Logo:** an ASCII-art EXOCAT wordmark in shadow style with the cat at the right; `--ascii`,
+  `TERM=dumb`, or terminals narrower than 64 cells fall back to a plain `EXOCAT` text screen. The
+  idle line shows mode, device, torch major.minor and dataset count.
 
 ## Responsive layout
 
-- At 92 columns all mockups match exactly. Every screen fits 80, 92 and 120 columns; table column
-  widths are padded with display cell widths (wide characters cannot shift columns).
+- The primary layout is 92 columns. Every screen fits 80, 92 and 120 columns; table column widths
+  are padded with display cell widths (wide characters cannot shift columns).
 - Narrow mode drops table columns in order: `SIZE`, `TEST`, `MODEL`, `DTYPE` (setup has no DTYPE;
   inspect has no MODEL).
 - Lists show at most six rows with a right-aligned window range `a–b of n` (ASCII `-` in ascii
@@ -72,10 +71,10 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
 - On completion the done screen shows rows in a six-row window, range line, selected path and resume
   hint; `Ctrl+R` opens resume for the selected/last dataset; `q` quits.
 - Previews screen lists the latest `previews_<ts>/` and `contact_sheets_<ts>/` folders recorded in the
-  run record; `Enter` opens the selected
-  file with the platform opener (`open`, `xdg-open`, `os.startfile`).
-- Verify and predict emit their log events into a bordered `LogScreen`; help overlay reproduces the
-  approved key/command table; `Esc` closes it.
+  run record; `Enter` opens the selected file with the platform opener (`open`, `xdg-open`,
+  `os.startfile`).
+- Verify and predict emit their log events into a bordered `LogScreen`; the help overlay shows the
+  key/command table; `Esc` closes it.
 
 ## Plain and JSON output
 
@@ -83,11 +82,3 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
 tags only on TTY unless `--no-color`. `--json` prints one event JSON object per line including
 progress events. The CLI prints a final `summary` log line (`N done, N failed, N skipped, N stopped`)
 and a `failed/skipped <dataset>: <reason>` line for each non-done result.
-
-## Tests
-
-- `tests/unit/test_tui_mockups.py` asserts all mockup screens at 92 columns, widths 80/92/120,
-  compact column drops, ASCII glyph fallback, scrolling windows and palette styling.
-- `tests/pipeline/test_tui_app.py` drives the real Textual app with `run_test` for navigation, help,
-  command palette, setup edit/copy/quit confirmation, an end-to-end tiny training run to done screen
-  with metrics agreement against the CSV, previews, resume screen, and soft stop.

@@ -29,4 +29,4 @@
 | Frame multiple | `2^depth` padding unit: 16 for S, 32 for M, 64 for L. |
 | Cache | Optional `_cache/manifest.json` + `.npy` decoded frame store; invalidated by source size/mtime. |
 | DDP | `torchrun` multi-process training; rank 0 writes artifacts, all ranks compute gradients. |
-| `runtime/`, `_work/`, `_temporary/`, `_backup/` | Service folders ignored by git via `_*/`; documentation lives in the tracked `docs/` folder. |
+| Service folders | `runtime/` holds uv, Python and environments; `_work/` holds datasets; `_temporary/` holds transient verification crops. |

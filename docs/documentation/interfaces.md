@@ -83,8 +83,7 @@ the plain reporter passes terminal width, and the training log file uses width 8
 ## TUI interface
 
 Implemented in [`ui/tui/app.py`](../../src/exocat/ui/tui/app.py) with pure renderers in
-[`ui/tui/widgets.py`](../../src/exocat/ui/tui/widgets.py); exact mockups live in the handoff and are
-asserted in `tests/unit/test_tui_mockups.py`.
+[`ui/tui/widgets.py`](../../src/exocat/ui/tui/widgets.py); layouts are verified at fixed column widths.
 
 - **Layout:** start screen with logo and idle line; run setup; resume form; inspect table; training
   dashboard (log pane, six-row progress/datasets panel, input line, footer); done table; error box;
@@ -137,11 +136,10 @@ only standard modules, buffers and operations.
 | Size matrix | Odd `37x53`, a multiple of `2^depth` (`frame_multiple x 2*frame_multiple`), very small `1x1`, `2x3`, `3x5`, 2K `2048x1080`, 4K `3840x2160`; reports time and peak memory; failure on exception/shape mismatch. |
 | Contract | Batch 1 input yields batch 1 output with exact `Cin`/`Cout`; wrong channel count is rejected. |
 
-`--skip-size-matrix` exists in the export subprocess for fast local fixtures; the CLI `verify`
-always runs the full matrix.
+`--skip-size-matrix` exists only in the internal export subprocess; the product CLI `verify` always
+runs the full matrix.
 
-## Scripting entry points (development)
+## Scripting entry points
 
 - `python -m exocat.cli ...` is equivalent to `exocat ...` (used for `torchrun`).
 - `python -m exocat.export.torchscript export|verify|pin ...` runs inside the export environment.
-- `tests_nuke/run_inference_parity.py` runs inside `Nuke -t` for development checks only.

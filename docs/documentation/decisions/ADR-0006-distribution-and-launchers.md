@@ -14,7 +14,7 @@ and use `uv sync`. Lock files are the single source of versions.
 
 - Release zip `exocat-<version>.zip` ships sources (`src/exocat/`), `pyproject.toml`, `uv.lock`,
   `.python-version`, `envs/export-torch2.7.1/`, three launchers, README, LICENSE, NOTICE. Tests,
-  `tests_nuke/`, `docs/`, `_hangoff/` and `.git` are not shipped.
+  documentation and VCS metadata are not shipped.
 - Launchers (`run-macos.command`, `run-linux.sh`, `run-windows.bat`) perform: root detection,
   platform/arch checks, download official uv binary into `runtime/uv` if missing, `uv python install
   3.13` into `runtime/python`, `uv sync --frozen --no-dev` for main into `runtime/main` and export into
@@ -32,5 +32,5 @@ and use `uv sync`. Lock files are the single source of versions.
   repairs environments against the new locks.
 - First run needs internet and downloads uv, Python and dependencies; later runs spend about a
   second in frozen sync/check.
-- POSIX launcher flow is unit-tested with fake uv/uname; real Linux/Windows first-run validation is
-  an open item in [open-questions.md](../open-questions.md).
+- POSIX launcher flow is covered by unit tests; full first-run provisioning on real Linux and
+  Windows hosts is not part of CI (see [testing.md](../testing.md)).

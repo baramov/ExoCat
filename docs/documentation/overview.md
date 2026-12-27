@@ -41,7 +41,8 @@ into a host-specific package is left to the user.
 - **Output:** the only model deliverable is the `.pt` file. Run records, checkpoints, metrics CSV,
   logs, contact sheets and previews live next to it in `<dataset>/output/`.
 - **Out of scope in v1:** internal tiling of large frames, custom model knobs, upscaling, output
-  clamping of matte channels, TensorBoard, gradient accumulation, a separate configuration file.
+  clamping of matte channels, TensorBoard, gradient accumulation, a global configuration file
+  (per-dataset settings live in `_work/<dataset>/settings.json`).
 
 ## System context
 
@@ -57,14 +58,13 @@ flowchart LR
     O -->|.pt| H
 ```
 
-ExoCat never imports the host application. Host-side checks exist only under `tests_nuke/` and are
-development tests, not part of the installed package or release zip.
+ExoCat never imports the host application.
 
 ## Audiences
 
 - **Users:** unpack `exocat-1.0.0.zip`, run a launcher, put datasets in `_work/`, train and export.
-- **Developers:** clone the repository and use `uv sync`; tests live under `tests/` and `tests_nuke/`;
-  documentation lives under `docs/documentation/`.
+- **Developers:** build and test workflows are described in [operations.md](operations.md) and
+  [testing.md](testing.md); documentation lives under `docs/documentation/`.
 
 ## Further reading
 

@@ -65,8 +65,7 @@ Related code: [`data/shots.py`](../../../src/exocat/data/shots.py),
 ## Limitations
 
 - Crop reads on scanline EXR decode at least the scanline blocks covering the crop y-range; storing
-  EXR frames as tiled files gives finer-grained sub-region reads (see OpenImageIO spike in the
-  technical log).
+  EXR frames as tiled files gives finer-grained sub-region reads.
 - Cache stores every decoded EXR in the dataset (paired input + output + test) as float32; `predict`
   does not currently use the cache for its scan pass.
 - Normalisation percentiles are sampled for very large channels (deterministic stride, default cap

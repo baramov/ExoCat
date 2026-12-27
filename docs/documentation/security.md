@@ -9,7 +9,7 @@
 | Export subprocess | Main CLI → separate uv environment | Arguments passed as a list (no shell); explicit environment with `PYTHONPATH` to `src/`; JSON result parsed from the final stdout line; non-zero exit surfaces stderr tail as an error. |
 | Launcher downloads | uv release archive | HTTPS download from the official `astral.sh`/GitHub release URL; extraction inside `runtime/uv` temp folder; only the `uv` binary is moved out; `--offline` forbids all network access and fails clearly. |
 | Model weights | Optional perceptual VGG16 weights, user supplied | Never downloaded automatically; path must exist and shape of conv1_1 is validated; weights are not embedded in exported `.pt` and never committed. |
-| Secrets | Repository/release | No `.env`, credentials or tokens are used or required; `.env` is gitignored. |
+| Secrets | Repository/release | No `.env`, credentials or tokens are used or required; no secret files are part of the release. |
 | Network | Product runtime | ExoCat itself performs no network access. Network is used only by launchers/uv for provisioning packages and Python on first run or update. |
 
 ## Input handling details
@@ -28,8 +28,7 @@
   their original indexes; none are redistributed in the release zip.
 - VGG16 weights are ImageNet-trained; policy is off by default, user downloads them, not shipped,
   terms noted in NOTICE and [limitations.md](limitations.md).
-- No third-party trademarks or documentation text are copied into the repository; the logo is
-  original ASCII art.
+- The logo is original ASCII art; no third-party documentation text is included.
 
 ## Known risks
 
@@ -37,4 +36,3 @@
   produced by a trusted ExoCat/uv pipeline. No hash sidecar is shipped because only the `.pt` is the
   deliverable by design; users should treat it like code.
 - Large full-frame inference can exhaust memory (measured in [limitations.md](limitations.md)).
-- Development Nuke tests execute local Nuke scripts; they are not shipped and not run in CI.
