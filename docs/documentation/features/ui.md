@@ -73,16 +73,16 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
 
 ## Training dashboard and keys
 
-- TRAINING has no log pane. Body split: **left** vertically stacked progress blocks for all enabled
-  GPUs (or one block for `mps`/`cpu`/single device). Each block has a header with GPU id/name and
-  assigned dataset or `idle`, epoch bar/progress/percent, step/ETA/memory, loss sparkline with
-  first→last loss, PSNR/baseline/delta, and speed/stage/batch/crop. Full blocks are 6 lines; when
-  height is tight or the left column narrow, compact 5-line blocks are used. If blocks still do not
-  fit, a scrollable window shows a range in the title and `↑↓` scrolls; a typical 24-line terminal
-  fits 4 compact blocks, and a 27+ line terminal fits 4 full blocks.
+- TRAINING has no log pane. Body split at 92 columns: left content 58 cells, right content 27 cells,
+  separator ` │ `. **Left** has vertically stacked 6-line progress blocks for enabled GPUs (or one
+  block for `mps`/`cpu`/single device), separated by a horizontal `─` line. Each block has a header
+  with GPU id/name and assigned dataset or `idle`, fixed-column epoch bar/progress/percent,
+  step/ETA/memory, loss sparkline with first→last loss, PSNR/baseline/delta, and
+  speed/`stg`/batch/crop. There is no compact mode: when blocks do not fit vertically, a scrollable
+  window shows the GPU range in the title and `↑↓` scrolls; the footer always advertises `↑↓ scroll`.
 - **Right** panel: `ACTIVE` rows (glyph, middle-ellipsis dataset, GPU label, progress detail), then
   `QUEUE` rows for remaining datasets (with `+N more` when truncated), and a bottom counters line
-  (`done/failed/skipped/queued` icons).
+  (`done/failed/skipped/queued` icons) with no extra leading cell.
 - The input line and footer stay fixed for slash commands. `Ctrl+C` first press soft-stops all active
   models (checkpoints/`.pt` saved), clears the pending queue, and exits 130 after workers finish;
   second press terminates child workers and calls `os._exit(130)`. `/stop` soft-stops without

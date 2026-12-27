@@ -100,23 +100,23 @@ INSPECT = [
 ]
 TRAINING_MULTI = [
     "╭─ exocat 1.0.0 ─ TRAIN · cuda · 2 GPUs ───────────────────────────────────────────────────╮",
-    "│ GPU 0 · NVIDIA RTX 4090                           shot02 │ ACTIVE               2 active │",
-    "│ epoch  ███████████████░░░░░░░░░░  310 / 500  62%         │ ● shot02         GPU 0    62% │",
-    "│ step   14 880 / 24 000   ETA 08:12   mem 6.1/16 GB       │ ● shot03         GPU 1    24% │",
-    "│ loss   0.0183   ▁▁▂▂▃▃▄▄▅▅▆▆▇▇██   0.0312 -> 0.0183      │ QUEUE                       3 │",
-    "│ psnr   34.1 dB   baseline 22.7 dB   +11.4                │ ○ shot04                      │",
-    "│ speed  3.2 it/s  stage 3/3 · full res  batch 8, crop 256 │ ○ shot05                      │",
-    "│ ──────────────────────────────────────────────────────── │ ○ shot06                      │",
-    "│ GPU 1 · NVIDIA RTX 4090                           shot03 │                               │",
-    "│ epoch  ██████░░░░░░░░░░░░░░░░░░░  120 / 500  24%         │                               │",
-    "│ step   5 760 / 24 000   ETA 01:45:20   mem 5.8/16 GB     │                               │",
-    "│ loss   0.0241   ▁▂▂▃▃▄▄▅▅▆▆▇▇██    0.0400 -> 0.0241      │                               │",
-    "│ psnr   31.8 dB   baseline 22.4 dB   +9.4                 │                               │",
-    "│ speed  2.9 it/s  stage 2/3 · 1/2 res  batch 8, crop 256  │                               │",
-    "│                                                          │                               │",
-    "│                                                          │ ✓ 1 done · ○ 3 queued         │",
+    "│ GPU 0 · NVIDIA RTX 4090                             shot02 │ ACTIVE             2 active │",
+    "│ epoch  ███████████████░░░░░░░░░░     31000/50000  62%      │ ● shot02       GPU 0    62% │",
+    "│ step   14880/24000   ETA 08:12       mem 6.1/16 GB         │ ● shot03       GPU 1    24% │",
+    "│ loss   0.0183   ▁▁▂▂▃▃▄▄▅▅▆▆▇▇██     0.0312 -> 0.0183      │ QUEUE                     3 │",
+    "│ psnr   34.1 dB   baseline 22.7 dB   +11.4                  │ ○ shot04                    │",
+    "│ speed  3.2 it/s   stg 2/3 · 1/2 res  batch 8, crop 256     │ ○ shot05                    │",
+    "│ ────────────────────────────────────────────────────────── │ ○ shot06                    │",
+    "│ GPU 1 · NVIDIA H200                                 shot03 │                             │",
+    "│ epoch  ██████░░░░░░░░░░░░░░░░░░░      4800/20000  24%      │                             │",
+    "│ step   5760/24000    ETA 01:45:20    mem 5.8/16 GB         │                             │",
+    "│ loss   0.0241   ▁▂▂▃▃▄▄▅▅▆▆▇▇███     0.0400 -> 0.0241      │                             │",
+    "│ psnr   31.8 dB   baseline 22.4 dB   +9.4                   │                             │",
+    "│ speed  12.9 it/s  stg 3/3 · full res  batch 8, crop 1024   │                             │",
+    "│                                                            │                             │",
+    "│                                                            │ ✓ 1 done · ○ 3 queued       │",
     "│ > /stop                                                                                  │",
-    "╰─ ctrl+c stop · ctrl+p commands · ? help ────────────────────────────────────── 00:12:40 ─╯",
+    "╰─ ↑↓ scroll · ctrl+c stop · ctrl+p commands · ? help ────────────────────────── 00:12:40 ─╯",
 ]
 DONE = [
     "╭─ exocat ─ DONE · 17 done · 2 failed · 1 skipped ─────────────────────────────────────────╮",
@@ -341,28 +341,45 @@ def make_gpu_progress(index, assigned, **overrides):
 
 
 def make_training_multi():
+    gpu0 = make_gpu_progress(
+        0,
+        "shot02",
+        epoch=31000,
+        total_epochs=50000,
+        step=14880,
+        total_steps=24000,
+        stage=2,
+        stage_label="1/2 res",
+        batch=8,
+        crop=256,
+    )
     gpu1 = make_gpu_progress(
         1,
         "shot03",
-        epoch=120,
+        name="NVIDIA H200",
+        epoch=4800,
+        total_epochs=20000,
         step=5760,
+        total_steps=24000,
         loss=0.0241,
-        sparkline="▁▂▂▃▃▄▄▅▅▆▆▇▇██",
+        sparkline="▁▂▂▃▃▄▄▅▅▆▆▇▇███",
         loss_first=0.0400,
         loss_last=0.0241,
         psnr=31.8,
         baseline_psnr=22.4,
         delta=9.4,
-        speed=2.9,
+        speed=12.9,
         eta_seconds=6320,
-        stage=2,
-        stage_label="1/2 res",
+        stage=3,
+        stage_label="full res",
         memory_used_gb=5.8,
+        batch=8,
+        crop=1024,
     )
     return w.TrainingState(
         version="1.0.0",
         device="cuda",
-        gpus=[make_gpu_progress(0, "shot02"), gpu1],
+        gpus=[gpu0, gpu1],
         datasets=[
             w.TrainingDatasetRow("shot01", "done", "500 ep", 0, "GPU 0"),
             w.TrainingDatasetRow("shot02", "training", "62%", 0, "GPU 0"),
@@ -774,15 +791,26 @@ def test_training_multi_gpu_has_no_log_and_shows_active_and_queue():
     assert any("shot04" in line for line in right)
 
 
-def test_training_four_gpus_compact_and_idle_block():
+def test_training_four_gpus_uses_scroll_when_height_is_tight():
     lines = w.render_training(make_training4(), width=92, height=24)
     assert len(lines) == 24
     text = "\n".join(lines)
     assert "4 GPUs" in lines[0]
-    assert all(f"GPU {index}" in text for index in range(4))
-    assert "idle" in text
-    assert "GPU 3" in text
-    assert sum(1 for line in lines if line.startswith("│ ──")) == 3
+    assert "GPUs 1–3 of 4" in lines[0]
+    assert "GPU 0" in text and "GPU 1" in text and "GPU 2" in text
+    assert "GPU 3" not in text
+    assert sum(1 for line in lines if line.startswith("│ ──")) == 2
+    state = make_training4()
+    state.scroll_offset = 1
+    scrolled = w.render_training(state, width=92, height=24)
+    scrolled_text = "\n".join(scrolled)
+    assert "GPU 3" in scrolled_text and "idle" in scrolled_text
+    assert "GPUs 2–4 of 4" in scrolled[0]
+    all_lines = w.render_training(make_training4(), width=92, height=30)
+    all_text = "\n".join(all_lines)
+    assert all(f"GPU {index}" in all_text for index in range(4))
+    assert "of 4" not in all_lines[0].split("GPUs")[-1]
+    assert sum(1 for line in all_lines if line.startswith("│ ──")) == 3
 
 
 def test_training_block_labels_align_after_speed_label_fix():
@@ -793,7 +821,7 @@ def test_training_block_labels_align_after_speed_label_fix():
     step_line = next(line for line in left if line.startswith("step"))
     assert loss_line.index("0.0183") == 7
     assert speed_line.index("3.2") == 7
-    assert step_line.index("14") == 7
+    assert step_line.index("14880") == 7
     assert sum(1 for line in lines if line.startswith("│ ──")) == 1
 
 
@@ -801,16 +829,16 @@ def test_training_scrolls_gpu_blocks_when_more_than_height_allows():
     state = make_training_scroll()
     lines = w.render_training(state, width=92, height=18)
     left = "\n".join(line.split(" │ ")[0] for line in lines)
-    assert "GPU 0" in left and "GPU 1" in left and "GPU 2" in left
-    assert "GPU 3" not in left
-    assert "GPUs 1–3 of 6" in lines[0]
+    assert "GPU 0" in left and "GPU 1" in left
+    assert "GPU 2" not in left
+    assert "GPUs 1–2 of 6" in lines[0]
     assert "↑↓ scroll" in lines[-1]
-    state.scroll_offset = 3
+    state.scroll_offset = 4
     scrolled = w.render_training(state, width=92, height=18)
     scrolled_left = "\n".join(line.split(" │ ")[0] for line in scrolled)
-    assert "GPU 3" in scrolled_left and "GPU 5" in scrolled_left
+    assert "GPU 4" in scrolled_left and "GPU 5" in scrolled_left
     assert "GPU 0" not in scrolled_left
-    assert "GPUs 4–6 of 6" in scrolled[0]
+    assert "GPUs 5–6 of 6" in scrolled[0]
 
 
 def test_training_long_dataset_name_uses_middle_ellipsis_in_right_panel():

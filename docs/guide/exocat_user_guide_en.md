@@ -311,7 +311,7 @@ Opened with the `/inspect` command. Shows a summary of all folders in `_work/`: 
 
 The event log is not shown on this screen; instead the screen is split into two panels:
 
-- **Left:** vertically stacked progress blocks for all GPUs (a single device block on `cpu`, `mps` or a single-GPU host). Each block shows GPU number and name, assigned dataset or `idle`, epoch bar and percent progress, step number and remaining time (ETA), loss with a trend sparkline, PSNR (baseline and `delta` gain), speed, resolution stage, memory used, batch and crop size. When blocks do not fit vertically, a compact layout and scroll window are used (the GPU range is shown in the title); scroll with `↑` / `↓`.
+- **Left:** vertically stacked progress blocks for all GPUs (a single device block on `cpu`, `mps` or a single-GPU host), separated by a horizontal line. Each block shows GPU number and name, assigned dataset or `idle`, epoch bar and percent progress, step number and remaining time (ETA), loss with a trend sparkline, PSNR (baseline and `delta` gain), speed, resolution stage, memory used, batch and crop size. There is no compact mode: when blocks do not fit vertically, a scroll window is used (the GPU range is shown in the title); scroll with `↑` / `↓`.
 - **Right:** an `ACTIVE` section with active datasets (their GPU, status and percent progress) and below it a `QUEUE` section with remaining datasets; a counters line at the bottom shows done, failed, skipped and queued datasets.
 
 PSNR, baseline and delta values are updated every `metrics_interval` epochs (10 by default); loss and speed are updated on every step.

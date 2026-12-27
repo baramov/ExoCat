@@ -26,8 +26,8 @@ uv run pytest -q -m "not slow and not gpu and not model_eval and not nuke"
   events/log formatting/roundtrip, shot discovery/move/pairing, EXR read/write/crop, stats/nice
   rounding, augment, cache invalidation, model sizes/wrapper math, losses, metrics, checkpoint
   roundtrip, auto probe logic, preview/view transform, dist helpers, plain reporter, inspect, TUI
-  mockups (GPU selection, SETUP/RESUME gpu fields, multi-GPU TRAINING without log, 4-GPU compact/idle
-  blocks, GPU scroll window, DONE aggregation), launchers.
+  mockups (GPU selection, SETUP/RESUME gpu fields, multi-GPU TRAINING without log, 4-GPU scrolled
+  full blocks/idle block, separator lines, GPU scroll window, DONE aggregation), launchers.
 - `tests/pipeline/`: export in torch 2.7.1 with light check, training loop (checkpoints, last epoch,
   soft stop, resume, cache, EMA, OOM batch reduction), CLI (doctor, inspect, train, resume, failed
   dataset summary, JSON mode, `--gpu` acceptance/rejection and resume GPU persistence), predict,
