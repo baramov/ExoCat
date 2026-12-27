@@ -23,12 +23,12 @@ does not require Nuke to run; its `.pt` output is compatible with `CatFileCreato
 | Scenario | Entry points |
 |---|---|
 | Check the local environment | `exocat doctor`, launcher `--check` |
-| Look at datasets without changing files | `exocat inspect`, TUI `/inspect` |
-| Train one or all datasets | `exocat train [--only <dataset>]`, TUI `/train` setup screen |
-| Extend finished or stopped runs | `exocat resume <dataset>` or `exocat resume --all`, TUI Resume picker / `/resume all`, `ctrl+r` on the done screen |
-| Run the final model on frames | `exocat predict <dataset>`, TUI Predict picker / `/predict` |
-| Run all export gates | `exocat verify <dataset>`, TUI Verify picker / `/verify` |
-| Inspect previews | TUI `/preview` or Previews menu item |
+| Look at datasets without changing files | `exocat inspect`, TUI Inspect menu item |
+| Train one or all datasets | `exocat train [--only <dataset>]`, TUI Train menu item and SETUP screen |
+| Extend finished or stopped runs | `exocat resume <dataset>` or `exocat resume --all`, TUI Resume picker, `ctrl+r` on the done screen |
+| Run the final model on frames | `exocat predict <dataset>`, TUI Predict picker |
+| Run all export gates | `exocat verify <dataset>`, TUI Verify picker |
+| Inspect previews | TUI Previews menu item and single-dataset picker |
 
 ## Capabilities and boundaries
 

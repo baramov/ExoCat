@@ -17,6 +17,7 @@ dataset path; all datasets are resolved under `_work/` in the current working di
 | `exocat train` | Train every non-empty dataset in alphabetical order, then print a summary. On CUDA hosts with two or more available GPUs, enabled GPUs are scheduled one model per GPU with FIFO queueing; on CPU/MPS/single GPU and under `torchrun` the sequential in-process path is used. | 0, 1 if any failed, 130 if stopped or queue cleared by soft stop |
 | `exocat train --only <dataset>` | Train a single dataset; useful as a farm job. | same |
 | `exocat resume <dataset>` | Continue the newest run of a dataset from its highest checkpoint. | same |
+| `exocat resume --all` | Continue every dataset with a run record and checkpoint, using per-record defaults and common overrides; unavailable datasets are skipped. | same |
 | `exocat predict <dataset>` | Run the final model of the newest run on test frames (or input frames if no tests) and write EXR results. | 0 / 1 |
 | `exocat verify <dataset>` | Run all export gates on the final model of the newest run. | 0 / 1 |
 
@@ -40,9 +41,11 @@ Base settings for each dataset are taken from `_work/<dataset>/settings.json` if
 from its newest run record if one exists, otherwise from `Settings()` defaults; explicit CLI flags
 override the corresponding fields for every dataset trained by the command. Training writes the
 requested settings to `settings.json` (and resume updates `epochs`/`checkpoint_interval`/`gpu`
-there). `resume` accepts only `--epochs`, `--checkpoint-interval`, `--gpu auto|N` and
-`--rebuild-cache`; any other setting is locked by the run record. `gpu` is accepted and ignored when
-the effective device is CPU or MPS.
+there). `resume` accepts only `--epochs`, `--checkpoint-interval`, `--gpu auto|N`, `--rebuild-cache`,
+`--all`; any other setting is locked by the run record. Without flags `resume --all` uses each
+dataset's run-record epochs (bumped past the checkpoint epoch), interval and GPU; explicit flags
+apply to every selected dataset and use the multi-GPU queue when available. `gpu` is accepted and
+ignored when the effective device is CPU or MPS.
 
 ### Exit codes and signals
 
@@ -88,29 +91,23 @@ the plain reporter passes terminal width, and the training log file uses width 8
 Implemented in [`ui/tui/app.py`](../../src/exocat/ui/tui/app.py) with pure renderers in
 [`ui/tui/widgets.py`](../../src/exocat/ui/tui/widgets.py); layouts are verified at fixed column widths.
 
-- **Layout:** start screen with logo, interactive menu and idle line; run setup; dataset picker;
-  resume form; GPU selection screen; inspect table; training dashboard with per-GPU progress blocks
-  on the left and active/queue dataset panel on the right (no log pane, input line and footer
-  retained); done table; error box; previews list; verify/predict log screen; help overlay.
+- **Layout:** start screen with logo, interactive menu and idle line (no text input and no help
+  overlay); run setup; dataset picker; resume form; GPU selection screen; inspect table; training
+  dashboard with per-GPU progress blocks on the left and active/queue dataset panel on the right (no
+  log pane, footer retained); done table; error box; previews list; verify/predict log screen.
 - **Width:** full layout is designed at 92 columns; narrower terminals drop table columns in order
   `SIZE`, `TEST`, `MODEL`, `DTYPE`; every screen fits 80, 92 and 120 columns without overflow.
 - **Keys:** the main screen is a menu (`Inspect`, `Train`, `Resume`, `Predict`, `Verify`, `Select
-  GPU`, `Previews`, `Help`, `Quit`) driven by `↑↓` and `enter`; `/` still opens optional slash input.
-  `ctrl+p` opens the custom ExoCat command palette (search, `↑↓`, `enter`, `esc`), `tab` moves between
-  panels/form, `ctrl+d` copies the selected dataset settings to all datasets, `ctrl+r` resets the
-  selected setup dataset settings to defaults and opens resume on the done screen, `↑↓` navigate or
-  scroll GPU progress blocks on TRAINING, `enter` confirms/starts/executes input, `esc`
-  cancels/backs/closes help, `?` help, `q` quits immediately. In dataset pickers `space` toggles one
-  row and `ctrl+a` selects/deselects all available rows. `Ctrl+C` during training behaves like
-  `/stop` without exiting; outside training it is ignored. `/stop` soft-stops all active runs and
-  switches to DONE.
-- **Slash commands:** `/inspect`, `/train`, `/resume [<dataset>|all]`, `/predict [<dataset>]`,
-  `/verify [<dataset>]`, `/selectgpu`, `/stop`, `/preview`, `/help`, `/quit`. `/resume` and
-  `/resume all` open the resume dataset picker with all available rows preselected for `all`;
-  `/predict` and `/verify` without an argument open their pickers. `/selectgpu` opens the GPU
-  selection screen only when more than one CUDA GPU is detected; on MPS/single/no GPU it reports
-  `no GPU selection available`. The command is also available from the command palette and help
-  overlay.
+  GPU`, `Previews`, `Quit`) driven by `↑↓` and `enter`; the active item uses `▸` and an accent label.
+  There is no slash/text command input. The built-in Textual command palette is disabled and `Ctrl+P`
+  is not bound. `tab` moves between panels/form, `ctrl+d` copies the selected dataset settings to
+  all datasets, `ctrl+r` resets the selected setup dataset settings to defaults and opens resume on
+  the done screen, `↑↓` navigate lists or scroll GPU progress blocks on TRAINING, `enter`
+  confirms/starts, `esc` cancels/backs, `q` quits immediately. In dataset pickers `space` toggles one
+  available row and `ctrl+a` selects/deselects all available rows; previews uses the same picker in
+  single-selection mode. The footer of every screen lists all controls available on that screen.
+  `Ctrl+C` during training is the only soft-stop key (without exiting) and is ignored outside
+  training.
 - **GPU selection screen:** lists CUDA GPU index, name and memory with enabled/disabled state;
   `↑↓` select, `space` toggles (the last enabled GPU stays enabled), `enter`/`esc` save the enabled
   list to `_work/.exocat.json` and return.
@@ -123,9 +120,11 @@ Implemented in [`ui/tui/app.py`](../../src/exocat/ui/tui/app.py) with pure rende
   selected settings to all rows; `ctrl+r` resets the selected row to defaults; settings are saved to
   `_work/<dataset>/settings.json` immediately on each change, so they persist across restarts (rows
   differing from defaults show `*`); settings are locked while a run is active.
-- **Dataset picker:** shared by `Resume`, `Predict` and `Verify`. `↑↓` moves, `space` toggles an
-  available row, `ctrl+a` toggles all available rows, `enter` continues, `esc` goes back. Unavailable
-  datasets stay visible with a reason (`no run record`, `no checkpoint`, `no final model`).
+- **Dataset picker:** shared by `Resume`, `Predict`, `Verify` and `Previews`. For the first three
+  `↑↓` moves, `space` toggles an available row, `ctrl+a` toggles all available rows, `enter`
+  continues, `esc` goes back; unavailable datasets stay visible with a reason (`no run record`, `no
+  checkpoint`, `no final model`). Previews is single-selection (`↑↓` moves, `enter` opens the
+  highlighted available dataset, `esc` back) with reason `no previews`.
 - **Resume form:** only `epochs`, `checkpoint interval` and `gpu` are editable; all other settings
   are shown as locked from the run record. `↑↓` switches fields; `←→` changes epochs/interval or
   cycles GPU choices; digits edit epochs/interval. With multiple selected datasets, unedited fields

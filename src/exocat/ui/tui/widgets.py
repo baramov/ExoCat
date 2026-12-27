@@ -42,7 +42,6 @@ class SetupState:
     form_focus: bool = False
     field_index: int = 0
     device: str = "mps"
-    input_text: str = ""
     ascii_mode: bool = False
     locked: bool = False
 
@@ -66,7 +65,6 @@ class ResumeState:
     new_interval: int
     new_gpu: int | str = "auto"
     field_index: int = 0
-    input_text: str = ""
     ascii_mode: bool = False
     targets: list[ResumeTarget] = field(default_factory=list)
     epochs_override: int | None = None
@@ -89,6 +87,7 @@ class DatasetPickerState:
     entries: list[DatasetChoice] = field(default_factory=list)
     selected: int = 0
     ascii_mode: bool = False
+    multi: bool = True
 
 
 @dataclass
@@ -111,7 +110,6 @@ class InspectState:
     entries: list[InspectEntry]
     scroll: int = 0
     note_scroll: int = 0
-    input_text: str = ""
     ascii_mode: bool = False
 
 
@@ -192,7 +190,6 @@ class TrainingState:
     datasets: list[TrainingDatasetRow] = field(default_factory=list)
     torch_version: str = "2.16"
     elapsed_seconds: float = 0.0
-    input_text: str = ""
     ascii_mode: bool = False
     scroll_offset: int = 0
 
@@ -215,7 +212,6 @@ class DoneRow:
 class DoneState:
     rows: list[DoneRow]
     selected: int = 0
-    input_text: str = ""
     ascii_mode: bool = False
 
 
@@ -241,26 +237,6 @@ class PreviewsState:
     sheets_folder: str = ""
     sheets: list[PreviewFile] = field(default_factory=list)
     selected: int = 0
-    ascii_mode: bool = False
-    input_text: str = ""
-
-
-@dataclass
-class HelpState:
-    ascii_mode: bool = False
-
-
-@dataclass
-class CommandEntry:
-    name: str
-    description: str = ""
-
-
-@dataclass
-class CommandPaletteState:
-    entries: list[CommandEntry] = field(default_factory=list)
-    selected: int = 0
-    query: str = ""
     ascii_mode: bool = False
 
 
@@ -532,16 +508,18 @@ def render_setup(state: SetupState, *, width: int = 92) -> list[str]:
     table = _setup_table(state, inner_width, g, ellipsis)
     form = _setup_form(state, g)
     form.append("")
-    form.append("> " + state.input_text)
     if state.form_focus:
         footer = (
-            f"↑↓ dataset {g['separator']} ←→ field {g['separator']} space/+/- change "
-            f"{g['separator']} ctrl+r reset {g['separator']} enter start {g['separator']} esc"
+            f"↑↓ dataset{g['separator']}tab list{g['separator']}←→ field"
+            f"{g['separator']}spc/+/-/digits{g['separator']}ctrl+d copy"
+            f"{g['separator']}ctrl+r reset{g['separator']}enter{g['separator']}esc"
+            f"{g['separator']}q quit"
         )
     else:
         footer = (
             f"↑↓ dataset {g['separator']} tab settings {g['separator']} ctrl+d copy "
-            f"{g['separator']} ctrl+r reset {g['separator']} enter start {g['separator']} esc"
+            f"{g['separator']} ctrl+r reset {g['separator']} enter run "
+            f"{g['separator']} esc {g['separator']} q quit"
         )
     lines = [_top_border(f"exocat ─ {title}", width)]
     lines.extend(_box_line(line, width) for line in table)
@@ -609,18 +587,15 @@ def render_resume(state: ResumeState, *, width: int = 92) -> list[str]:
         f"seed {old.seed}"
     )
     lines.append(locked)
-    lines.append("")
-    lines.append("> " + state.input_text)
     if batch:
         title = f"exocat ─ RESUME {sep} {len(state.targets)} datasets"
     else:
         title = f"exocat ─ RESUME {sep} {state.dataset} {sep} run {state.suffix}"
-    return _boxed(
-        width,
-        title,
-        lines,
-        footer_left=f"enter resume {sep} esc cancel",
+    footer = (
+        f"↑↓ field {sep} ←→/space change {sep} digits/backspace edit "
+        f"{sep} enter resume {sep} esc cancel {sep} q quit"
     )
+    return _boxed(width, title, lines, footer_left=footer)
 
 
 def render_dataset_picker(state: DatasetPickerState, *, width: int = 92) -> list[str]:
@@ -645,16 +620,32 @@ def render_dataset_picker(state: DatasetPickerState, *, width: int = 92) -> list
         for offset, entry in enumerate(state.entries[start:end]):
             index = start + offset
             marker = g["selected"] if index == state.selected else " "
-            check = g["done"] if entry.selected else g["queued"]
+            if state.multi:
+                check = g["done"] if entry.selected else g["queued"]
+            else:
+                check = g["done"] if entry.available else g["queued"]
             name = fit_middle(entry.name, 18, ellipsis=ellipsis)
             note = entry.detail if entry.available else entry.reason or "unavailable"
             body.append(
                 f"{marker} {check} {name} {fit_tail(note, max(4, inner_width - 22), ellipsis=ellipsis)}"
             )
         selected = sum(1 for entry in state.entries if entry.available and entry.selected)
+        available = sum(1 for entry in state.entries if entry.available)
         body.append("")
-        body.append(f"selected {selected} of {len(state.entries)}")
-    footer = f"↑↓ move {sep} space toggle {sep} ctrl+a all {sep} enter run {sep} esc back"
+        if state.multi:
+            body.append(f"selected {selected} of {len(state.entries)}")
+        else:
+            body.append(f"{available} of {len(state.entries)} available")
+    if state.multi:
+        action = {"resume": "resume", "predict": "predict", "verify": "verify"}.get(
+            state.mode, state.mode
+        )
+        footer = (
+            f"↑↓ move {sep} space toggle {sep} ctrl+a all "
+            f"{sep} enter {action} {sep} esc back {sep} q quit"
+        )
+    else:
+        footer = f"↑↓ move {sep} enter open {sep} esc back {sep} q quit"
     return _boxed(width, f"exocat ─ {mode} {sep} select datasets", body, footer_left=footer)
 
 
@@ -689,7 +680,7 @@ def render_gpu_select(state: GpuSelectState, *, width: int = 92) -> list[str]:
     body.append("")
     sep = g["separator"]
     title = f"SELECT GPU {sep} {enabled_count} of {total} enabled"
-    footer = f"↑↓ select {sep} space toggle {sep} enter/esc save and back"
+    footer = f"↑↓ select {sep} space toggle {sep} enter/esc save and back {sep} q quit"
     return _boxed(width, f"exocat ─ {title}", body, footer_left=footer)
 
 
@@ -775,7 +766,10 @@ def _inspect_table(
 def _inspect_footer_text(entries: list[InspectEntry], ascii_mode: bool) -> str:
     g = _g(ascii_mode)
     dtype = next((entry.dtype for entry in entries if entry.dtype), "mixed")
-    return f"↑↓ scroll {g['separator']} /train to start {g['separator']} exr {dtype} {g['separator']} ACEScg"
+    return (
+        f"↑↓ scroll {g['separator']} esc back {g['separator']} q quit "
+        f"{g['separator']} exr {dtype} {g['separator']} ACEScg"
+    )
 
 
 def render_inspect(state: InspectState, *, width: int = 92) -> list[str]:
@@ -797,8 +791,6 @@ def render_inspect(state: InspectState, *, width: int = 92) -> list[str]:
                 ellipsis=ellipsis,
             )
         )
-    if state.input_text:
-        body.append("> " + state.input_text)
     return _boxed(
         width,
         f"exocat ─ INSPECT {g['separator']} _work",
@@ -1043,7 +1035,7 @@ def render_training(
     g = _g(state.ascii_mode)
     sep = g["separator"]
     ellipsis = _ellipsis(state.ascii_mode)
-    body_rows = max(4, (height if height is not None else 24) - 3)
+    body_rows = max(4, (height if height is not None else 24) - 2)
     right_width = 27 if inner_width >= 60 else max(10, inner_width // 3)
     left_width = inner_width - right_width - 3
     gpus = list(state.gpus) or [GpuProgressState(label=state.device)]
@@ -1081,8 +1073,7 @@ def render_training(
         title += f" {sep} GPUs {_range_label(start, end, total, state.ascii_mode)}"
     lines = [_top_border(title, width)]
     lines.extend(_box_line(item, width) for item in panel_rows)
-    lines.append(_box_line("> " + state.input_text, width))
-    footer = f"↑↓ scroll {sep} ctrl+c stop {sep} ctrl+p commands {sep} ? help"
+    footer = f"↑↓ scroll {sep} ctrl+c stop"
     lines.append(_bottom_border(width, footer, _format_duration(state.elapsed_seconds)))
     return lines
 
@@ -1160,15 +1151,13 @@ def render_done(state: DoneState, *, width: int = 92) -> list[str]:
         if selected_row.model_path:
             body.extend(_wrap_path_lines(selected_row.model_path, inner_width))
         if selected_row.can_resume:
-            body.append(f"more epochs:  /resume {selected_row.dataset}")
-    if state.input_text:
-        body.append("> " + state.input_text)
+            body.append(f"more epochs:  ctrl+r resume {selected_row.dataset}")
     done_count, failed_count, skipped_count = _done_counts(state.rows)
     sep = g["separator"]
     title = (
         f"DONE {sep} {done_count} done {sep} {failed_count} failed {sep} {skipped_count} skipped"
     )
-    footer = f"ctrl+r resume last {sep} ↑↓ select {sep} q quit"
+    footer = f"ctrl+r resume selected {sep} ↑↓ select {sep} esc back {sep} q quit"
     return _boxed(width, f"exocat ─ {title}", body, footer_left=footer)
 
 
@@ -1178,7 +1167,7 @@ def render_error(state: ErrorState, *, width: int = 92) -> list[str]:
     if state.hint:
         body.append("")
         body.extend(_wrap_path_lines(f"hint: {state.hint}", inner_width))
-    return _boxed(width, f"✗ {state.dataset}", body, footer_left="esc back")
+    return _boxed(width, f"✗ {state.dataset}", body, footer_left="esc back · q quit")
 
 
 def render_previews(state: PreviewsState, *, width: int = 92) -> list[str]:
@@ -1201,114 +1190,14 @@ def render_previews(state: PreviewsState, *, width: int = 92) -> list[str]:
                 else ""
             )
             body.append("  " + name + desc)
-    if state.input_text:
-        body.append("> " + state.input_text)
     sep = g["separator"]
     title = f"PREVIEWS {sep} {state.dataset}"
     return _boxed(
         width,
         f"exocat ─ {title}",
         body,
-        footer_left=f"enter open in system viewer {sep} esc back",
+        footer_left=f"↑↓ select {sep} enter open in system viewer {sep} esc back {sep} q quit",
     )
-
-
-HELP_KEYS = [
-    ("ctrl+c", "stop run, save checkpoint"),
-    ("ctrl+p", "command palette"),
-    ("tab", "next panel"),
-    ("ctrl+d", "copy settings to all datasets"),
-    ("ctrl+r", "reset settings / resume on done"),
-    ("↑↓", "select dataset / scroll GPUs"),
-    ("?", "this help"),
-    ("q", "quit"),
-]
-HELP_COMMANDS = [
-    "/inspect",
-    "/train",
-    "/resume <dataset|all>",
-    "/predict <dataset>",
-    "/verify <dataset>",
-    "/selectgpu",
-    "/stop",
-    "/preview",
-    "/quit",
-]
-
-
-def visible_commands(
-    entries: list[CommandEntry],
-    query: str,
-) -> list[CommandEntry]:
-    needle = query.strip().lower()
-    if not needle:
-        return list(entries)
-    return [
-        entry
-        for entry in entries
-        if needle in entry.name.lower() or needle in entry.description.lower()
-    ]
-
-
-def render_commands(state: CommandPaletteState, *, width: int = 92) -> list[str]:
-    inner_width = max(20, width - 4)
-    g = _g(state.ascii_mode)
-    ellipsis = _ellipsis(state.ascii_mode)
-    visible = visible_commands(state.entries, state.query)
-    selected = min(max(state.selected, 0), len(visible) - 1) if visible else 0
-    body = ["> " + state.query]
-    if not visible:
-        body.append("")
-        body.append("no matching commands")
-    else:
-        start, end = _visible_window(len(visible), selected, size=8)
-        body.append(
-            _list_header(
-                "COMMANDS", _range_label(start, end, len(visible), state.ascii_mode), inner_width
-            )
-        )
-        for offset, entry in enumerate(visible[start:end]):
-            index = start + offset
-            marker = g["selected"] if index == selected else " "
-            name = fit_middle(entry.name, 24, ellipsis=ellipsis)
-            desc_width = max(4, inner_width - 2 - 24 - 1)
-            desc = fit_tail(entry.description, desc_width, ellipsis=ellipsis)
-            body.append(f"{marker} {name} {desc}")
-    sep = g["separator"]
-    return _boxed(
-        width,
-        f"exocat ─ COMMANDS {sep} ctrl+p",
-        body,
-        footer_left=f"↑↓ select {sep} enter run {sep} esc close",
-    )
-
-
-def render_help(state: HelpState, *, width: int = 92) -> list[str]:
-    inner_width = max(20, width - 4)
-    left_width = 57
-    right_width = inner_width - left_width - 2
-    rows = max(len(HELP_KEYS), len(HELP_COMMANDS))
-    body = [_column_split("KEYS", "COMMANDS", left_width, right_width)]
-    body.append("__DIVIDER__")
-    for index in range(rows):
-        left = ""
-        if index < len(HELP_KEYS):
-            key, desc = HELP_KEYS[index]
-            left = f"{key:<10}{desc}"
-        right = HELP_COMMANDS[index] if index < len(HELP_COMMANDS) else ""
-        body.append(_column_split(left, right, left_width, right_width))
-    lines = [_top_border("help", width)]
-    for item in body:
-        if item == "__DIVIDER__":
-            lines.append("├" + "─" * (left_width + 1) + "┬" + "─" * (right_width + 2) + "┤")
-        else:
-            lines.append(_box_line(item, width))
-    lines.append(_bottom_border(width, "esc close"))
-    return lines
-
-
-def _column_split(left: str, right: str, left_width: int, right_width: int) -> str:
-    return fit_tail(left, left_width) + "│ " + fit_tail(right, right_width)
 
 
 def _style_role_at(line: str, index: int, char: str) -> str | None:
@@ -1318,6 +1207,8 @@ def _style_role_at(line: str, index: int, char: str) -> str | None:
         return STATUS_ROLES[char]
     if char == "!" and (index == 2 or (line.startswith("╭─ ") and index == 3)):
         return "warning"
+    if line.startswith(("  ▸ ", "  > ")) and 4 <= index < 16:
+        return "accent"
     return None
 
 

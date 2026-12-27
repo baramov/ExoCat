@@ -31,8 +31,8 @@ uv run pytest -q -m "not slow and not gpu and not model_eval and not nuke"
 - `tests/pipeline/`: export in torch 2.7.1 with light check, training loop (checkpoints, last epoch,
   soft stop, resume, cache, EMA, OOM batch reduction), CLI (doctor, inspect, train, resume, failed
   dataset summary, JSON mode, `--gpu` acceptance/rejection and resume GPU persistence), predict,
-  verify gates, Textual TUI flows (main menu, dataset pickers, multi-dataset resume, predict/verify
-  shared logs, setup editing with ctrl+d copy and gpu cycling, GPU selection
+  verify gates, Textual TUI flows (main menu, dataset pickers including previews, multi-dataset
+  resume, predict/verify shared logs, setup editing with ctrl+d copy and gpu cycling, GPU selection
   screen/no-choice error, settings persistence and reset, immediate quit, end-to-end training done
   screen, previews, resume screen including gpu field, soft stop, fake multi-GPU scheduled events
   with active/queue rendering and DONE status aggregation), DDP
@@ -89,10 +89,11 @@ the main project and export environment, runs ruff check/format and the default 
      slot frees.
   3. Run the TUI on the same host, train three datasets, and confirm TRAINING shows stacked GPU
      blocks without a log pane, active rows on the right with GPU labels, queued rows below, and
-     `↑↓` scrolls when there are more GPU blocks than height allows. Send `/stop` (or press `Ctrl+C`
-     during training) and confirm active models save checkpoints/`.pt`, queued datasets show
-     `not started (stopped)` on DONE, and the TUI stays open.
-  4. Run `/selectgpu`, disable one GPU, restart training with an explicit `--gpu <disabled>` and
+     `↑↓` scrolls when there are more GPU blocks than height allows. Press `Ctrl+C` during training
+     and confirm active models save checkpoints/`.pt`, queued datasets show `not started (stopped)`
+     on DONE, and the TUI stays open.
+  4. Open `Select GPU` from the main menu, disable one GPU, restart training with an explicit
+     `--gpu <disabled>` and
      confirm the dataset fails with the disabled/unavailable GPU error; `--gpu auto` uses enabled
      GPUs only.
 - Nuke GPU/fp16 inference path.

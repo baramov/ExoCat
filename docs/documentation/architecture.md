@@ -66,9 +66,9 @@ flowchart TD
 | [`src/exocat/ui/theme.py`](../../src/exocat/ui/theme.py) | Palette, glyph sets, width-aware text fitting. |
 | [`src/exocat/ui/logo.py`](../../src/exocat/ui/logo.py) | Logo and start wording with plain-text fallback. |
 | [`src/exocat/ui/tui/widgets.py`](../../src/exocat/ui/tui/widgets.py) | Pure screen renderers with fixed column layout. |
-| [`src/exocat/ui/tui/app.py`](../../src/exocat/ui/tui/app.py) | Textual app class, state dataclass, custom command palette binding, `run_tui`. |
+| [`src/exocat/ui/tui/app.py`](../../src/exocat/ui/tui/app.py) | Textual app class, state dataclass, disabled built-in palette, `run_tui`. |
 | [`src/exocat/ui/tui/screens.py`](../../src/exocat/ui/tui/screens.py) | Focusable Canvas widget, CanvasScreen base and all screen/modal classes. |
-| [`src/exocat/ui/tui/controller.py`](../../src/exocat/ui/tui/controller.py) | Key dispatch, main menu and dataset picker navigation, setup/resume form editing, slash command parsing. |
+| [`src/exocat/ui/tui/controller.py`](../../src/exocat/ui/tui/controller.py) | Key dispatch, main menu and dataset picker navigation, setup/resume form editing. |
 | [`src/exocat/ui/tui/workers.py`](../../src/exocat/ui/tui/workers.py) | Inspect/train/resume/predict/verify/preview commands, multi-dataset resume scheduling, worker threads, queue drain, done row mapping. |
 
 ## Control flow: training a dataset

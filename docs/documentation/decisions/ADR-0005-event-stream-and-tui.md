@@ -8,8 +8,8 @@ Accepted.
 
 TUI layouts are column-verified at 92 columns. Recreating exact borders, table column positions,
 ellipsis rules, channel wrapping and compact modes with generic widgets is error-prone, while
-interactive Textual widgets are still needed for navigation, forms, key handling, command palette
-and async updates. The core must not depend on the interface.
+interactive Textual widgets are still needed for navigation, forms, key handling and async updates.
+The core must not depend on the interface.
 
 ## Decision
 
@@ -21,13 +21,14 @@ and async updates. The core must not depend on the interface.
 - The Textual app renders those lines through a single focusable `Canvas` widget using Rich `Text`
   with no-wrap; styling is applied by `style_lines` using the defined palette, disabled by
   `--no-color`. Terminal background stays transparent.
-- Each flow is a Textual `Screen` (`ModalScreen` for help); key dispatch lives in
-  the app state machine for list/form navigation, digit/arrow editing, slash commands and palette.
+- Each flow is a Textual `Screen` (Canvas screens only; no help modal or command palette); key
+  dispatch lives in the app state machine for menu, list/form navigation and digit/arrow editing.
+  There is no text input or slash-command layer in the TUI.
 - Training/inspect/verify/predict run in worker threads and push tagged tuples to a `queue.Queue`;
   a 0.1 s timer drains the queue and refreshes the UI (≤10 redraws/s), keeping the event log bounded
   at 500 events.
-- The command palette is a custom `CommandPalette` canvas screen rendered by `render_commands`;
-  Textual's built-in palette is disabled so its default widgets do not break the ExoCat design.
+- Textual's built-in command palette is disabled (`ENABLE_COMMAND_PALETTE = False`) and `Ctrl+P` is
+  not bound, so no default palette can break the ExoCat design.
 
 ## Consequences
 

@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 from textual import events
-from textual.screen import ModalScreen
 
 from exocat.config import Settings, parse_gpu, save_dataset_settings
 from exocat.errors import ConfigError
@@ -21,12 +20,10 @@ from exocat.ui.logo import START_MENU_ITEMS
 from exocat.ui.tui import widgets as w
 from exocat.ui.tui.screens import (
     CanvasScreen,
-    CommandPalette,
     DatasetPickerScreen,
     DoneScreen,
     ErrorScreen,
     GpuSelectScreen,
-    HelpScreen,
     InspectScreen,
     LogScreen,
     PreviewsScreen,
@@ -66,11 +63,10 @@ CROP_STEPS = (32, 64, 128, 256, 512, 1024)
 class KeyActionsMixin:
     def refresh_all(self) -> None:
         for screen in self.screen_stack:
-            if isinstance(screen, (CanvasScreen, HelpScreen)):
+            if isinstance(screen, CanvasScreen):
                 screen.refresh_screen()
 
     def screen_changed(self, screen: CanvasScreen) -> None:
-        self.state.input_text = ""
         self.state.edit_buffer = ""
         self.call_after_refresh(self.refresh_all)
 
@@ -80,13 +76,9 @@ class KeyActionsMixin:
 
     def pop_canvas(self) -> None:
         self.pop_screen()
-        self.state.input_text = ""
         self.call_after_refresh(self.refresh_all)
 
     def action_interrupt(self) -> None:
-        if isinstance(self.screen, ModalScreen):
-            self.pop_screen()
-            return
         if self.running:
             self.stop_event.set()
 
@@ -98,9 +90,11 @@ class KeyActionsMixin:
     def handle_key(self, screen: CanvasScreen, event: events.Key) -> bool:
         key = event.key
         char = getattr(event, "character", None)
-        if key == "escape" and not isinstance(
-            screen, (StartScreen, GpuSelectScreen, CommandPalette)
-        ):
+        if key == "q" or char == "q":
+            if not self.running:
+                self.request_quit()
+            return True
+        if key == "escape" and not isinstance(screen, (StartScreen, GpuSelectScreen)):
             return self._handle_escape(screen)
         if isinstance(screen, StartScreen):
             return self._handle_start_key(screen, key, char)
@@ -108,8 +102,6 @@ class KeyActionsMixin:
             return self._handle_gpu_select_key(screen, key, char)
         if isinstance(screen, DatasetPickerScreen):
             return self._handle_dataset_picker_key(screen, key, char)
-        if isinstance(screen, CommandPalette):
-            return self._handle_command_palette_key(key, char)
         handlers = (
             (SetupScreen, self._handle_setup_key),
             (ResumeScreen, self._handle_resume_key),
@@ -121,97 +113,9 @@ class KeyActionsMixin:
         for screen_type, handler in handlers:
             if isinstance(screen, screen_type):
                 return handler(screen, key, char)
-        return self._handle_generic_key(screen, key, char)
-
-    def _command_palette_entries(self) -> tuple[list[w.CommandEntry], dict[str, Any]]:
-        entries = [
-            w.CommandEntry("Inspect datasets", "scan datasets in _work"),
-            w.CommandEntry("Train datasets", "open SETUP and start training"),
-            w.CommandEntry("Resume datasets", "select runs to continue"),
-            w.CommandEntry("Run predict", "select datasets for prediction"),
-            w.CommandEntry("Run verify", "select datasets for export checks"),
-            w.CommandEntry("Select GPUs", "choose enabled CUDA GPUs"),
-            w.CommandEntry("Show previews", "open previews for the last run"),
-            w.CommandEntry("Help", "show keys and commands"),
-            w.CommandEntry("Quit", "close ExoCat"),
-        ]
-        actions = {
-            "Inspect datasets": lambda: self.execute_slash("/inspect"),
-            "Train datasets": lambda: self.execute_slash("/train"),
-            "Resume datasets": lambda: self.open_dataset_picker("resume"),
-            "Run predict": lambda: self.open_dataset_picker("predict"),
-            "Run verify": lambda: self.open_dataset_picker("verify"),
-            "Select GPUs": lambda: self.execute_slash("/selectgpu"),
-            "Show previews": lambda: self.execute_slash("/preview"),
-            "Help": lambda: self.execute_slash("/help"),
-            "Quit": lambda: self.execute_slash("/quit"),
-        }
-        return entries, actions
-
-    def open_command_palette(self) -> None:
-        entries, actions = self._command_palette_entries()
-        self._command_actions: dict[str, Any] = actions
-        self.state.command_palette = w.CommandPaletteState(
-            entries=entries,
-            selected=0,
-            query="",
-            ascii_mode=self.state.ascii_mode,
-        )
-        self.push_canvas(CommandPalette())
-
-    def action_open_commands(self) -> None:
-        if isinstance(self.screen, (CommandPalette, ModalScreen)):
-            return
-        self.open_command_palette()
-
-    def _handle_command_palette_key(self, key: str, char: str | None) -> bool:
-        state = self.state.command_palette
-        if state is None:
-            return False
-        visible = w.visible_commands(state.entries, state.query)
-        if key == "escape":
-            self.pop_canvas()
-            return True
-        if key in {"up", "down"} and visible:
-            delta = -1 if key == "up" else 1
-            state.selected = max(0, min(state.selected + delta, len(visible) - 1))
-            self.refresh_all()
-            return True
-        if key in {"enter", "return"}:
-            if visible:
-                selected = min(max(state.selected, 0), len(visible) - 1)
-                name = visible[selected].name
-                action = getattr(self, "_command_actions", {}).get(name)
-                self.pop_canvas()
-                if action is not None:
-                    action()
-            else:
-                self.pop_canvas()
-            return True
-        if key == "backspace":
-            state.query = state.query[:-1]
-            state.selected = 0
-            self.refresh_all()
-            return True
-        if char and len(char) == 1 and char.isprintable():
-            state.query += char
-            state.selected = 0
-            self.refresh_all()
-            return True
         return False
 
     def _handle_start_key(self, screen: StartScreen, key: str, char: str | None) -> bool:
-        if self.state.input_text:
-            if key == "escape":
-                self.state.input_text = ""
-                self.refresh_all()
-                return True
-            if key in {"enter", "return"} and self.state.input_text.strip().startswith("/"):
-                command = self.state.input_text.strip()
-                self.state.input_text = ""
-                self.execute_slash(command)
-                return True
-            return self._handle_text_input(key, char, enter_callback=None)
         if key in {"up", "down"}:
             delta = -1 if key == "up" else 1
             count = len(START_MENU_ITEMS)
@@ -221,16 +125,6 @@ class KeyActionsMixin:
             return True
         if key in {"enter", "return"}:
             self._run_start_menu_action()
-            return True
-        if key == "q" or char == "q":
-            self.request_quit()
-            return True
-        if key in {"question_mark", "?"} or char == "?":
-            self.open_help()
-            return True
-        if char == "/" or key == "slash":
-            self.state.input_text = "/"
-            self.refresh_all()
             return True
         return False
 
@@ -244,8 +138,7 @@ class KeyActionsMixin:
             "predict": lambda: self.open_dataset_picker("predict"),
             "verify": lambda: self.open_dataset_picker("verify"),
             "selectgpu": self.command_selectgpu,
-            "previews": lambda: self.command_preview(""),
-            "help": self.open_help,
+            "previews": lambda: self.open_dataset_picker("previews"),
             "quit": self.request_quit,
         }
         index = max(0, min(self.state.start_selected, len(START_MENU_ITEMS) - 1))
@@ -261,6 +154,11 @@ class KeyActionsMixin:
         self.refresh_all()
 
     def _launch_picker(self, state: w.DatasetPickerState) -> None:
+        if state.mode == "previews":
+            entry = state.entries[state.selected] if state.entries else None
+            if entry is not None and entry.available:
+                self.command_preview(entry.name)
+            return
         names = [entry.name for entry in state.entries if entry.available and entry.selected]
         if not names:
             return
@@ -282,6 +180,11 @@ class KeyActionsMixin:
             state.selected = max(0, min(state.selected + delta, len(state.entries) - 1))
             self.refresh_all()
             return True
+        if key in {"enter", "return"}:
+            self._launch_picker(state)
+            return True
+        if not state.multi:
+            return False
         if key == "space" or char == " ":
             if state.entries:
                 entry = state.entries[state.selected]
@@ -291,9 +194,6 @@ class KeyActionsMixin:
             return True
         if key == "ctrl+a":
             self._toggle_picker_all(state)
-            return True
-        if key in {"enter", "return"}:
-            self._launch_picker(state)
             return True
         return False
 
@@ -343,45 +243,6 @@ class KeyActionsMixin:
             return True
         return False
 
-    def _handle_text_input(self, key: str, char: str | None, *, enter_callback) -> bool:
-        if key == "backspace":
-            self.state.input_text = self.state.input_text[:-1]
-            self.refresh_all()
-            return True
-        if key in {"enter", "return"}:
-            if enter_callback is not None:
-                enter_callback()
-            return True
-        if self.state.input_text == "":
-            if key == "q" or char == "q":
-                self.request_quit()
-                return True
-            if key in {"question_mark", "?"} or char == "?":
-                self.open_help()
-                return True
-            if char == "/" or key == "slash":
-                self.state.input_text = "/"
-                self.refresh_all()
-                return True
-            return False
-        if char and len(char) == 1 and char.isprintable():
-            self.state.input_text += char
-            self.refresh_all()
-            return True
-        return False
-
-    def _handle_generic_key(self, screen: CanvasScreen, key: str, char: str | None) -> bool:
-        if key == "up" and screen is InspectScreen:
-            return False
-        if key in {"enter", "return"} and self.state.input_text.strip().startswith("/"):
-            command = self.state.input_text.strip()
-            self.state.input_text = ""
-            self.execute_slash(command)
-            return True
-        if key in {"enter", "return"} and not self.state.input_text:
-            return False
-        return self._handle_text_input(key, char, enter_callback=None)
-
     def _handle_inspect_key(self, screen: InspectScreen, key: str, char: str | None) -> bool:
         if key in {"up", "down"}:
             state = self.state.inspect
@@ -391,7 +252,7 @@ class KeyActionsMixin:
                 state.scroll = max(0, min(state.scroll + delta, max_scroll))
                 self.refresh_all()
             return True
-        return self._handle_generic_key(screen, key, char)
+        return False
 
     def _handle_previews_key(self, screen: PreviewsScreen, key: str, char: str | None) -> bool:
         state = self.state.previews
@@ -413,9 +274,7 @@ class KeyActionsMixin:
                 path = Path(folder.strip()) / name
                 self._open_path(path)
             return True
-        if key in {"enter", "return"} and self.state.input_text.strip().startswith("/"):
-            return self._handle_generic_key(screen, key, char)
-        return self._handle_generic_key(screen, key, char)
+        return False
 
     def _open_path(self, path: Path) -> None:
         try:
@@ -442,25 +301,18 @@ class KeyActionsMixin:
                 target = rows[state.selected].dataset
                 self.open_resume(target)
             return True
-        return self._handle_generic_key(screen, key, char)
+        return False
 
     def _handle_training_key(self, screen: TrainingScreen, key: str, char: str | None) -> bool:
         state = self.state.training
-        if state is not None and key in {"up", "down"} and not self.state.input_text:
+        if state is not None and key in {"up", "down"}:
             state.scroll_offset = max(
                 0,
                 state.scroll_offset + (-1 if key == "up" else 1),
             )
             self.refresh_all()
             return True
-        if key in {"enter", "return"} and self.state.input_text.strip().startswith("/"):
-            command = self.state.input_text.strip()
-            self.state.input_text = ""
-            self.execute_slash(command)
-            return True
-        if key in {"enter", "return"} and not self.state.input_text:
-            return False
-        return self._handle_text_input(key, char, enter_callback=None)
+        return False
 
     def _handle_setup_key(self, screen: SetupScreen, key: str, char: str | None) -> bool:
         if key == "tab":
@@ -482,14 +334,9 @@ class KeyActionsMixin:
         if self.state.setup_form_focus and not self.running and self._handle_setup_edit(key, char):
             return True
         if key in {"enter", "return"}:
-            if self.state.input_text.strip().startswith("/"):
-                command = self.state.input_text.strip()
-                self.state.input_text = ""
-                self.execute_slash(command)
-                return True
             self.start_training_from_setup()
             return True
-        return self._handle_text_input(key, char, enter_callback=None)
+        return False
 
     def _navigate_setup(self, key: str) -> None:
         delta = -1 if key == "up" else 1
@@ -711,14 +558,9 @@ class KeyActionsMixin:
             self._resume_backspace(state)
             return True
         if key in {"enter", "return"}:
-            if self.state.input_text.strip().startswith("/"):
-                command = self.state.input_text.strip()
-                self.state.input_text = ""
-                self.execute_slash(command)
-                return True
             self.submit_resume()
             return True
-        return self._handle_text_input(key, char, enter_callback=None)
+        return False
 
     def _resume_backspace(self, state: w.ResumeState) -> None:
         self.state.edit_buffer = self.state.edit_buffer[:-1]
@@ -743,34 +585,6 @@ class KeyActionsMixin:
                 state.interval_override = max(1, value)
             else:
                 state.new_interval = max(1, value)
-
-    def execute_slash(self, line: str) -> None:
-        parts = line.strip().split()
-        if not parts:
-            return
-        command = parts[0]
-        argument = parts[1] if len(parts) > 1 else ""
-        handlers = {
-            "/inspect": lambda: self.command_inspect(),
-            "/train": lambda: self.open_setup(),
-            "/resume": lambda: self.command_resume(argument),
-            "/predict": lambda: self.command_predict(argument),
-            "/verify": lambda: self.command_verify(argument),
-            "/selectgpu": lambda: self.command_selectgpu(),
-            "/stop": lambda: self.command_stop(),
-            "/preview": lambda: self.command_preview(argument),
-            "/help": lambda: self.open_help(),
-            "/quit": lambda: self.request_quit(),
-        }
-        handler = handlers.get(command)
-        if handler is None:
-            self.push_error("", f"unknown command: {command}")
-            return
-        handler()
-
-    def open_help(self) -> None:
-        self.push_screen(HelpScreen())
-        self.call_after_refresh(self.refresh_all)
 
     def push_error(self, dataset: str, message: str, hint: str | None = None) -> None:
         self.push_canvas(

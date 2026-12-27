@@ -94,7 +94,7 @@ is lost, run `bash run-macos.command`. Windows users may see a SmartScreen promp
 | `frame is WxH, smaller than crop size N` | Reduce crop size or use larger frames. |
 | `perceptual loss needs a weights file path` | Download VGG16 weights manually and pass `--perceptual-weights <path>` alongside `--perceptual-loss`. |
 | `out of memory even with batch size 1` | Reduce crop size or choose a smaller model size. |
-| `GPU N is disabled or unavailable in the global GPU selection` | Enable that GPU with `/selectgpu` or choose an enabled GPU / `auto` in SETUP or `--gpu`. |
+| `GPU N is disabled or unavailable in the global GPU selection` | Enable that GPU with the `Select GPU` menu item or choose an enabled GPU / `auto` in SETUP or `--gpu`. |
 | `worker exited with code N without a result` | Check stderr from the worker process; the dataset is marked failed and other scheduled jobs continue. |
 | `verify` size gate fails or is very slow | Full-frame inference memory grows with size; see measured table in [limitations.md](limitations.md). |
 | Export subprocess failure | Run the launcher with `--setup`; check `exocat doctor` and that `runtime/export` contains torch 2.7.1. |

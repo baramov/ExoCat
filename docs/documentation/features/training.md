@@ -109,10 +109,10 @@ Implemented in [`losses.py`](../../../src/exocat/training/losses.py):
 - EMA (off by default): coefficient 0.999, starts after the first 10% of total steps; when it starts
   the EMA weights are copied from the model, then updated each step; EMA weights are exported once
   started. Both weight sets live in the checkpoint.
-- Soft stop: `Ctrl+C` in the CLI, or `/stop` and `Ctrl+C` in the TUI, sets the stop event; the loop
-  stops at the next step/epoch boundary, saves a checkpoint and `.pt` for the last completed epoch,
-  marks the run record `stopped`. CLI exits 130 on `Ctrl+C`; the TUI stays open on the DONE screen
-  (`Ctrl+C` during training behaves like `/stop` without exiting).
+- Soft stop: `Ctrl+C` in the CLI or in the TUI sets the stop event; the loop stops at the next
+  step/epoch boundary, saves a checkpoint and `.pt` for the last completed epoch, marks the run
+  record `stopped`. CLI exits 130 on `Ctrl+C`; the TUI stays open on the DONE screen (`Ctrl+C`
+  during training stops all active models without exiting).
 - Resume: loads newest run record and latest checkpoint of that run; allows only `epochs`,
   `checkpoint_interval` and `gpu` changes; requires new `epochs > current epoch`; restores model,
   EMA, optimizer, scaler, step; rebuilds warm-up/cosine for the new total steps evaluated from the
@@ -135,10 +135,10 @@ Implemented in [`losses.py`](../../../src/exocat/training/losses.py):
   JSON events/results on stdout and accept `stop` on stdin. Each worker limits PyTorch/OpenMP threads
   to `max(1, cpu_count // 4)` (2 on 8 cores, 4 on 16 cores) through thread env vars and
   `torch.set_num_threads`.
-- Soft stop (`/stop` or `Ctrl+C` in the TUI, `Ctrl+C` in the CLI) sends `stop` to all active workers,
-  clears the pending queue as skipped/not-started, and waits for active workers to save checkpoints/`.pt`
-  and return. In the CLI, a second `Ctrl+C` terminates children and exits hard. The parent aggregates
-  results in original dataset order and exit code is 1 if any failed, 130 if stopped/cleared, else 0.
+- Soft stop (`Ctrl+C` in the TUI or CLI) sends `stop` to all active workers, clears the pending queue
+  as skipped/not-started, and waits for active workers to save checkpoints/`.pt` and return. In the
+  CLI, a second `Ctrl+C` terminates children and exits hard. The parent aggregates results in
+  original dataset order and exit code is 1 if any failed, 130 if stopped/cleared, else 0.
 - `exocat train`, `exocat resume --all` and TUI training/multi-dataset resume use the scheduler only
   when not under `torchrun` and at least two CUDA GPUs are available; otherwise they keep the
   sequential path. On non-CUDA/single-GPU hosts one device block drives the sequential local worker

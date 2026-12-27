@@ -275,7 +275,6 @@ class SessionActionsMixin:
             torch_version=torch_version_short(),
             elapsed_seconds=0.0,
             ascii_mode=self.state.ascii_mode,
-            input_text="",
         )
         self.state.last_run_dataset = first_name
         self.push_canvas(TrainingScreen())
@@ -441,6 +440,13 @@ class SessionActionsMixin:
             return False, "no final model", ""
         return True, "", f"model {final_model.name}"
 
+    def _preview_choice(self, name: str) -> tuple[bool, str, str]:
+        state, reason = self._preview_state_for(name)
+        if state is None:
+            return False, reason, ""
+        folder = state.preview_folder.rstrip("/").rsplit("/", 1)[-1]
+        return True, "", folder
+
     def open_dataset_picker(self, mode: str, *, preselect_all: bool = False) -> None:
         if self.running:
             self.push_error("", "a training run is active")
@@ -451,13 +457,15 @@ class SessionActionsMixin:
             if mode == "resume":
                 target, reason, detail = self._resume_target_for(name)
                 available = target is not None
+            elif mode == "previews":
+                available, reason, detail = self._preview_choice(name)
             else:
                 available, reason, detail = self._operation_choice(name, mode)
             entries.append(
                 w.DatasetChoice(
                     name=name,
                     available=available,
-                    selected=bool(preselect_all and available),
+                    selected=bool(preselect_all and available and mode != "previews"),
                     reason=reason,
                     detail=detail,
                 )
@@ -467,6 +475,7 @@ class SessionActionsMixin:
             entries=entries,
             selected=0,
             ascii_mode=self.state.ascii_mode,
+            multi=mode != "previews",
         )
         self.push_canvas(DatasetPickerScreen())
 
@@ -658,7 +667,6 @@ class SessionActionsMixin:
             torch_version=torch_version_short(),
             elapsed_seconds=0.0,
             ascii_mode=self.state.ascii_mode,
-            input_text="",
         )
         self.state.last_run_dataset = jobs[0].dataset
         self.push_canvas(TrainingScreen())
@@ -937,22 +945,13 @@ class SessionActionsMixin:
             self.queue.put(("operation_log", (mode, title, list(events))))
         self.queue.put(("operation_log", (mode, title, events)))
 
-    def command_preview(self, dataset: str) -> None:
-        name = dataset or self.state.last_run_dataset
-        if not name:
-            self._refresh_datasets()
-            name = self.state.datasets[0] if self.state.datasets else ""
-        if not name:
-            self.push_error("", "no dataset selected for previews")
-            return
+    def _preview_state_for(self, name: str) -> tuple[w.PreviewsState | None, str]:
         dataset_dir = self._dataset_dir(name)
         if dataset_dir is None:
-            self.push_error(name, f"dataset {name!r} not found in _work")
-            return
+            return None, "not found"
         found = newest_run_record(dataset_dir / "output", name)
         if found is None:
-            self.push_error(name, f"no run record found for {name}")
-            return
+            return None, "no run record"
         record, _path = found
         suffix = record.suffix
         output_dir = dataset_dir / "output"
@@ -985,8 +984,7 @@ class SessionActionsMixin:
             else []
         )
         if not previews and not sheets:
-            self.push_error(name, "no previews found for this dataset")
-            return
+            return None, "no previews"
         try:
             rel_preview = preview_dir.relative_to(Path.cwd())
         except ValueError:
@@ -995,7 +993,7 @@ class SessionActionsMixin:
             rel_sheets = sheets_dir.relative_to(Path.cwd())
         except ValueError:
             rel_sheets = sheets_dir
-        self.state.previews = w.PreviewsState(
+        state = w.PreviewsState(
             dataset=name,
             preview_folder=str(rel_preview) + "/",
             previews=previews,
@@ -1003,6 +1001,23 @@ class SessionActionsMixin:
             sheets=sheets,
             ascii_mode=self.state.ascii_mode,
         )
+        return state, ""
+
+    def command_preview(self, dataset: str) -> None:
+        if not dataset:
+            self.open_dataset_picker("previews")
+            return
+        state, reason = self._preview_state_for(dataset)
+        if state is None:
+            if reason == "not found":
+                message = f"dataset {dataset!r} not found in _work"
+            elif reason == "no run record":
+                message = f"no run record found for {dataset}"
+            else:
+                message = "no previews found for this dataset"
+            self.push_error(dataset, message)
+            return
+        self.state.previews = state
         self.push_canvas(PreviewsScreen())
 
     def _drain_queue(self) -> None:

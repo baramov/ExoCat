@@ -19,8 +19,7 @@ START_MENU_ITEMS: tuple[tuple[str, str, str], ...] = (
     ("predict", "Predict", "run the final model on frames"),
     ("verify", "Verify", "export gates"),
     ("selectgpu", "Select GPU", "choose enabled CUDA GPUs"),
-    ("previews", "Previews", "open previews for the last run"),
-    ("help", "Help", "keys and commands"),
+    ("previews", "Previews", "open previews for a dataset"),
     ("quit", "Quit", "close ExoCat"),
 )
 IDLE_LINE_TEMPLATE = "  idle · mps · torch 2.16 · 20 datasets in _work"
@@ -99,5 +98,5 @@ def _render_menu(selected: int, ascii_mode: bool) -> list[str]:
     for index, (_key, label, description) in enumerate(START_MENU_ITEMS):
         marker = g["selected"] if index == selected else " "
         lines.append(f"  {marker} {label:<12} {description}")
-    lines.append(f"  ↑↓ select {sep} enter open {sep} / command {sep} q quit")
+    lines.append(f"  ↑↓ select {sep} enter open {sep} q quit")
     return lines

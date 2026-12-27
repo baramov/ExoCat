@@ -24,10 +24,9 @@ START_SCREEN = [
     "    Predict      run the final model on frames",
     "    Verify       export gates",
     "    Select GPU   choose enabled CUDA GPUs",
-    "    Previews     open previews for the last run",
-    "    Help         keys and commands",
+    "    Previews     open previews for a dataset",
     "    Quit         close ExoCat",
-    "  ↑↓ select · enter open · / command · q quit",
+    "  ↑↓ select · enter open · q quit",
     "",
     "  idle · mps · torch 2.16 · 20 datasets in _work",
 ]
@@ -47,8 +46,7 @@ SETUP3 = [
     "│   augmentations     on         device            mps        gpu               auto       │",
     "│     flip 0.5 · rot90 0.5 · exposure ±1 stop 0.5                                          │",
     "│                                                                                          │",
-    "│ >                                                                                        │",
-    "╰─ ↑↓ dataset · tab settings · ctrl+d copy · ctrl+r reset · enter start · esc ─────────────╯",
+    "╰─ ↑↓ dataset · tab settings · ctrl+d copy · ctrl+r reset · enter run · esc · q quit ──────╯",
 ]
 SETUP20 = [
     "╭─ exocat ─ SETUP · 20 datasets in _work ──────────────────────────────────────────────────╮",
@@ -69,8 +67,7 @@ SETUP20 = [
     "│   augmentations     on         device            mps        gpu               auto       │",
     "│     flip 0.5 · rot90 0.5 · exposure ±1 stop 0.5                                          │",
     "│                                                                                          │",
-    "│ >                                                                                        │",
-    "╰─ ↑↓ dataset · tab settings · ctrl+d copy · ctrl+r reset · enter start · esc ─────────────╯",
+    "╰─ ↑↓ dataset · tab settings · ctrl+d copy · ctrl+r reset · enter run · esc · q quit ──────╯",
 ]
 RESUME = [
     "╭─ exocat ─ RESUME · shot07 · run 20261226_183520 ─────────────────────────────────────────╮",
@@ -80,9 +77,7 @@ RESUME = [
     "│                                                                                          │",
     "│   locked by the run record:                                                              │",
     "│   model size M · batch 8 · crop 256 · symlog L1 · stages on · cache off · seed 1337      │",
-    "│                                                                                          │",
-    "│ >                                                                                        │",
-    "╰─ enter resume · esc cancel ──────────────────────────────────────────────────────────────╯",
+    "╰─ ↑↓ field · ←→/space change · digits/backspace edit · enter resume · esc cancel · q quit ╯",
 ]
 INSPECT = [
     "╭─ exocat ─ INSPECT · _work ───────────────────────────────────────────────────────────────╮",
@@ -100,7 +95,7 @@ INSPECT = [
     "│ ! shot04: 12 output channels, full list in the log                                       │",
     "│ ! shot07: no test frames, previews disabled                                              │",
     "│ ! +1 more, scroll with ↑↓                                                                │",
-    "╰─ ↑↓ scroll · /train to start · exr half · ACEScg ────────────────────────────────────────╯",
+    "╰─ ↑↓ scroll · esc back · q quit · exr half · ACEScg ──────────────────────────────────────╯",
 ]
 TRAINING_MULTI = [
     "╭─ exocat 1.0.0 ─ TRAIN · cuda · 2 GPUs ───────────────────────────────────────────────────╮",
@@ -118,9 +113,9 @@ TRAINING_MULTI = [
     "│ psnr   31.8 dB    baseline 22.4 dB    +9.4                 │                             │",
     "│ speed  12.9 it/s  stg 3/3 · full res   batch 8, crop 1024  │                             │",
     "│                                                            │                             │",
+    "│                                                            │                             │",
     "│                                                            │ ✓ 1 done · ○ 3 queued       │",
-    "│ > /stop                                                                                  │",
-    "╰─ ↑↓ scroll · ctrl+c stop · ctrl+p commands · ? help ────────────────────────── 00:12:40 ─╯",
+    "╰─ ↑↓ scroll · ctrl+c stop ───────────────────────────────────────────────────── 00:12:40 ─╯",
 ]
 DONE = [
     "╭─ exocat ─ DONE · 17 done · 2 failed · 1 skipped ─────────────────────────────────────────╮",
@@ -135,15 +130,15 @@ DONE = [
     "│                                                                                          │",
     "│ selected: shot01                                                                         │",
     "│ _work/shot01/output/model_epoch_00500_20261226_180120.pt                                 │",
-    "│ more epochs:  /resume shot01                                                             │",
-    "╰─ ctrl+r resume last · ↑↓ select · q quit ────────────────────────────────────────────────╯",
+    "│ more epochs:  ctrl+r resume shot01                                                       │",
+    "╰─ ctrl+r resume selected · ↑↓ select · esc back · q quit ─────────────────────────────────╯",
 ]
 ERROR = [
     "╭─ ✗ shot02 ───────────────────────────────────────────────────────────────────────────────╮",
     "│ input/plate_in_1001.exr already exists, the file in the folder root was not moved        │",
     "│                                                                                          │",
     "│ hint: rename or remove one of the two files, then run again                              │",
-    "╰─ esc back ───────────────────────────────────────────────────────────────────────────────╯",
+    "╰─ esc back · q quit ──────────────────────────────────────────────────────────────────────╯",
 ]
 PREVIEWS = [
     "╭─ exocat ─ PREVIEWS · shot07 ─────────────────────────────────────────────────────────────╮",
@@ -153,36 +148,7 @@ PREVIEWS = [
     "│ _work/shot07/output/contact_sheets_20261226_183520/                                      │",
     "│   epoch_00100.png         input | gt | output                                            │",
     "│   epoch_00200.png                                                                        │",
-    "╰─ enter open in system viewer · esc back ─────────────────────────────────────────────────╯",
-]
-COMMANDS = [
-    "╭─ exocat ─ COMMANDS · ctrl+p ─────────────────────────────────────────────────────────────╮",
-    "│ >                                                                                        │",
-    "│ COMMANDS                                                                        1–8 of 9 │",
-    "│ ▸ Inspect datasets         scan datasets in _work                                        │",
-    "│   Train datasets           open SETUP and start training                                 │",
-    "│   Resume last run          open RESUME for the last run                                  │",
-    "│   Run predict              run the final model on dataset frames                         │",
-    "│   Run verify               run full export checks                                        │",
-    "│   Select GPUs              choose enabled CUDA GPUs                                      │",
-    "│   Show previews            open previews for the last run                                │",
-    "│   Help                     show keys and commands                                        │",
-    "╰─ ↑↓ select · enter run · esc close ──────────────────────────────────────────────────────╯",
-]
-HELP = [
-    "╭─ help ───────────────────────────────────────────────────────────────────────────────────╮",
-    "│ KEYS                                                     │ COMMANDS                      │",
-    "├──────────────────────────────────────────────────────────┬───────────────────────────────┤",
-    "│ ctrl+c    stop run, save checkpoint                      │ /inspect                      │",
-    "│ ctrl+p    command palette                                │ /train                        │",
-    "│ tab       next panel                                     │ /resume <dataset|all>         │",
-    "│ ctrl+d    copy settings to all datasets                  │ /predict <dataset>            │",
-    "│ ctrl+r    reset settings / resume on done                │ /verify <dataset>             │",
-    "│ ↑↓        select dataset / scroll GPUs                   │ /selectgpu                    │",
-    "│ ?         this help                                      │ /stop                         │",
-    "│ q         quit                                           │ /preview                      │",
-    "│                                                          │ /quit                         │",
-    "╰─ esc close ──────────────────────────────────────────────────────────────────────────────╯",
+    "╰─ ↑↓ select · enter open in system viewer · esc back · q quit ────────────────────────────╯",
 ]
 GPU_SELECT = [
     "╭─ exocat ─ SELECT GPU · 2 of 3 enabled ───────────────────────────────────────────────────╮",
@@ -193,7 +159,7 @@ GPU_SELECT = [
     "│                                                                                          │",
     "│ at least one GPU stays enabled                                                           │",
     "│                                                                                          │",
-    "╰─ ↑↓ select · space toggle · enter/esc save and back ─────────────────────────────────────╯",
+    "╰─ ↑↓ select · space toggle · enter/esc save and back · q quit ────────────────────────────╯",
 ]
 
 
@@ -409,7 +375,6 @@ def make_training_multi():
         ],
         torch_version="2.16",
         elapsed_seconds=760,
-        input_text="/stop",
     )
 
 
@@ -590,6 +555,15 @@ def test_resume_mockup():
 
 def test_dataset_picker_mockup():
     assert_lines(w.render_dataset_picker(make_dataset_picker(), width=92), DATASET_PICKER)
+    preview = w.DatasetPickerState(
+        mode="previews",
+        multi=False,
+        entries=[
+            w.DatasetChoice("shot01", True, False, "", "previews_20260101"),
+            w.DatasetChoice("shot02", False, False, "no previews", ""),
+        ],
+    )
+    assert_lines(w.render_dataset_picker(preview, width=92), PREVIEW_PICKER)
     empty = w.render_dataset_picker(w.DatasetPickerState(mode="predict"), width=92)
     assert any("no datasets in _work" in line for line in empty)
 
@@ -602,7 +576,16 @@ DATASET_PICKER = [
     "│   ○ shot03             run 20260101_010000, checkpoint epoch 3                           │",
     "│                                                                                          │",
     "│ selected 1 of 3                                                                          │",
-    "╰─ ↑↓ move · space toggle · ctrl+a all · enter run · esc back ─────────────────────────────╯",
+    "╰─ ↑↓ move · space toggle · ctrl+a all · enter resume · esc back · q quit ─────────────────╯",
+]
+PREVIEW_PICKER = [
+    "╭─ exocat ─ PREVIEWS · select datasets ────────────────────────────────────────────────────╮",
+    "│ DATASETS                                                                        1–2 of 2 │",
+    "│ ▸ ✓ shot01             previews_20260101                                                 │",
+    "│   ○ shot02             no previews                                                       │",
+    "│                                                                                          │",
+    "│ 1 of 2 available                                                                         │",
+    "╰─ ↑↓ move · enter open · esc back · q quit ───────────────────────────────────────────────╯",
 ]
 RESUME_BATCH = [
     "╭─ exocat ─ RESUME · 2 datasets ───────────────────────────────────────────────────────────╮",
@@ -613,9 +596,7 @@ RESUME_BATCH = [
     "│                                                                                          │",
     "│   locked settings stay per run record:                                                   │",
     "│   model size M · batch 8 · crop 256 · symlog L1 · stages on · cache off · seed 1337      │",
-    "│                                                                                          │",
-    "│ >                                                                                        │",
-    "╰─ enter resume · esc cancel ──────────────────────────────────────────────────────────────╯",
+    "╰─ ↑↓ field · ←→/space change · digits/backspace edit · enter resume · esc cancel · q quit ╯",
 ]
 
 
@@ -708,38 +689,12 @@ def test_error_mockup():
         "rename or remove one of the two files, then run again",
     )
     assert_lines(w.render_error(state, width=92), ERROR)
-    assert "esc back" in w.render_error(w.ErrorState("", "usage: /resume <dataset>"), width=92)[-1]
+    footer = w.render_error(w.ErrorState("", "no checkpoint"), width=92)[-1]
+    assert "esc back" in footer and "q quit" in footer
 
 
 def test_previews_mockup():
     assert_lines(w.render_previews(make_previews(), width=92), PREVIEWS)
-
-
-def test_help_mockup():
-    lines = w.render_help(w.HelpState(), width=92)
-    assert_lines(lines, HELP)
-    assert any("/selectgpu" in line for line in lines)
-
-
-def test_command_palette_mockup_and_filter():
-    entries = [
-        w.CommandEntry("Inspect datasets", "scan datasets in _work"),
-        w.CommandEntry("Train datasets", "open SETUP and start training"),
-        w.CommandEntry("Resume last run", "open RESUME for the last run"),
-        w.CommandEntry("Run predict", "run the final model on dataset frames"),
-        w.CommandEntry("Run verify", "run full export checks"),
-        w.CommandEntry("Select GPUs", "choose enabled CUDA GPUs"),
-        w.CommandEntry("Show previews", "open previews for the last run"),
-        w.CommandEntry("Help", "show keys and commands"),
-        w.CommandEntry("Quit", "close ExoCat"),
-    ]
-    assert_lines(w.render_commands(w.CommandPaletteState(entries=entries), width=92), COMMANDS)
-    filtered = w.render_commands(w.CommandPaletteState(entries=entries, query="train"), width=92)
-    text = "\n".join(filtered)
-    assert "Train datasets" in text
-    assert "Inspect datasets" not in text
-    empty = w.render_commands(w.CommandPaletteState(entries=entries, query="zzz"), width=92)
-    assert any("no matching commands" in line for line in empty)
 
 
 def test_all_screens_fit_widths_80_92_120():
@@ -750,16 +705,19 @@ def test_all_screens_fit_widths_80_92_120():
         (w.ResumeState("shot07", "20261226_183520", old, 800, 50), w.render_resume),
         (make_resume_batch(), w.render_resume),
         (make_dataset_picker(), w.render_dataset_picker),
+        (
+            w.DatasetPickerState(
+                mode="previews",
+                multi=False,
+                entries=[w.DatasetChoice("shot01", True, False, "", "previews_20260101")],
+            ),
+            w.render_dataset_picker,
+        ),
         (make_inspect(), w.render_inspect),
         (make_training_multi(), lambda s, width: w.render_training(s, width=width, height=20)),
         (make_training4(), lambda s, width: w.render_training(s, width=width, height=24)),
         (make_done(), w.render_done),
         (make_previews(), w.render_previews),
-        (w.HelpState(), w.render_help),
-        (
-            w.CommandPaletteState([w.CommandEntry("Train datasets", "open SETUP")]),
-            w.render_commands,
-        ),
         (make_gpu_select(), w.render_gpu_select),
         (w.ErrorState("shot02", "message", "hint"), w.render_error),
     ]
@@ -821,6 +779,31 @@ def test_styled_lines_keep_plain_text_and_apply_palette():
     assert any(text.spans for text in styled)
     setup_styled = w.style_lines(w.render_setup(make_setup3(), width=92))
     assert any(text.spans for text in setup_styled)
+
+
+def test_active_menu_item_highlights_marker_and_label():
+    lines = render_start_lines(
+        version="1.0.0",
+        mode="idle",
+        device="mps",
+        torch_version="2.16",
+        dataset_count=20,
+        width=92,
+        menu_selected=2,
+    )
+    menu_line = next(line for line in lines if "Resume" in line)
+    styled = w.style_lines([menu_line])[0]
+    accent = w.PALETTE["accent"].lower()
+    assert any(
+        accent in str(span.style).lower() and "Resume" in styled.plain[span.start : span.end]
+        for span in styled.spans
+    )
+    train_line = next(line for line in lines if "Train" in line)
+    plain = w.style_lines([train_line])[0]
+    assert not any(
+        "Train" in plain.plain[span.start : span.end] and accent in str(span.style).lower()
+        for span in plain.spans
+    )
 
 
 def test_style_lines_does_not_colour_ordinary_ascii_letters():

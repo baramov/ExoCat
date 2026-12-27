@@ -7,7 +7,7 @@ import os
 from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
-from textual.screen import ModalScreen, Screen
+from textual.screen import Screen
 from textual.widget import Widget
 
 from exocat import __version__
@@ -101,8 +101,6 @@ class StartScreen(CanvasScreen):
             width=width,
             menu_selected=app.state.start_selected,
         )
-        if app.state.input_text:
-            lines.append("  > " + app.state.input_text)
         return lines
 
 
@@ -115,7 +113,6 @@ class SetupScreen(CanvasScreen):
             form_focus=app.state.setup_form_focus,
             field_index=app.state.setup_field,
             device=app.state.device,
-            input_text=app.state.input_text,
             ascii_mode=app.state.ascii_mode,
             locked=app.running,
         )
@@ -138,7 +135,6 @@ class ResumeScreen(CanvasScreen):
         state = app.state.resume
         if state is None:
             return []
-        state.input_text = app.state.input_text
         state.ascii_mode = app.state.ascii_mode
         return w.render_resume(state, width=width)
 
@@ -159,7 +155,6 @@ class InspectScreen(CanvasScreen):
         state = app.state.inspect
         if state is None:
             return []
-        state.input_text = app.state.input_text
         state.ascii_mode = app.state.ascii_mode
         return w.render_inspect(state, width=width)
 
@@ -170,7 +165,6 @@ class TrainingScreen(CanvasScreen):
         state = app.state.training
         if state is None:
             return []
-        state.input_text = app.state.input_text
         state.ascii_mode = app.state.ascii_mode
         state.elapsed_seconds = getattr(app, "_training_elapsed", 0.0)
         return w.render_training(state, width=width, height=height)
@@ -182,7 +176,6 @@ class DoneScreen(CanvasScreen):
         state = app.state.done
         if state is None:
             return []
-        state.input_text = app.state.input_text
         state.ascii_mode = app.state.ascii_mode
         return w.render_done(state, width=width)
 
@@ -204,7 +197,6 @@ class PreviewsScreen(CanvasScreen):
         state = app.state.previews
         if state is None:
             return []
-        state.input_text = app.state.input_text
         state.ascii_mode = app.state.ascii_mode
         return w.render_previews(state, width=width)
 
@@ -227,43 +219,8 @@ class LogScreen(CanvasScreen):
         body = log_lines
         lines = [_top_border(f"exocat ─ {mode} {g['separator']} {dataset}", width)]
         lines.extend("│ " + w.pad_cell(line, inner) + " │" for line in body)
-        lines.append("╰─ esc back " + "─" * max(0, width - 13) + "╯")
+        lines.append("╰─ esc back · q quit " + "─" * max(0, width - 22) + "╯")
         return lines
-
-
-class CommandPalette(CanvasScreen):
-    def build_lines(self, width: int, height: int) -> list[str]:
-        app = self.app  # type: ignore[assignment]
-        state = app.state.command_palette
-        if state is None:
-            return []
-        state.ascii_mode = app.state.ascii_mode
-        return w.render_commands(state, width=width)
-
-
-class HelpScreen(ModalScreen[None]):
-    def compose(self) -> ComposeResult:
-        yield Canvas()
-
-    def on_mount(self) -> None:
-        self.query_one(Canvas).focus()
-        self.refresh_screen()
-
-    def on_resize(self, _event: events.Resize) -> None:
-        self.refresh_screen()
-
-    def refresh_screen(self) -> None:
-        app = self.app  # type: ignore[assignment]
-        if not self.is_mounted:
-            return
-        width = app.size.width
-        lines = w.render_help(w.HelpState(ascii_mode=app.state.ascii_mode), width=width)
-        self.query_one(Canvas).set_lines(lines)
-
-    def on_key(self, event: events.Key) -> None:
-        if event.key in {"escape", "question_mark", "q"}:
-            self.app.pop_screen()
-            event.stop()
 
 
 def _top_border(label: str, width: int) -> str:

@@ -113,7 +113,15 @@ async def wait_for_text(app, pilot, needle, timeout=10.0):
     raise AssertionError(f"screen never showed {needle!r}")
 
 
-def test_tui_navigation_help_palette_and_quit():
+async def open_menu(app, pilot, index):
+    await pilot.pause(0.05)
+    app.state.start_selected = index
+    await pilot.pause(0.05)
+    await pilot.press("enter")
+    await pilot.pause(0.2)
+
+
+def test_tui_main_menu_navigation_and_no_text_input():
     async def scenario():
         root = make_workdir()
         app = ExoCatApp(work_dir=root / "_work")
@@ -121,32 +129,29 @@ def test_tui_navigation_help_palette_and_quit():
             await pilot.pause(0.2)
             assert type(app.screen).__name__ == "StartScreen"
             lines = app.screen.query_one(Canvas).plain_lines
+            assert any("▸ Inspect" in line for line in lines)
             assert any("Train" in line for line in lines)
             assert any("Resume" in line for line in lines)
-            assert any("idle" in line for line in lines)
-            await pilot.press(*list("/help"), "enter")
+            assert not any("Help" in line for line in lines)
+            assert not any("/" in line for line in lines)
+            assert "q quit" in lines[-3]
+            await pilot.press("slash", "question_mark", "ctrl+p")
             await pilot.pause(0.2)
-            assert type(app.screen).__name__ == "HelpScreen"
-            await pilot.press("escape")
-            await pilot.pause(0.1)
             assert type(app.screen).__name__ == "StartScreen"
-            await pilot.press("question_mark")
-            await pilot.pause(0.2)
-            assert type(app.screen).__name__ == "HelpScreen"
-            await pilot.press("escape")
+            assert not any(">" in line and "command" in line for line in lines)
+            await pilot.press("down")
             await pilot.pause(0.1)
-            await pilot.press("ctrl+p")
-            await pilot.pause(0.2)
-            assert type(app.screen).__name__ == "CommandPalette"
-            await pilot.press("escape")
-            await pilot.pause(0.1)
-            await pilot.press(*list("/train"), "enter")
+            assert app.state.start_selected == 1
+            await pilot.press("enter")
             await pilot.pause(0.2)
             assert type(app.screen).__name__ == "SetupScreen"
             await pilot.press("escape")
             await pilot.pause(0.1)
             assert type(app.screen).__name__ == "StartScreen"
-            await pilot.press(*list("/inspect"), "enter")
+            await pilot.press("up")
+            await pilot.pause(0.1)
+            assert app.state.start_selected == 0
+            await pilot.press("enter")
             await wait_for_screen(app, pilot, "InspectScreen", timeout=3.0)
             assert app.state.inspect is not None
             await pilot.press("q")
@@ -156,57 +161,17 @@ def test_tui_navigation_help_palette_and_quit():
     asyncio.run(scenario())
 
 
-def test_tui_command_palette_filters_and_runs_commands():
-    async def scenario():
-        root = make_workdir()
-        create_dataset(root, "shot01")
-        app = ExoCatApp(work_dir=root / "_work")
-        async with app.run_test(size=(92, 24)) as pilot:
-            await pilot.pause(0.2)
-            await pilot.press("ctrl+p")
-            await pilot.pause(0.2)
-            assert type(app.screen).__name__ == "CommandPalette"
-            lines = app.screen.query_one(Canvas).plain_lines
-            assert any("COMMANDS" in line for line in lines)
-            assert any("Train datasets" in line for line in lines)
-            await pilot.press(*list("train"))
-            await pilot.pause(0.1)
-            lines = app.screen.query_one(Canvas).plain_lines
-            assert any("Train datasets" in line for line in lines)
-            assert not any("Inspect datasets" in line for line in lines)
-            await pilot.press("enter")
-            await pilot.pause(0.2)
-            assert type(app.screen).__name__ == "SetupScreen"
-            await pilot.press("escape")
-            await pilot.pause(0.1)
-            await pilot.press("ctrl+p")
-            await pilot.pause(0.2)
-            await pilot.press(*list("zzzz"))
-            await pilot.pause(0.1)
-            lines = app.screen.query_one(Canvas).plain_lines
-            assert any("no matching commands" in line for line in lines)
-            await pilot.press("escape")
-            await pilot.pause(0.1)
-            assert type(app.screen).__name__ == "StartScreen"
-            await pilot.press("q")
-            await pilot.pause(0.1)
-        assert app.return_code == 0
-
-    asyncio.run(scenario())
-
-
-def test_tui_error_screen_shows_esc_back_hint():
+def test_tui_error_screen_shows_exit_hints():
     async def scenario():
         root = make_workdir()
         app = ExoCatApp(work_dir=root / "_work")
         async with app.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
-            await pilot.press(*list("/predict missing"), "enter")
-            await pilot.pause(0.2)
+            await open_menu(app, pilot, 5)
             assert type(app.screen).__name__ == "ErrorScreen"
             lines = app.screen.query_one(Canvas).plain_lines
-            assert any("not found" in line for line in lines)
-            assert "esc back" in lines[-1]
+            assert any("no GPU selection available" in line for line in lines)
+            assert "esc back" in lines[-1] and "q quit" in lines[-1]
             await pilot.press("escape")
             await pilot.pause(0.1)
             assert type(app.screen).__name__ == "StartScreen"
@@ -265,6 +230,52 @@ def test_tui_start_menu_and_dataset_picker_validation():
             assert app.state.resume is not None
             assert app.state.resume.new_epochs == 2
             await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "DatasetPickerScreen"
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "StartScreen"
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
+
+
+def test_tui_previews_menu_picker_lists_reasons_and_opens_selected():
+    async def scenario():
+        root = make_workdir()
+        shot01 = create_dataset(root, "shot01")
+        write_prefill_record(shot01, fast_settings(epochs=1))
+        preview_dir = shot01 / "output" / "previews_20260101_000000"
+        preview_dir.mkdir(parents=True)
+        (preview_dir / "shot01_test_1050.png").write_bytes(b"png")
+        shot02 = create_dataset(root, "shot02")
+        write_prefill_record(shot02, fast_settings(epochs=1))
+        app = ExoCatApp(work_dir=root / "_work")
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await open_menu(app, pilot, 6)
+            assert type(app.screen).__name__ == "DatasetPickerScreen"
+            picker = app.state.dataset_picker
+            assert picker is not None and picker.mode == "previews"
+            assert picker.multi is False
+            assert [entry.available for entry in picker.entries] == [True, False]
+            assert picker.entries[1].reason == "no previews"
+            lines = "\n".join(app.screen.query_one(Canvas).plain_lines)
+            assert "PREVIEWS" in lines and "no previews" in lines
+            assert "space toggle" not in lines and "q quit" in lines
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "PreviewsScreen"
+            assert app.state.previews is not None
+            assert app.state.previews.dataset == "shot01"
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "DatasetPickerScreen"
+            await pilot.press("down")
+            await pilot.pause(0.1)
+            await pilot.press("enter")
             await pilot.pause(0.1)
             assert type(app.screen).__name__ == "DatasetPickerScreen"
             await pilot.press("escape")
@@ -352,11 +363,13 @@ def test_tui_resume_all_slash_uses_scheduler_on_multi_gpu(monkeypatch):
         ]
         async with app.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
-            await pilot.press(*list("/resume all"), "enter")
-            await pilot.pause(0.2)
+            await open_menu(app, pilot, 2)
             assert type(app.screen).__name__ == "DatasetPickerScreen"
             picker = app.state.dataset_picker
             assert picker is not None
+            assert not any(entry.selected for entry in picker.entries if entry.available)
+            await pilot.press("ctrl+a")
+            await pilot.pause(0.1)
             assert all(entry.selected for entry in picker.entries if entry.available)
             await pilot.press("enter")
             await pilot.pause(0.2)
@@ -463,8 +476,7 @@ def test_tui_setup_edit_copy_and_persistence():
         app = ExoCatApp(work_dir=root / "_work")
         async with app.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
-            await pilot.press(*list("/train"), "enter")
-            await pilot.pause(0.2)
+            await open_menu(app, pilot, 1)
             assert type(app.screen).__name__ == "SetupScreen"
             rows = app.state.setup_rows
             assert [row.name for row in rows] == ["shot01", "shot02"]
@@ -528,8 +540,7 @@ def test_tui_setup_edit_copy_and_persistence():
         reopened = ExoCatApp(work_dir=root / "_work")
         async with reopened.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
-            await pilot.press(*list("/train"), "enter")
-            await pilot.pause(0.2)
+            await open_menu(reopened, pilot, 1)
             restored = reopened.state.setup_rows
             assert restored[0].settings.epochs == 2
             assert restored[1].settings.epochs == 501
@@ -552,8 +563,7 @@ def test_tui_training_done_and_resume_screen():
         app = ExoCatApp(work_dir=root / "_work")
         async with app.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
-            await pilot.press(*list("/train"), "enter")
-            await pilot.pause(0.2)
+            await open_menu(app, pilot, 1)
             assert type(app.screen).__name__ == "SetupScreen"
             row = app.state.setup_rows[0]
             assert row.settings.model_size == "S"
@@ -594,14 +604,30 @@ def test_tui_training_done_and_resume_screen():
             await pilot.press("escape")
             await pilot.pause(0.1)
             assert type(app.screen).__name__ == "DoneScreen"
-            await pilot.press(*list("/preview"), "enter")
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "TrainingScreen"
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "SetupScreen"
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "StartScreen"
+            await open_menu(app, pilot, 6)
+            assert type(app.screen).__name__ == "DatasetPickerScreen"
+            picker = app.state.dataset_picker
+            assert picker is not None and picker.mode == "previews"
+            assert picker.entries[0].available is True
+            await pilot.press("enter")
             await pilot.pause(0.2)
             assert type(app.screen).__name__ == "PreviewsScreen"
             preview_lines = app.screen.query_one(Canvas).plain_lines
             assert any("PREVIEWS" in line for line in preview_lines)
             await pilot.press("escape")
             await pilot.pause(0.1)
-            assert type(app.screen).__name__ == "DoneScreen"
+            assert type(app.screen).__name__ == "DatasetPickerScreen"
+            await pilot.press("escape")
+            await pilot.pause(0.1)
             await pilot.press("q")
             await pilot.pause(0.1)
         assert app.return_code == 0
@@ -618,8 +644,7 @@ def test_tui_soft_stop_saves_checkpoint_and_shows_done():
         app = ExoCatApp(work_dir=root / "_work")
         async with app.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
-            await pilot.press(*list("/train"), "enter")
-            await pilot.pause(0.2)
+            await open_menu(app, pilot, 1)
             await pilot.press("enter")
             await pilot.pause(0.1)
             assert type(app.screen).__name__ == "TrainingScreen"
@@ -650,8 +675,7 @@ def test_tui_ctrl_c_ignored_when_idle_and_stops_training_without_exit():
             await pilot.pause(0.2)
             assert app.is_running
             assert type(app.screen).__name__ == "StartScreen"
-            await pilot.press(*list("/train"), "enter")
-            await pilot.pause(0.2)
+            await open_menu(app, pilot, 1)
             await pilot.press("enter")
             await pilot.pause(0.1)
             assert type(app.screen).__name__ == "TrainingScreen"
@@ -668,22 +692,20 @@ def test_tui_ctrl_c_ignored_when_idle_and_stops_training_without_exit():
     asyncio.run(scenario())
 
 
-def test_inspect_screen_shows_typed_command_and_accepts_it():
+def test_inspect_screen_ignores_text_input_and_returns_to_menu():
     async def scenario():
         root = make_workdir()
         app = ExoCatApp(work_dir=root / "_work")
         async with app.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
-            await pilot.press(*list("/inspect"), "enter")
+            await open_menu(app, pilot, 0)
             await wait_for_screen(app, pilot, "InspectScreen", timeout=3.0)
             await pilot.press(*list("/train"))
             await pilot.pause(0.1)
             lines = app.screen.query_one(Canvas).plain_lines
-            assert any("> /train" in line for line in lines)
+            assert not any(line.startswith("│ >") for line in lines)
+            assert "esc back" in lines[-1] and "q quit" in lines[-1]
             await pilot.press("enter")
-            await pilot.pause(0.2)
-            assert type(app.screen).__name__ == "SetupScreen"
-            await pilot.press("escape")
             await pilot.pause(0.1)
             assert type(app.screen).__name__ == "InspectScreen"
             await pilot.press("escape")
@@ -703,8 +725,7 @@ def test_setup_digit_entry_and_crop_size_steps():
         app = ExoCatApp(work_dir=root / "_work")
         async with app.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
-            await pilot.press(*list("/train"), "enter")
-            await pilot.pause(0.2)
+            await open_menu(app, pilot, 1)
             rows = app.state.setup_rows
             await pilot.press("tab")
             await pilot.press("1", "0")
@@ -757,8 +778,7 @@ def test_tui_setup_gpu_field_persists_and_cycles_detected_gpus():
         ]
         async with app.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
-            await pilot.press(*list("/train"), "enter")
-            await pilot.pause(0.2)
+            await open_menu(app, pilot, 1)
             rows = app.state.setup_rows
             await pilot.press("tab", "left")
             await pilot.pause(0.1)
@@ -794,8 +814,7 @@ def test_tui_selectgpu_screen_reports_no_choice_and_saves_toggle():
         app = ExoCatApp(work_dir=root / "_work")
         async with app.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
-            await pilot.press(*list("/selectgpu"), "enter")
-            await pilot.pause(0.2)
+            await open_menu(app, pilot, 5)
             assert type(app.screen).__name__ == "ErrorScreen"
             lines = app.screen.query_one(Canvas).plain_lines
             assert any("no GPU selection available" in line for line in lines)
@@ -814,8 +833,7 @@ def test_tui_selectgpu_screen_reports_no_choice_and_saves_toggle():
         ]
         async with app.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
-            await pilot.press(*list("/selectgpu"), "enter")
-            await pilot.pause(0.2)
+            await open_menu(app, pilot, 5)
             assert type(app.screen).__name__ == "GpuSelectScreen"
             lines = app.screen.query_one(Canvas).plain_lines
             assert any("SELECT GPU" in line and "2 of 2 enabled" in line for line in lines)
@@ -831,8 +849,7 @@ def test_tui_selectgpu_screen_reports_no_choice_and_saves_toggle():
             await pilot.pause(0.2)
             assert type(app.screen).__name__ == "StartScreen"
             assert gpu.load_enabled_gpus(root / "_work", [0, 1]) == [1]
-            await pilot.press(*list("/selectgpu"), "enter")
-            await pilot.pause(0.2)
+            await open_menu(app, pilot, 5)
             assert type(app.screen).__name__ == "GpuSelectScreen"
             assert [entry.enabled for entry in app.state.gpu_select.entries] == [False, True]
             await pilot.press("space")
@@ -947,8 +964,7 @@ def test_tui_multi_gpu_scheduled_events_render_and_done_aggregates(monkeypatch):
         )
         async with app.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
-            await pilot.press(*list("/train"), "enter")
-            await pilot.pause(0.2)
+            await open_menu(app, pilot, 1)
             await pilot.press("enter")
             await pilot.pause(0.2)
             assert type(app.screen).__name__ == "TrainingScreen"
@@ -990,8 +1006,7 @@ def test_setup_settings_persist_and_ctrl_r_resets_selected():
         app = ExoCatApp(work_dir=root / "_work")
         async with app.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
-            await pilot.press(*list("/train"), "enter")
-            await pilot.pause(0.2)
+            await open_menu(app, pilot, 1)
             await pilot.press("tab", "1", "0")
             await pilot.pause(0.1)
             assert app.state.setup_rows[0].settings.epochs == 10
@@ -1017,8 +1032,7 @@ def test_setup_settings_persist_and_ctrl_r_resets_selected():
         reopened = ExoCatApp(work_dir=root / "_work")
         async with reopened.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
-            await pilot.press(*list("/train"), "enter")
-            await pilot.pause(0.2)
+            await open_menu(reopened, pilot, 1)
             rows = reopened.state.setup_rows
             assert rows[0].settings.epochs == 10
             assert rows[0].edited is True

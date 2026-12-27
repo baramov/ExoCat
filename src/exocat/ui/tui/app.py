@@ -15,7 +15,6 @@ from textual.binding import Binding
 from textual.screen import Screen
 
 from exocat import gpu
-from exocat.config import RunRecord
 from exocat.data import shots
 from exocat.events import Event
 from exocat.training import loop
@@ -39,7 +38,6 @@ class AppState:
     setup_selected: int = 0
     setup_form_focus: bool = False
     setup_field: int = 0
-    input_text: str = ""
     training: w.TrainingState | None = None
     done: w.DoneState | None = None
     inspect: w.InspectState | None = None
@@ -47,10 +45,7 @@ class AppState:
     gpu_infos: list[gpu.GpuInfo] = field(default_factory=list)
     gpu_select: w.GpuSelectState | None = None
     resume: w.ResumeState | None = None
-    resume_record: RunRecord | None = None
-    resume_current_epoch: int = 0
     log_screen_state: tuple[str, str, list[Event]] | None = None
-    command_palette: w.CommandPaletteState | None = None
     edit_buffer: str = ""
     last_results: list[loop.TrainResult] = field(default_factory=list)
     last_run_dataset: str = ""
@@ -64,7 +59,6 @@ class ExoCatApp(KeyActionsMixin, SessionActionsMixin, App[int]):
     """
     BINDINGS = [
         Binding("ctrl+c", "interrupt", "", priority=True, show=False),
-        Binding("ctrl+p", "open_commands", "", priority=True, show=False),
     ]
 
     def __init__(self, *, work_dir: Path, no_color: bool = False, ascii_mode: bool = False) -> None:
