@@ -73,7 +73,7 @@ SETUP20 = [
 ]
 RESUME = [
     "╭─ exocat ─ RESUME · shot07 · run 20261226_183520 ─────────────────────────────────────────╮",
-    "│   epochs            800   (was 500)                                                      │",
+    "│   epochs            [800]   (was 500)                                                    │",
     "│   checkpoint every  50                                                                   │",
     "│   gpu               auto                                                                 │",
     "│                                                                                          │",
@@ -547,12 +547,20 @@ def test_resume_mockup():
     changed = w.ResumeState("shot07", "20261226_183520", old, 800, 50, new_gpu=1)
     lines = w.render_resume(changed, width=92)
     assert any("gpu               1   (was auto)" in line for line in lines)
+    for field, expected in ((0, "[800]"), (1, "[50]"), (2, "[auto]")):
+        focused = w.ResumeState("shot07", "20261226_183520", old, 800, 50, field_index=field)
+        assert any(expected in line for line in w.render_resume(focused, width=92))
     assert_lines(w.render_resume(make_resume_batch(), width=92), RESUME_BATCH)
+    batch_second = make_resume_batch()
+    batch_second.field_index = 1
+    assert any(
+        "[50]   (from run record)" in line for line in w.render_resume(batch_second, width=92)
+    )
     override = make_resume_batch()
     override.epochs_override = 900
     override.gpu_override = 1
     lines = w.render_resume(override, width=92)
-    assert any("epochs            900" in line for line in lines)
+    assert any("epochs            [900]" in line for line in lines)
     assert any("gpu               1" in line for line in lines)
 
 
@@ -592,7 +600,7 @@ PREVIEW_PICKER = [
 ]
 RESUME_BATCH = [
     "╭─ exocat ─ RESUME · 2 datasets ───────────────────────────────────────────────────────────╮",
-    "│   epochs            501   (from run record)                                              │",
+    "│   epochs            [501]   (from run record)                                            │",
     "│   checkpoint every  50   (from run record)                                               │",
     "│   gpu               auto   (from run record)                                             │",
     "│   datasets          shot01, shot02                                                       │",

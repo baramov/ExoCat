@@ -427,10 +427,10 @@ def _form_group(label: str, value: str) -> str:
     return f"{label:<17} {value:<10}"
 
 
-def _mark_selected_value(value: str, active: bool) -> str:
+def _mark_selected_value(value: str, active: bool, max_len: int = 8) -> str:
     if not active:
         return value
-    inner = value if len(value) <= 8 else value[:8]
+    inner = value if len(value) <= max_len else value[:max_len]
     return f"[{inner}]"
 
 
@@ -533,13 +533,13 @@ def _resume_batch_value(
     targets: list[ResumeTarget],
     override: int | str | None,
     getter,
-) -> str:
+) -> tuple[str, str]:
     if override is not None:
-        return str(override)
+        return str(override), ""
     values = [getter(target) for target in targets]
     if all(value == values[0] for value in values):
-        return f"{values[0]}   (from run record)"
-    return "per dataset"
+        return str(values[0]), "   (from run record)"
+    return "per dataset", ""
 
 
 def render_resume(state: ResumeState, *, width: int = 92) -> list[str]:
@@ -547,34 +547,39 @@ def render_resume(state: ResumeState, *, width: int = 92) -> list[str]:
     sep = g["separator"]
     old = state.old_settings
     batch = len(state.targets) > 1
+    active = state.field_index
+
+    def field_line(index: int, label: str, value: object, note: str = "") -> str:
+        shown = _mark_selected_value(str(value), index == active, max_len=32)
+        return f"  {label:<17} {shown}{note}"
+
     if batch:
+        epochs_value, epochs_note = _resume_batch_value(
+            state.targets, state.epochs_override, lambda target: target.default_epochs
+        )
+        interval_value, interval_note = _resume_batch_value(
+            state.targets,
+            state.interval_override,
+            lambda target: target.old_settings.checkpoint_interval,
+        )
+        gpu_value, gpu_note = _resume_batch_value(
+            state.targets, state.gpu_override, lambda target: target.old_settings.gpu
+        )
         lines = [
-            f"  {'epochs':<17} "
-            + _resume_batch_value(
-                state.targets, state.epochs_override, lambda target: target.default_epochs
-            ),
-            f"  {'checkpoint every':<17} "
-            + _resume_batch_value(
-                state.targets,
-                state.interval_override,
-                lambda target: target.old_settings.checkpoint_interval,
-            ),
-            f"  {'gpu':<17} "
-            + _resume_batch_value(
-                state.targets, state.gpu_override, lambda target: target.old_settings.gpu
-            ),
+            field_line(0, "epochs", epochs_value, epochs_note),
+            field_line(1, "checkpoint every", interval_value, interval_note),
+            field_line(2, "gpu", gpu_value, gpu_note),
         ]
         names = ", ".join(target.dataset for target in state.targets)
         lines.append(f"  {'datasets':<17} {names}")
     else:
-        lines = [f"  {'epochs':<17} {state.new_epochs}"]
-        if state.new_epochs != old.epochs:
-            lines[0] += f"   (was {old.epochs})"
-        lines.append(f"  {'checkpoint every':<17} {state.new_interval}")
-        gpu_line = f"  {'gpu':<17} {state.new_gpu}"
-        if state.new_gpu != old.gpu:
-            gpu_line += f"   (was {old.gpu})"
-        lines.append(gpu_line)
+        epochs_note = f"   (was {old.epochs})" if state.new_epochs != old.epochs else ""
+        gpu_note = f"   (was {old.gpu})" if state.new_gpu != old.gpu else ""
+        lines = [
+            field_line(0, "epochs", state.new_epochs, epochs_note),
+            field_line(1, "checkpoint every", state.new_interval),
+            field_line(2, "gpu", state.new_gpu, gpu_note),
+        ]
     lines.append("")
     lines.append(
         "  locked by the run record:" if not batch else "  locked settings stay per run record:"

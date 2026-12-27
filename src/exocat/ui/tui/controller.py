@@ -222,7 +222,16 @@ class KeyActionsMixin:
             return True
         return False
 
+    def _return_to_start(self) -> None:
+        while len(self.screen_stack) > 1 and not isinstance(self.screen, StartScreen):
+            self.pop_screen()
+        self.state.edit_buffer = ""
+        self.call_after_refresh(self.refresh_all)
+
     def _handle_escape(self, screen: CanvasScreen) -> bool:
+        if isinstance(screen, DoneScreen):
+            self._return_to_start()
+            return True
         if isinstance(
             screen,
             (
@@ -230,7 +239,6 @@ class KeyActionsMixin:
                 DatasetPickerScreen,
                 ResumeScreen,
                 InspectScreen,
-                DoneScreen,
                 PreviewsScreen,
                 ErrorScreen,
                 LogScreen,

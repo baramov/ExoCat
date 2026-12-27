@@ -101,7 +101,7 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
 - On completion the done screen aggregates all models: rows in a six-row window, range line, selected
   path and resume hint; statuses include done, failed, skipped, stopped (note `stopped`) and queued
   cleared jobs (`skipped: not started (stopped)`). `Ctrl+R` opens resume for the selected dataset;
-  `Esc` goes back and `q` quits.
+  `Esc` returns to the main menu and `q` quits.
 - The main-menu `Previews` item opens the single-selection dataset picker with per-row availability
   (`no run record`, `no previews`); the previews screen lists the latest `previews_<ts>/` and
   `contact_sheets_<ts>/` folders recorded in the run record; `Enter` opens the selected file with the

@@ -601,15 +601,12 @@ def test_tui_training_done_and_resume_screen():
             assert app.state.resume is not None
             assert app.state.resume.field_index == 2
             assert app.state.resume.new_gpu == 0
+            assert any(
+                "gpu               [0]" in line for line in app.screen.query_one(Canvas).plain_lines
+            )
             await pilot.press("escape")
             await pilot.pause(0.1)
             assert type(app.screen).__name__ == "DoneScreen"
-            await pilot.press("escape")
-            await pilot.pause(0.1)
-            assert type(app.screen).__name__ == "TrainingScreen"
-            await pilot.press("escape")
-            await pilot.pause(0.1)
-            assert type(app.screen).__name__ == "SetupScreen"
             await pilot.press("escape")
             await pilot.pause(0.1)
             assert type(app.screen).__name__ == "StartScreen"
