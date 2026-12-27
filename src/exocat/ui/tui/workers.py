@@ -814,9 +814,9 @@ class SessionActionsMixin:
         infos = self.state.gpu_infos
         if not infos:
             self.push_error(
-                "",
-                "no GPU selection available",
+                "SELECT GPU",
                 "no CUDA GPUs detected",
+                "GPU selection is unavailable; training uses CPU or MPS",
             )
             return
         available = [info.index for info in infos]
