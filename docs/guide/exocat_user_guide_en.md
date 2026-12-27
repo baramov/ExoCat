@@ -489,6 +489,6 @@ Loads the final `.pt` model of the latest run, processes all test frames `_test_
 ## 10. Limitations and notes
 
 - **Weights for Perceptual Loss:** VGG16 weights are not included in the package and are not downloaded by the program automatically. The user downloads them independently in compliance with the ImageNet licence. In the TUI, perceptual loss can only be toggled on and off; the weights path is set via `--perceptual-weights` or saved in settings.
-- **`resume` limitations:** when resuming training, only the epoch count (`epochs`) and checkpoint save interval (`checkpoint_interval`) can be changed.
+- **`resume` limitations:** when resuming training, only the epoch count (`epochs`), checkpoint save interval (`checkpoint_interval`) and GPU (`gpu`) can be changed.
 - **Reproducibility:** bit-exact repeatability of results is guaranteed only when training on CPU. On GPU (`cuda` and `mps`), minor differences between runs are possible due to parallel computation; crop and augmentation selection for each epoch is tied to `seed + epoch`.
 - **Compatibility:** macOS (Apple Silicon), Linux and Windows. Exported `.pt` files are verified on torch 2.7.1+.
