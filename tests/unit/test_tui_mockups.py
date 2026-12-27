@@ -136,7 +136,7 @@ DONE = [
     "╰─ ctrl+r resume selected · ↑↓ select · esc back · q quit ─────────────────────────────────╯",
 ]
 ERROR = [
-    "╭─ ✗ shot02 ───────────────────────────────────────────────────────────────────────────────╮",
+    "╭─ exocat ─ ✗ shot02 ──────────────────────────────────────────────────────────────────────╮",
     "│ input/plate_in_1001.exr already exists, the file in the folder root was not moved        │",
     "│                                                                                          │",
     "│ hint: rename or remove one of the two files, then run again                              │",
@@ -652,6 +652,10 @@ def make_gpu_select():
 
 def test_gpu_select_mockup():
     assert_lines(w.render_gpu_select(make_gpu_select(), width=92), GPU_SELECT)
+    empty = w.render_gpu_select(w.GpuSelectState(entries=[]), width=92)
+    assert empty[0].startswith("╭─ exocat ─ SELECT GPU · 0 of 0 enabled ")
+    assert any("no CUDA GPUs detected — selection unavailable" in line for line in empty)
+    assert "esc back · q quit" in empty[-1]
 
 
 def test_inspect_mockup():

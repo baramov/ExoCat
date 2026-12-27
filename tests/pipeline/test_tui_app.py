@@ -167,11 +167,12 @@ def test_tui_error_screen_shows_exit_hints():
         app = ExoCatApp(work_dir=root / "_work")
         async with app.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
-            await open_menu(app, pilot, 5)
+            app.command_predict("missing")
+            await pilot.pause(0.2)
             assert type(app.screen).__name__ == "ErrorScreen"
             lines = app.screen.query_one(Canvas).plain_lines
-            assert "SELECT GPU" in lines[0]
-            assert any("no CUDA GPUs detected — selection unavailable" in line for line in lines)
+            assert "exocat ─ ✗ missing" in lines[0]
+            assert any("not found" in line for line in lines)
             assert "esc back" in lines[-1] and "q quit" in lines[-1]
             await pilot.press("escape")
             await pilot.pause(0.1)
@@ -806,18 +807,18 @@ def test_tui_setup_gpu_field_persists_and_cycles_detected_gpus():
     asyncio.run(scenario())
 
 
-def test_tui_selectgpu_screen_reports_no_choice_and_saves_toggle():
+def test_tui_selectgpu_screen_empty_single_and_saves_toggle():
     async def scenario():
         root = make_workdir()
         app = ExoCatApp(work_dir=root / "_work")
         async with app.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
             await open_menu(app, pilot, 5)
-            assert type(app.screen).__name__ == "ErrorScreen"
+            assert type(app.screen).__name__ == "GpuSelectScreen"
             lines = app.screen.query_one(Canvas).plain_lines
-            assert "SELECT GPU" in lines[0]
+            assert lines[0].startswith("╭─ exocat ─ SELECT GPU · 0 of 0 enabled ")
             assert any("no CUDA GPUs detected — selection unavailable" in line for line in lines)
-            assert "esc back" in lines[-1]
+            assert "esc back · q quit" in lines[-1]
             await pilot.press("escape")
             await pilot.pause(0.1)
             assert type(app.screen).__name__ == "StartScreen"

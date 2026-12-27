@@ -221,7 +221,6 @@ class ErrorState:
     message: str
     hint: str | None = None
     ascii_mode: bool = False
-    centered: bool = False
 
 
 @dataclass
@@ -665,6 +664,15 @@ def render_gpu_select(state: GpuSelectState, *, width: int = 92) -> list[str]:
     inner_width = max(20, width - 4)
     g = _g(state.ascii_mode)
     ellipsis = _ellipsis(state.ascii_mode)
+    sep = g["separator"]
+    if not state.entries:
+        body = ["no CUDA GPUs detected — selection unavailable", ""]
+        return _boxed(
+            width,
+            f"exocat ─ SELECT GPU {sep} 0 of 0 enabled",
+            body,
+            footer_left=f"esc back {sep} q quit",
+        )
     total = len(state.entries)
     enabled_count = sum(1 for entry in state.entries if entry.enabled)
     start, end = _visible_window(total, state.selected)
@@ -684,7 +692,6 @@ def render_gpu_select(state: GpuSelectState, *, width: int = 92) -> list[str]:
     body.append("")
     body.append("at least one GPU stays enabled")
     body.append("")
-    sep = g["separator"]
     title = f"SELECT GPU {sep} {enabled_count} of {total} enabled"
     footer = f"↑↓ select {sep} space toggle {sep} enter/esc save and back {sep} q quit"
     return _boxed(width, f"exocat ─ {title}", body, footer_left=footer)
@@ -1169,10 +1176,7 @@ def render_done(state: DoneState, *, width: int = 92) -> list[str]:
 
 def render_error(state: ErrorState, *, width: int = 92) -> list[str]:
     inner_width = max(20, width - 4)
-    label = f"✗ {state.dataset}".rstrip()
-    if state.centered:
-        body = ["", " " + state.message, ""]
-        return _boxed(width, label, body, footer_left="esc back · q quit")
+    label = f"exocat ─ ✗ {state.dataset}".rstrip()
     body = _wrap_path_lines(state.message, inner_width)
     if state.hint:
         body.append("")

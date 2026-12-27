@@ -218,7 +218,10 @@ class KeyActionsMixin:
                 self.refresh_all()
             return True
         if key in {"enter", "return", "escape"}:
-            self._save_gpu_selection()
+            if state.entries:
+                self._save_gpu_selection()
+            else:
+                self.pop_canvas()
             return True
         return False
 
@@ -594,22 +597,11 @@ class KeyActionsMixin:
             else:
                 state.new_interval = max(1, value)
 
-    def push_error(
-        self,
-        dataset: str,
-        message: str,
-        hint: str | None = None,
-        *,
-        centered: bool = False,
-    ) -> None:
+    def push_error(self, dataset: str, message: str, hint: str | None = None) -> None:
         self.push_canvas(
             ErrorScreen(
                 w.ErrorState(
-                    dataset=dataset,
-                    message=message,
-                    hint=hint,
-                    ascii_mode=self.state.ascii_mode,
-                    centered=centered,
+                    dataset=dataset, message=message, hint=hint, ascii_mode=self.state.ascii_mode
                 )
             )
         )

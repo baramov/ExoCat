@@ -813,11 +813,12 @@ class SessionActionsMixin:
             return
         infos = self.state.gpu_infos
         if not infos:
-            self.push_error(
-                "SELECT GPU",
-                "no CUDA GPUs detected — selection unavailable",
-                centered=True,
+            self.state.gpu_select = w.GpuSelectState(
+                entries=[],
+                selected=0,
+                ascii_mode=self.state.ascii_mode,
             )
+            self.push_canvas(GpuSelectScreen())
             return
         available = [info.index for info in infos]
         enabled = gpu.load_enabled_gpus(self.state.work_dir, available)
