@@ -105,16 +105,16 @@ TRAINING_MULTI = [
     "│ step   14 880 / 24 000   ETA 08:12   mem 6.1/16 GB       │ ● shot03         GPU 1    24% │",
     "│ loss   0.0183   ▁▁▂▂▃▃▄▄▅▅▆▆▇▇██   0.0312 -> 0.0183      │ QUEUE                       3 │",
     "│ psnr   34.1 dB   baseline 22.7 dB   +11.4                │ ○ shot04                      │",
-    "│ speed 3.2 it/s  stage 3/3 · full res  batch 8 · crop 256 │ ○ shot05                      │",
-    "│ GPU 1 · NVIDIA RTX 4090                           shot03 │ ○ shot06                      │",
+    "│ speed  3.2 it/s  stage 3/3 · full res  batch 8, crop 256 │ ○ shot05                      │",
+    "│ ──────────────────────────────────────────────────────── │ ○ shot06                      │",
+    "│ GPU 1 · NVIDIA RTX 4090                           shot03 │                               │",
     "│ epoch  ██████░░░░░░░░░░░░░░░░░░░  120 / 500  24%         │                               │",
     "│ step   5 760 / 24 000   ETA 01:45:20   mem 5.8/16 GB     │                               │",
     "│ loss   0.0241   ▁▂▂▃▃▄▄▅▅▆▆▇▇██    0.0400 -> 0.0241      │                               │",
     "│ psnr   31.8 dB   baseline 22.4 dB   +9.4                 │                               │",
-    "│ speed 2.9 it/s  stage 2/3 · 1/2 res  batch 8 · crop 256  │                               │",
+    "│ speed  2.9 it/s  stage 2/3 · 1/2 res  batch 8, crop 256  │                               │",
     "│                                                          │                               │",
-    "│                                                          │                               │",
-    "│                                                          │  ✓ 1 done · ○ 3 queued        │",
+    "│                                                          │ ✓ 1 done · ○ 3 queued         │",
     "│ > /stop                                                                                  │",
     "╰─ ctrl+c stop · ctrl+p commands · ? help ────────────────────────────────────── 00:12:40 ─╯",
 ]
@@ -383,7 +383,7 @@ def make_training4():
     rows = [
         w.TrainingDatasetRow(f"shot0{i + 1}", "training", "62%", i, f"GPU {i}") for i in range(3)
     ]
-    rows.extend(w.TrainingDatasetRow(f"shot0{i:02d}", "queued", "") for i in range(4, 8))
+    rows.extend(w.TrainingDatasetRow(f"shot{i:02d}", "queued", "") for i in range(4, 8))
     return w.TrainingState(
         version="1.0.0",
         device="cuda",
@@ -782,6 +782,19 @@ def test_training_four_gpus_compact_and_idle_block():
     assert all(f"GPU {index}" in text for index in range(4))
     assert "idle" in text
     assert "GPU 3" in text
+    assert sum(1 for line in lines if line.startswith("│ ──")) == 3
+
+
+def test_training_block_labels_align_after_speed_label_fix():
+    lines = w.render_training(make_training_multi(), width=92, height=18)
+    left = [line.split(" │ ")[0][2:] for line in lines if " │ " in line]
+    loss_line = next(line for line in left if line.startswith("loss"))
+    speed_line = next(line for line in left if line.startswith("speed"))
+    step_line = next(line for line in left if line.startswith("step"))
+    assert loss_line.index("0.0183") == 7
+    assert speed_line.index("3.2") == 7
+    assert step_line.index("14") == 7
+    assert sum(1 for line in lines if line.startswith("│ ──")) == 1
 
 
 def test_training_scrolls_gpu_blocks_when_more_than_height_allows():

@@ -789,8 +789,8 @@ def _gpu_block_full(gpu: GpuProgressState, width: int, ascii_mode: bool) -> list
     line4 = f"loss   {gpu.loss:.4f}   {spark}   {gpu.loss_first:.4f} -> {gpu.loss_last:.4f}"
     line5 = f"psnr   {gpu.psnr:.1f} dB   baseline {gpu.baseline_psnr:.1f} dB   {gpu.delta:+.1f}"
     line6 = (
-        f"speed {gpu.speed:.1f} it/s  stage {gpu.stage}/{gpu.stage_count} {sep} "
-        f"{gpu.stage_label}  batch {gpu.batch} {sep} crop {gpu.crop}"
+        f"speed  {gpu.speed:.1f} it/s  stage {gpu.stage}/{gpu.stage_count} {sep} "
+        f"{gpu.stage_label}  batch {gpu.batch}, crop {gpu.crop}"
     )
     lines.extend([line2, line3, line4, line5, line6])
     return [fit_tail(line, width, ellipsis=ellipsis) for line in lines]
@@ -800,15 +800,14 @@ def _gpu_block_compact(gpu: GpuProgressState, width: int, ascii_mode: bool) -> l
     g = _g(ascii_mode)
     sep = g["separator"]
     ellipsis = _ellipsis(ascii_mode)
-    bar_width = max(4, min(14, width - 24))
+    bar_width = max(4, min(6, width - 40))
     lines = [_gpu_header_line(gpu, width, sep, ellipsis)]
     if not gpu.assigned:
         lines.extend(
             [
-                f"epoch  {_progress_bar(0.0, bar_width, ascii_mode)}  - / -  -",
-                "step   -   ETA -   mem -",
-                "loss   -   psnr -",
-                f"speed  -   stage - {sep} -   batch - crop -",
+                f"epoch  {_progress_bar(0.0, bar_width, ascii_mode)} -/- -  step -/-  ETA -",
+                "loss   -  psnr -  base -  -",
+                "speed  -  stg -/- -  b- c-  mem -",
             ]
         )
         return [fit_tail(line, width, ellipsis=ellipsis) for line in lines]
@@ -816,23 +815,25 @@ def _gpu_block_compact(gpu: GpuProgressState, width: int, ascii_mode: bool) -> l
     bar = _progress_bar(ratio, bar_width, ascii_mode)
     percent = int(round(ratio * 100))
     line2 = (
-        f"epoch  {bar}  {_format_count(gpu.epoch)}/{_format_count(gpu.total_epochs)}  {percent}%"
+        f"epoch  {bar} {_format_count(gpu.epoch)}/{_format_count(gpu.total_epochs)}"
+        f" {percent}%  step {_format_count(gpu.step)}/{_format_count(gpu.total_steps)}"
+        f" ETA {_eta_text(gpu)}"
     )
+    spark = pad_cell(_sparkline_text(gpu, ascii_mode, 8), 8)
     line3 = (
-        f"step   {_format_count(gpu.step)}/{_format_count(gpu.total_steps)}"
-        f"  ETA {_eta_text(gpu)}  mem {gpu.memory_used_gb:.1f}/{gpu.memory_total_gb:.0f} GB"
-    )
-    spark = pad_cell(_sparkline_text(gpu, ascii_mode, 10), 10)
-    line4 = (
         f"loss   {gpu.loss:.4f} {spark}  psnr {gpu.psnr:.1f} dB"
-        f"  base {gpu.baseline_psnr:.1f} dB  {gpu.delta:+.1f}"
+        f"  base {gpu.baseline_psnr:.1f}  {gpu.delta:+.1f}"
     )
-    line5 = (
-        f"speed {gpu.speed:.1f} it/s  stage {gpu.stage}/{gpu.stage_count} {sep} "
-        f"{gpu.stage_label}  batch {gpu.batch} {sep} crop {gpu.crop}"
+    line4 = (
+        f"speed  {gpu.speed:.1f} it/s  stg {gpu.stage}/{gpu.stage_count} {gpu.stage_label}"
+        f"  b{gpu.batch} c{gpu.crop}  mem {gpu.memory_used_gb:.1f}/{gpu.memory_total_gb:.0f}G"
     )
-    lines.extend([line2, line3, line4, line5])
+    lines.extend([line2, line3, line4])
     return [fit_tail(line, width, ellipsis=ellipsis) for line in lines]
+
+
+def _gpu_separator(width: int) -> str:
+    return "─" * max(0, width)
 
 
 def _active_row_line(row: TrainingDatasetRow, right_width: int, ascii_mode: bool) -> str:
@@ -878,7 +879,7 @@ def _training_counters_line(
         parts.append(f"{g['running']} {active} active")
     if not parts:
         parts.append(f"{g['queued']} 0 queued")
-    text = " " + f" {g['separator']} ".join(parts)
+    text = f" {g['separator']} ".join(parts)
     return fit_tail(text, width, ellipsis=_ellipsis(ascii_mode))
 
 
@@ -963,15 +964,16 @@ def render_training(
     right_width = 29 if inner_width >= 60 else max(10, inner_width // 3)
     left_width = inner_width - right_width - 3
     gpus = list(state.gpus) or [GpuProgressState(label=state.device)]
-    full_all = left_width >= 52 and len(gpus) * 6 <= body_rows
+    full_all = left_width >= 52 and (len(gpus) * 7 - 1) <= body_rows
     scroll_info: tuple[int, int, int] | None = None
     if full_all:
         left_lines: list[str] = []
-        for gpu in gpus:
+        for index, gpu in enumerate(gpus):
+            if index:
+                left_lines.append(_gpu_separator(left_width))
             left_lines.extend(_gpu_block_full(gpu, left_width, state.ascii_mode))
     else:
-        block_height = 5
-        capacity = max(1, body_rows // block_height)
+        capacity = max(1, (body_rows + 1) // 5)
         total = len(gpus)
         if total <= capacity:
             start = 0
@@ -982,7 +984,9 @@ def render_training(
             visible = gpus[start : start + capacity]
             scroll_info = (start, start + len(visible), total)
         left_lines = []
-        for gpu in visible:
+        for index, gpu in enumerate(visible):
+            if index:
+                left_lines.append(_gpu_separator(left_width))
             left_lines.extend(_gpu_block_compact(gpu, left_width, state.ascii_mode))
     while len(left_lines) < body_rows:
         left_lines.append("")
