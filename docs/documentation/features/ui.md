@@ -19,9 +19,10 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
   `#E6C36A`, error `#F08A8A`. Background stays transparent; `--no-color` disables styling.
 - **Screens** are Textual `Screen` subclasses (`StartScreen`, `SetupScreen`, `ResumeScreen`,
   `GpuSelectScreen`, `InspectScreen`, `TrainingScreen`, `DoneScreen`, `ErrorScreen`,
-  `PreviewsScreen`, `LogScreen`) plus `ModalScreen` `HelpScreen`. Keys are handled in `CanvasScreen.on_key` and
-  dispatched through `ExoCatApp.handle_key`; the app also provides a Textual command palette
-  (`Ctrl+P`) with its own provider.
+  `PreviewsScreen`, `LogScreen`, `CommandPalette`) plus `ModalScreen` `HelpScreen`. Keys are handled in
+  `CanvasScreen.on_key` and dispatched through `ExoCatApp.handle_key`; the built-in Textual command
+  palette is disabled and `Ctrl+P` opens the custom `CommandPalette` canvas screen rendered by
+  `render_commands` in the ExoCat design (search query, list, arrows, enter, esc).
 - **Text input** is rendered inside the screens at fixed screen positions (no separate Textual
   `Input` widget on the canvas). Commands start with `/`; at an empty prompt `/` starts input, `q` quits and
   `?` opens help. `Backspace` edits, `Enter` executes slash commands or confirms the current screen.
@@ -83,9 +84,9 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
 - **Right** panel: `ACTIVE` rows (glyph, middle-ellipsis dataset, GPU label, progress detail), then
   `QUEUE` rows for remaining datasets (with `+N more` when truncated), and a bottom counters line
   (`done/failed/skipped/queued` icons) with no extra leading cell.
-- The input line and footer stay fixed for slash commands. `/stop` soft-stops all active models
-  (checkpoints/`.pt` saved), clears the pending queue, and switches to DONE; the program stays open.
-  `Ctrl+C` during training is treated like `/stop` without exiting and is ignored outside training;
+- The input line and footer stay fixed for slash commands. `/stop` or `Ctrl+C` soft-stops all active
+  models (checkpoints/`.pt` saved), clears the pending queue, and switches to DONE; the program stays
+  open. `Ctrl+C` during training behaves like `/stop` without exiting and is ignored outside training;
   exit with `q` or `/quit`. Pending datasets appear as skipped `not started (stopped)` on DONE.
 - On completion the done screen aggregates all models: rows in a six-row window, range line, selected
   path and resume hint; statuses include done, failed, skipped, stopped (note `stopped`) and queued

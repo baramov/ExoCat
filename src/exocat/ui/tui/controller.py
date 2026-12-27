@@ -20,6 +20,7 @@ from exocat.gpu import toggle_gpu_enabled
 from exocat.ui.tui import widgets as w
 from exocat.ui.tui.screens import (
     CanvasScreen,
+    CommandPalette,
     DoneScreen,
     ErrorScreen,
     GpuSelectScreen,
@@ -96,6 +97,8 @@ class KeyActionsMixin:
         char = getattr(event, "character", None)
         if isinstance(screen, GpuSelectScreen):
             return self._handle_gpu_select_key(screen, key, char)
+        if isinstance(screen, CommandPalette):
+            return self._handle_command_palette_key(key, char)
         if key == "escape":
             return self._handle_escape(screen)
         if isinstance(screen, SetupScreen):
@@ -111,6 +114,83 @@ class KeyActionsMixin:
         if isinstance(screen, PreviewsScreen):
             return self._handle_previews_key(screen, key, char)
         return self._handle_generic_key(screen, key, char)
+
+    def _command_palette_entries(self) -> tuple[list[w.CommandEntry], dict[str, Any]]:
+        entries = [
+            w.CommandEntry("Inspect datasets", "scan datasets in _work"),
+            w.CommandEntry("Train datasets", "open SETUP and start training"),
+            w.CommandEntry("Resume last run", "open RESUME for the last run"),
+            w.CommandEntry("Run predict", "run the final model on dataset frames"),
+            w.CommandEntry("Run verify", "run full export checks"),
+            w.CommandEntry("Select GPUs", "choose enabled CUDA GPUs"),
+            w.CommandEntry("Show previews", "open previews for the last run"),
+            w.CommandEntry("Help", "show keys and commands"),
+            w.CommandEntry("Quit", "close ExoCat"),
+        ]
+        actions = {
+            "Inspect datasets": lambda: self.execute_slash("/inspect"),
+            "Train datasets": lambda: self.execute_slash("/train"),
+            "Resume last run": lambda: self.resume_last(),
+            "Run predict": lambda: self.command_predict_for_last(),
+            "Run verify": lambda: self.command_verify_for_last(),
+            "Select GPUs": lambda: self.execute_slash("/selectgpu"),
+            "Show previews": lambda: self.execute_slash("/preview"),
+            "Help": lambda: self.execute_slash("/help"),
+            "Quit": lambda: self.execute_slash("/quit"),
+        }
+        return entries, actions
+
+    def open_command_palette(self) -> None:
+        entries, actions = self._command_palette_entries()
+        self._command_actions: dict[str, Any] = actions
+        self.state.command_palette = w.CommandPaletteState(
+            entries=entries,
+            selected=0,
+            query="",
+            ascii_mode=self.state.ascii_mode,
+        )
+        self.push_canvas(CommandPalette())
+
+    def action_open_commands(self) -> None:
+        if isinstance(self.screen, (CommandPalette, ModalScreen)):
+            return
+        self.open_command_palette()
+
+    def _handle_command_palette_key(self, key: str, char: str | None) -> bool:
+        state = self.state.command_palette
+        if state is None:
+            return False
+        visible = w.visible_commands(state.entries, state.query)
+        if key == "escape":
+            self.pop_canvas()
+            return True
+        if key in {"up", "down"} and visible:
+            delta = -1 if key == "up" else 1
+            state.selected = max(0, min(state.selected + delta, len(visible) - 1))
+            self.refresh_all()
+            return True
+        if key in {"enter", "return"}:
+            if visible:
+                selected = min(max(state.selected, 0), len(visible) - 1)
+                name = visible[selected].name
+                action = getattr(self, "_command_actions", {}).get(name)
+                self.pop_canvas()
+                if action is not None:
+                    action()
+            else:
+                self.pop_canvas()
+            return True
+        if key == "backspace":
+            state.query = state.query[:-1]
+            state.selected = 0
+            self.refresh_all()
+            return True
+        if char and len(char) == 1 and char.isprintable():
+            state.query += char
+            state.selected = 0
+            self.refresh_all()
+            return True
+        return False
 
     def _handle_gpu_select_key(self, screen: GpuSelectScreen, key: str, char: str | None) -> bool:
         state = self.state.gpu_select

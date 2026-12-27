@@ -219,6 +219,20 @@ class HelpState:
     ascii_mode: bool = False
 
 
+@dataclass
+class CommandEntry:
+    name: str
+    description: str = ""
+
+
+@dataclass
+class CommandPaletteState:
+    entries: list[CommandEntry] = field(default_factory=list)
+    selected: int = 0
+    query: str = ""
+    ascii_mode: bool = False
+
+
 def _g(ascii_mode: bool) -> dict[str, str]:
     return glyphs(ascii_mode)
 
@@ -962,7 +976,7 @@ def render_training(
     lines = [_top_border(title, width)]
     lines.extend(_box_line(item, width) for item in panel_rows)
     lines.append(_box_line("> " + state.input_text, width))
-    footer = f"↑↓ scroll {sep} /stop {sep} ctrl+p commands {sep} ? help"
+    footer = f"↑↓ scroll {sep} ctrl+c stop {sep} ctrl+p commands {sep} ? help"
     lines.append(_bottom_border(width, footer, _format_duration(state.elapsed_seconds)))
     return lines
 
@@ -1094,6 +1108,7 @@ def render_previews(state: PreviewsState, *, width: int = 92) -> list[str]:
 
 
 HELP_KEYS = [
+    ("ctrl+c", "stop run, save checkpoint"),
     ("ctrl+p", "command palette"),
     ("tab", "next panel"),
     ("ctrl+a", "copy settings to all datasets"),
@@ -1113,6 +1128,53 @@ HELP_COMMANDS = [
     "/preview",
     "/quit",
 ]
+
+
+def visible_commands(
+    entries: list[CommandEntry],
+    query: str,
+) -> list[CommandEntry]:
+    needle = query.strip().lower()
+    if not needle:
+        return list(entries)
+    return [
+        entry
+        for entry in entries
+        if needle in entry.name.lower() or needle in entry.description.lower()
+    ]
+
+
+def render_commands(state: CommandPaletteState, *, width: int = 92) -> list[str]:
+    inner_width = max(20, width - 4)
+    g = _g(state.ascii_mode)
+    ellipsis = _ellipsis(state.ascii_mode)
+    visible = visible_commands(state.entries, state.query)
+    selected = min(max(state.selected, 0), len(visible) - 1) if visible else 0
+    body = ["> " + state.query]
+    if not visible:
+        body.append("")
+        body.append("no matching commands")
+    else:
+        start, end = _visible_window(len(visible), selected, size=8)
+        body.append(
+            _list_header(
+                "COMMANDS", _range_label(start, end, len(visible), state.ascii_mode), inner_width
+            )
+        )
+        for offset, entry in enumerate(visible[start:end]):
+            index = start + offset
+            marker = g["selected"] if index == selected else " "
+            name = fit_middle(entry.name, 24, ellipsis=ellipsis)
+            desc_width = max(4, inner_width - 2 - 24 - 1)
+            desc = fit_tail(entry.description, desc_width, ellipsis=ellipsis)
+            body.append(f"{marker} {name} {desc}")
+    sep = g["separator"]
+    return _boxed(
+        width,
+        f"exocat ─ COMMANDS {sep} ctrl+p",
+        body,
+        footer_left=f"↑↓ select {sep} enter run {sep} esc close",
+    )
 
 
 def render_help(state: HelpState, *, width: int = 92) -> list[str]:

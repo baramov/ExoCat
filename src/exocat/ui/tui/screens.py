@@ -220,6 +220,16 @@ class LogScreen(CanvasScreen):
         return lines
 
 
+class CommandPalette(CanvasScreen):
+    def build_lines(self, width: int, height: int) -> list[str]:
+        app = self.app  # type: ignore[assignment]
+        state = app.state.command_palette
+        if state is None:
+            return []
+        state.ascii_mode = app.state.ascii_mode
+        return w.render_commands(state, width=width)
+
+
 class HelpScreen(ModalScreen[None]):
     def compose(self) -> ComposeResult:
         yield Canvas()

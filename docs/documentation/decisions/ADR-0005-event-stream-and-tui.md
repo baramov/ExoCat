@@ -26,13 +26,14 @@ and async updates. The core must not depend on the interface.
 - Training/inspect/verify/predict run in worker threads and push tagged tuples to a `queue.Queue`;
   a 0.1 s timer drains the queue and refreshes the UI (≤10 redraws/s), keeping the event log bounded
   at 500 events.
-- The command palette uses Textual's built-in provider mechanism with ExoCat commands.
+- The command palette is a custom `CommandPalette` canvas screen rendered by `render_commands`;
+  Textual's built-in palette is disabled so its default widgets do not break the ExoCat design.
 
 ## Consequences
 
 - Mockup correctness is directly testable without a terminal or screenshot comparison.
 - Some Textual widgets (DataTable, Input, RichLog, ProgressBar, Sparkline) are not used for layout;
-  Textual is still the screen/runtime/palette/key infrastructure and tests use `App.run_test`.
+  Textual is still the screen/runtime/key infrastructure and tests use `App.run_test`.
 - Screen edits are persisted immediately to `_work/<dataset>/settings.json` and not discarded on
   screen leave or app quit; `Ctrl+R` on the setup screen resets the selected dataset to defaults.
   Run records still store effective settings for each run, and resume keeps the persisted settings

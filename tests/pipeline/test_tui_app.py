@@ -129,6 +129,45 @@ def test_tui_navigation_help_palette_and_quit():
     asyncio.run(scenario())
 
 
+def test_tui_command_palette_filters_and_runs_commands():
+    async def scenario():
+        root = make_workdir()
+        create_dataset(root, "shot01")
+        app = ExoCatApp(work_dir=root / "_work")
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await pilot.press("ctrl+p")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "CommandPalette"
+            lines = app.screen.query_one(Canvas).plain_lines
+            assert any("COMMANDS" in line for line in lines)
+            assert any("Train datasets" in line for line in lines)
+            await pilot.press(*list("train"))
+            await pilot.pause(0.1)
+            lines = app.screen.query_one(Canvas).plain_lines
+            assert any("Train datasets" in line for line in lines)
+            assert not any("Inspect datasets" in line for line in lines)
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "SetupScreen"
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            await pilot.press("ctrl+p")
+            await pilot.pause(0.2)
+            await pilot.press(*list("zzzz"))
+            await pilot.pause(0.1)
+            lines = app.screen.query_one(Canvas).plain_lines
+            assert any("no matching commands" in line for line in lines)
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(app.screen).__name__ == "StartScreen"
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
+
+
 def test_tui_setup_edit_copy_and_persistence():
     async def scenario():
         root = make_workdir()

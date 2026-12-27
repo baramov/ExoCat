@@ -12,7 +12,6 @@ from typing import Any
 from textual import events
 from textual.app import App
 from textual.binding import Binding
-from textual.command import Hit, Hits, Provider
 from textual.screen import Screen
 
 from exocat import gpu
@@ -49,19 +48,21 @@ class AppState:
     resume_record: RunRecord | None = None
     resume_current_epoch: int = 0
     log_screen_state: tuple[str, str, list[Event]] | None = None
+    command_palette: w.CommandPaletteState | None = None
     edit_buffer: str = ""
     last_results: list[loop.TrainResult] = field(default_factory=list)
     last_run_dataset: str = ""
 
 
 class ExoCatApp(KeyActionsMixin, SessionActionsMixin, App[int]):
-    ENABLE_COMMAND_PALETTE = True
+    ENABLE_COMMAND_PALETTE = False
     CSS = """
     Screen { background: transparent; }
     Canvas { width: 100%; height: 1fr; background: transparent; }
     """
     BINDINGS = [
         Binding("ctrl+c", "interrupt", "", priority=True, show=False),
+        Binding("ctrl+p", "open_commands", "", priority=True, show=False),
     ]
 
     def __init__(self, *, work_dir: Path, no_color: bool = False, ascii_mode: bool = False) -> None:
@@ -90,30 +91,6 @@ class ExoCatApp(KeyActionsMixin, SessionActionsMixin, App[int]):
         if isinstance(self.screen, CanvasScreen) and self.handle_key(self.screen, event):
             event.stop()
             event.prevent_default()
-
-
-class ExoCatCommands(Provider):
-    async def search(self, query: str) -> Hits:
-        app: ExoCatApp = self.app  # type: ignore[assignment]
-        matcher = self.matcher(query)
-        commands = [
-            ("Inspect datasets", lambda: app.execute_slash("/inspect")),
-            ("Train datasets", lambda: app.execute_slash("/train")),
-            ("Resume last run", lambda: app.resume_last()),
-            ("Run predict", lambda: app.command_predict_for_last()),
-            ("Run verify", lambda: app.command_verify_for_last()),
-            ("Select GPUs", lambda: app.execute_slash("/selectgpu")),
-            ("Show previews", lambda: app.execute_slash("/preview")),
-            ("Help", lambda: app.execute_slash("/help")),
-            ("Quit", lambda: app.execute_slash("/quit")),
-        ]
-        for name, callback in commands:
-            score = matcher.match(name)
-            if score > 0:
-                yield Hit(score, matcher.highlight(name), callback, text=name)
-
-
-ExoCatApp.COMMANDS = ExoCatApp.COMMANDS | {ExoCatCommands}
 
 
 def run_tui(*, work_dir: Path, no_color: bool = False, ascii_mode: bool = False) -> int:

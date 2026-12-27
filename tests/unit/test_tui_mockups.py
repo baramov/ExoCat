@@ -116,7 +116,7 @@ TRAINING_MULTI = [
     "│                                                            │                             │",
     "│                                                            │ ✓ 1 done · ○ 3 queued       │",
     "│ > /stop                                                                                  │",
-    "╰─ ↑↓ scroll · /stop · ctrl+p commands · ? help ──────────────────────────────── 00:12:40 ─╯",
+    "╰─ ↑↓ scroll · ctrl+c stop · ctrl+p commands · ? help ────────────────────────── 00:12:40 ─╯",
 ]
 DONE = [
     "╭─ exocat ─ DONE · 17 done · 2 failed · 1 skipped ─────────────────────────────────────────╮",
@@ -151,18 +151,32 @@ PREVIEWS = [
     "│   epoch_00200.png                                                                        │",
     "╰─ enter open in system viewer · esc back ─────────────────────────────────────────────────╯",
 ]
+COMMANDS = [
+    "╭─ exocat ─ COMMANDS · ctrl+p ─────────────────────────────────────────────────────────────╮",
+    "│ >                                                                                        │",
+    "│ COMMANDS                                                                        1–8 of 9 │",
+    "│ ▸ Inspect datasets         scan datasets in _work                                        │",
+    "│   Train datasets           open SETUP and start training                                 │",
+    "│   Resume last run          open RESUME for the last run                                  │",
+    "│   Run predict              run the final model on dataset frames                         │",
+    "│   Run verify               run full export checks                                        │",
+    "│   Select GPUs              choose enabled CUDA GPUs                                      │",
+    "│   Show previews            open previews for the last run                                │",
+    "│   Help                     show keys and commands                                        │",
+    "╰─ ↑↓ select · enter run · esc close ──────────────────────────────────────────────────────╯",
+]
 HELP = [
     "╭─ help ───────────────────────────────────────────────────────────────────────────────────╮",
     "│ KEYS                                                     │ COMMANDS                      │",
     "├──────────────────────────────────────────────────────────┬───────────────────────────────┤",
-    "│ ctrl+p    command palette                                │ /inspect                      │",
-    "│ tab       next panel                                     │ /train                        │",
-    "│ ctrl+a    copy settings to all datasets                  │ /resume <dataset>             │",
-    "│ ctrl+r    reset settings / resume on done                │ /predict <dataset>            │",
-    "│ ↑↓        select dataset / scroll GPUs                   │ /verify <dataset>             │",
-    "│ ?         this help                                      │ /selectgpu                    │",
-    "│ q         quit                                           │ /stop                         │",
-    "│                                                          │ /preview                      │",
+    "│ ctrl+c    stop run, save checkpoint                      │ /inspect                      │",
+    "│ ctrl+p    command palette                                │ /train                        │",
+    "│ tab       next panel                                     │ /resume <dataset>             │",
+    "│ ctrl+a    copy settings to all datasets                  │ /predict <dataset>            │",
+    "│ ctrl+r    reset settings / resume on done                │ /verify <dataset>             │",
+    "│ ↑↓        select dataset / scroll GPUs                   │ /selectgpu                    │",
+    "│ ?         this help                                      │ /stop                         │",
+    "│ q         quit                                           │ /preview                      │",
     "│                                                          │ /quit                         │",
     "╰─ esc close ──────────────────────────────────────────────────────────────────────────────╯",
 ]
@@ -636,6 +650,27 @@ def test_help_mockup():
     assert any("/selectgpu" in line for line in lines)
 
 
+def test_command_palette_mockup_and_filter():
+    entries = [
+        w.CommandEntry("Inspect datasets", "scan datasets in _work"),
+        w.CommandEntry("Train datasets", "open SETUP and start training"),
+        w.CommandEntry("Resume last run", "open RESUME for the last run"),
+        w.CommandEntry("Run predict", "run the final model on dataset frames"),
+        w.CommandEntry("Run verify", "run full export checks"),
+        w.CommandEntry("Select GPUs", "choose enabled CUDA GPUs"),
+        w.CommandEntry("Show previews", "open previews for the last run"),
+        w.CommandEntry("Help", "show keys and commands"),
+        w.CommandEntry("Quit", "close ExoCat"),
+    ]
+    assert_lines(w.render_commands(w.CommandPaletteState(entries=entries), width=92), COMMANDS)
+    filtered = w.render_commands(w.CommandPaletteState(entries=entries, query="train"), width=92)
+    text = "\n".join(filtered)
+    assert "Train datasets" in text
+    assert "Inspect datasets" not in text
+    empty = w.render_commands(w.CommandPaletteState(entries=entries, query="zzz"), width=92)
+    assert any("no matching commands" in line for line in empty)
+
+
 def test_all_screens_fit_widths_80_92_120():
     old = Settings(epochs=500, checkpoint_interval=50, model_size="M", batch_size=8)
     states = [
@@ -648,6 +683,10 @@ def test_all_screens_fit_widths_80_92_120():
         (make_done(), w.render_done),
         (make_previews(), w.render_previews),
         (w.HelpState(), w.render_help),
+        (
+            w.CommandPaletteState([w.CommandEntry("Train datasets", "open SETUP")]),
+            w.render_commands,
+        ),
         (make_gpu_select(), w.render_gpu_select),
         (w.ErrorState("shot02", "message", "hint"), w.render_error),
     ]
