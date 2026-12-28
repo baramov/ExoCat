@@ -1,3 +1,8 @@
+import io
+import pickle
+import zipfile
+from pathlib import Path
+
 import pytest
 import torch
 
@@ -137,6 +142,25 @@ def test_perceptual_loss_with_missing_weights_file_raises_config_error(tmp_path)
     with pytest.raises(Exception) as info:
         losses.PerceptualLoss(weights_path=str(tmp_path / "missing.pth"), device="cpu")
     assert "VGG16" in str(info.value)
+
+
+def test_load_weights_payload_accepts_legacy_torchvision_format(tmp_path):
+    path = tmp_path / "vgg16.pth"
+    payload = {
+        "features.0.weight": torch.zeros(64, 3, 3, 3),
+        "features.0.bias": torch.zeros(64),
+    }
+    torch.save(payload, path, _use_new_zipfile_serialization=False)
+    assert not zipfile.is_zipfile(path)
+    loaded = losses._load_weights_payload(str(path))
+    assert torch.equal(loaded["features.0.weight"], payload["features.0.weight"])
+    assert torch.equal(loaded["features.0.bias"], payload["features.0.bias"])
+
+
+def test_restricted_legacy_unpickler_blocks_unknown_objects():
+    data = pickle.dumps(Path)
+    with pytest.raises(pickle.UnpicklingError):
+        losses._RestrictedLegacyUnpickler(io.BytesIO(data)).load()
 
 
 def test_loss_computer_includes_perceptual_weight():

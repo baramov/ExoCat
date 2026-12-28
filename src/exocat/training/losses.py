@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import collections
 import math
+import pickle
+import zipfile
 from pathlib import Path
+from typing import Any
 
 import torch
 import torch.nn as nn
@@ -71,6 +75,41 @@ class _VGGFeatures(nn.Module):
         return (h1, h2, h3, h4)
 
 
+_LEGACY_SAFE_GLOBALS: dict[tuple[str, str], Any] = {
+    ("collections", "OrderedDict"): collections.OrderedDict,
+    ("torch._utils", "_rebuild_tensor"): torch._utils._rebuild_tensor,
+    ("torch._utils", "_rebuild_tensor_v2"): torch._utils._rebuild_tensor_v2,
+    ("torch._utils", "_rebuild_parameter"): torch._utils._rebuild_parameter,
+}
+
+
+class _RestrictedLegacyUnpickler(pickle.Unpickler):
+    def find_class(self, module: str, name: str) -> Any:
+        allowed = _LEGACY_SAFE_GLOBALS.get((module, name))
+        if allowed is None:
+            raise pickle.UnpicklingError(f"unsupported object in weights file: {module}.{name}")
+        return allowed
+
+
+class _RestrictedLegacyPickle:
+    Unpickler = _RestrictedLegacyUnpickler
+    load = staticmethod(pickle.load)
+
+
+def _load_weights_payload(weights_path: str) -> Any:
+    # The official torchvision VGG16 file uses the pre-1.6 pickle format, which
+    # weights_only=True rejects; a restricted unpickler keeps legacy loading safe.
+    if zipfile.is_zipfile(weights_path):
+        return torch.load(weights_path, map_location="cpu", weights_only=True)
+    return torch.load(
+        weights_path,
+        map_location="cpu",
+        weights_only=False,
+        pickle_module=_RestrictedLegacyPickle,
+        encoding="utf-8",
+    )
+
+
 def load_vgg16_features(weights_path: str) -> nn.Module:
     if not weights_path or not Path(weights_path).is_file():
         raise ConfigError(
@@ -85,7 +124,7 @@ def load_vgg16_features(weights_path: str) -> nn.Module:
     except ImportError as exc:  # pragma: no cover - torchvision is a project dependency
         raise ConfigError("torchvision is required for perceptual loss") from exc
     try:
-        payload = torch.load(weights_path, map_location="cpu", weights_only=True)
+        payload = _load_weights_payload(weights_path)
     except Exception as exc:
         raise ConfigError(f"cannot load VGG16 weights from {weights_path}: {exc}") from exc
     if isinstance(payload, dict) and "state_dict" in payload:
