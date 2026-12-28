@@ -133,7 +133,7 @@ def test_tui_main_menu_navigation_and_inert_keys():
             assert any("Train" in line for line in lines)
             assert any("Resume" in line for line in lines)
             assert not any("Help" in line for line in lines)
-            assert not any("/" in line for line in lines)
+            assert not any(line.strip().startswith("/") for line in lines)
             assert "q quit" in lines[-3]
             await pilot.press("slash", "question_mark", "ctrl+p")
             await pilot.pause(0.2)
@@ -198,7 +198,7 @@ def test_tui_start_menu_and_dataset_picker_validation():
             await pilot.pause(0.2)
             lines = app.screen.query_one(Canvas).plain_lines
             assert any("▸ Inspect" in line for line in lines)
-            assert any("Train" in line and "train every dataset" in line for line in lines)
+            assert any("Train" in line and "set up and start training" in line for line in lines)
             await pilot.press("down", "down")
             await pilot.pause(0.1)
             assert app.state.start_selected == 2

@@ -10,6 +10,7 @@ from rich.text import Text
 
 from exocat.config import Settings
 from exocat.data.dataset import InspectEntry
+from exocat.ui.logo import START_MENU_ITEMS
 from exocat.ui.theme import PALETTE, fit_middle, fit_tail, glyphs, pad_cell
 
 BOX_CHARS = set("╭╮╰╯│├┤─┬┴┼")
@@ -1248,6 +1249,18 @@ def render_previews(
     )
 
 
+_START_MENU_LABELS = {label for _key, label, _description in START_MENU_ITEMS}
+
+
+def _start_menu_description_start(line: str) -> int | None:
+    if len(line) <= 17 or line[:2] != "  " or line[2] not in " ▸>" or line[3] != " ":
+        return None
+    label = line[4:16].strip()
+    if label in _START_MENU_LABELS and line[16] == " ":
+        return 17
+    return None
+
+
 def _style_role_at(line: str, index: int, char: str) -> str | None:
     if char in BOX_CHARS:
         return "border"
@@ -1257,6 +1270,9 @@ def _style_role_at(line: str, index: int, char: str) -> str | None:
         return "warning"
     if line.startswith(("  ▸ ", "  > ")) and 4 <= index < 16:
         return "accent"
+    description_start = _start_menu_description_start(line)
+    if description_start is not None and index >= description_start:
+        return "muted"
     return None
 
 

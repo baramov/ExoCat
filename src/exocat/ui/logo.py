@@ -9,17 +9,17 @@ LOGO_LINES: tuple[str, ...] = (
     "  ██╔════╝╚██╗██╔╝██╔═══██╗██╔════╝██╔══██╗╚══██╔══╝    ( o.o )",
     "  █████╗   ╚███╔╝ ██║   ██║██║     ███████║   ██║        > ^ <",
     "  ██╔══╝   ██╔██╗ ██║   ██║██║     ██╔══██║   ██║       /|   |\\",
-    "  ███████╗██╔╝ ██╗╚██████╔╝╚██████╗██║  ██║   ██║      (_|   |_)",
+    "  ███████╗██╔╝ ██╗╚██████╔╝╚██████╗██║  ██║   ██║      (_|_|_|_)",
     "  ╚══════╝╚═╝  ╚═╝ ╚═════╝  ╚═════╝╚═╝  ╚═╝   ╚═╝",
 )
 START_MENU_ITEMS: tuple[tuple[str, str, str], ...] = (
-    ("inspect", "Inspect", "scan datasets in _work"),
-    ("train", "Train", "train every dataset, one after another"),
+    ("inspect", "Inspect", "check datasets and channels"),
+    ("train", "Train", "set up and start training"),
     ("resume", "Resume", "continue training runs"),
-    ("predict", "Predict", "run the final model on frames"),
-    ("verify", "Verify", "export gates"),
-    ("selectgpu", "Select GPU", "choose enabled CUDA GPUs"),
-    ("previews", "Previews", "open previews for a dataset"),
+    ("predict", "Predict", "run the final model on test frames"),
+    ("verify", "Verify", "check the exported model"),
+    ("selectgpu", "Select GPU", "enable/disable CUDA GPUs"),
+    ("previews", "Previews", "browse previews and contact sheets"),
     ("quit", "Quit", "close ExoCat"),
 )
 IDLE_LINE_TEMPLATE = "  idle · mps · torch 2.16 · 20 datasets in _work"

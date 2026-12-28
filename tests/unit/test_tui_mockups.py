@@ -14,18 +14,18 @@ START_SCREEN = [
     "  ██╔════╝╚██╗██╔╝██╔═══██╗██╔════╝██╔══██╗╚══██╔══╝    ( o.o )",
     "  █████╗   ╚███╔╝ ██║   ██║██║     ███████║   ██║        > ^ <",
     "  ██╔══╝   ██╔██╗ ██║   ██║██║     ██╔══██║   ██║       /|   |\\",
-    "  ███████╗██╔╝ ██╗╚██████╔╝╚██████╗██║  ██║   ██║      (_|   |_)",
+    "  ███████╗██╔╝ ██╗╚██████╔╝╚██████╗██║  ██║   ██║      (_|_|_|_)",
     "  ╚══════╝╚═╝  ╚═╝ ╚═════╝  ╚═════╝╚═╝  ╚═╝   ╚═╝",
     "",
     "  EXR pairs -> TorchScript .pt                v1.0.0",
     "",
-    "  ▸ Inspect      scan datasets in _work",
-    "    Train        train every dataset, one after another",
+    "  ▸ Inspect      check datasets and channels",
+    "    Train        set up and start training",
     "    Resume       continue training runs",
-    "    Predict      run the final model on frames",
-    "    Verify       export gates",
-    "    Select GPU   choose enabled CUDA GPUs",
-    "    Previews     open previews for a dataset",
+    "    Predict      run the final model on test frames",
+    "    Verify       check the exported model",
+    "    Select GPU   enable/disable CUDA GPUs",
+    "    Previews     browse previews and contact sheets",
     "    Quit         close ExoCat",
     "",
     "  ↑↓ select · enter open · q quit",
@@ -489,6 +489,30 @@ def assert_lines(got, expected):
     assert len(got) == len(expected), (len(got), len(expected))
     for index, (a, b) in enumerate(zip(got, expected, strict=True)):
         assert a == b, f"line {index}: {a!r} != {b!r}"
+
+
+def test_start_menu_descriptions_use_muted_colour():
+    lines = render_start_lines(
+        version="1.0.0",
+        mode="idle",
+        device="mps",
+        torch_version="2.16",
+        dataset_count=20,
+        width=92,
+    )
+    styled = w.style_lines(lines)
+    muted = w.PALETTE["muted"].lower()
+    accent = w.PALETTE["accent"].lower()
+    selected = next(line for line in styled if "check datasets and channels" in line.plain)
+    spans = [
+        (selected.plain[span.start : span.end], str(span.style).lower()) for span in selected.spans
+    ]
+    assert any("Inspect" in text and accent in style for text, style in spans)
+    assert any("check datasets and channels" in text and muted in style for text, style in spans)
+    train = next(line for line in styled if "set up and start training" in line.plain)
+    spans = [(train.plain[span.start : span.end], str(span.style).lower()) for span in train.spans]
+    assert any("set up and start training" in text and muted in style for text, style in spans)
+    assert not any("set up and start training" in text and accent in style for text, style in spans)
 
 
 def test_start_screen_matches_mockup():
