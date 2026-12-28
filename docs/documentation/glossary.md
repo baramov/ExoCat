@@ -20,7 +20,7 @@
 | Baseline | "Do nothing" prediction: input channel value for matching output names, 0 for channels absent from input, in normalised linear space. |
 | Resolution stages | 30% steps at 1/4, 30% at 1/2, 40% at full crop resolution with linear area downscaling. |
 | EMA | Exponential moving average of weights, coefficient 0.999, starts after 10% of steps; optional. |
-| Perceptual loss | Optional VGG16 feature L1 loss on view-transformed colour channels, weight 0.1; needs user weights file. |
+| Perceptual loss | Optional VGG16 feature L1 loss on view-transformed colour channels, weight 0.1; weights from `vgg/vgg16-397923af.pth` in the program folder (or an explicit path). |
 | Checkpoint | `checkpoint_epoch_<5d>_<ts>.safetensors` + `.json` holding weights, optimizer, scaler, EMA, metadata; `<ts>` is current time at save. |
 | Final model | `model_epoch_<5d>_<ts>.pt` with the highest epoch number for the newest run; `<ts>` matches its checkpoint save time. |
 | Export prefix | Tensor prefix in safetensors used for `.pt` (`model.` or `ema.`). |

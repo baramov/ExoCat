@@ -75,8 +75,9 @@ Implemented in [`losses.py`](../../../src/exocat/training/losses.py):
 - Default domain `symlog`: `sign(x) * log1p(|x| / b)` with `b = 0.18`; alternative `linear`.
 - Matte channels use the linear domain for L1/L2 and add `soft_dice_loss` (mean over matte channels).
 - Default weights L1 = 1, L2 = 0; total = L1 + L2 (0) + soft-Dice.
-- Perceptual loss (off by default): VGG16 features loaded from a user-supplied weights file (no
-  automatic download), layers relu1_2, relu2_2, relu3_3, relu4_3, weight 0.1, colour channels only,
+- Perceptual loss (off by default): VGG16 features loaded from `vgg/vgg16-397923af.pth` in the
+  program folder (or an explicit `perceptual_weights` path; no automatic download); missing weights
+  disable perceptual loss with a warning. Layers relu1_2, relu2_2, relu3_3, relu4_3, weight 0.1, colour channels only,
   evaluated on the fixed view-transformed frame (`symlog` b=0.18 scaled by `symlog(4)` + sRGB OETF)
   with ImageNet mean/std normalisation. Colour channels are truncated or repeated to 3 if the
   dataset does not have exactly 3 colour channels.

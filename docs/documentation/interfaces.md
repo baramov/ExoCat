@@ -37,7 +37,9 @@ All setting fields in [data-model.md](data-model.md#settings) have matching flag
 `--residual/--no-residual`, and repeatable `--channel-class NAME=CLASS`. Also `--only DATASET` and
 `--rebuild-cache`.
 
-Base settings for each dataset are taken from `_work/<dataset>/settings.json` if it exists, otherwise
+`--perceptual-loss` uses `vgg/vgg16-397923af.pth` in the program folder when `--perceptual-weights`
+is not set; if the weights file is missing, a warning is printed and the dataset trains without
+perceptual loss. Base settings for each dataset are taken from `_work/<dataset>/settings.json` if it exists, otherwise
 from its newest run record if one exists, otherwise from `Settings()` defaults; explicit CLI flags
 override the corresponding fields for every dataset trained by the command. Training writes the
 requested settings to `settings.json` (and resume updates `epochs`/`checkpoint_interval`/`gpu`

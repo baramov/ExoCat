@@ -14,6 +14,7 @@ exocat-<version>/
   README.md
   LICENSE
   NOTICE
+  vgg/
   pyproject.toml
   uv.lock
   .python-version
@@ -92,7 +93,7 @@ is lost, run `bash run-macos.command`. Windows users may see a SmartScreen promp
 | `input/<name> already exists...` | A root file collides with a file already in `input/`; rename or remove one. |
 | `channel set differs` / `resolution differs` | Make all files on a side use the same channels in the same order and all training frames share resolution. |
 | `frame is WxH, smaller than crop size N` | Reduce crop size or use larger frames. |
-| `perceptual loss needs a weights file path` | Download VGG16 weights manually and pass `--perceptual-weights <path>` alongside `--perceptual-loss`. |
+| `perceptual loss disabled: weights not found ...` | Put `vgg16-397923af.pth` into the `vgg/` folder in the program folder to enable perceptual loss; training continues without it. |
 | `out of memory even with batch size 1` | Reduce crop size or choose a smaller model size. |
 | `GPU N is disabled or unavailable in the global GPU selection` | Enable that GPU with the `Select GPU` menu item or choose an enabled GPU / `auto` in SETUP or `--gpu`. |
 | `worker exited with code N without a result` | Check stderr from the worker process; the dataset is marked failed and other scheduled jobs continue. |
@@ -103,6 +104,6 @@ is lost, run `bash run-macos.command`. Windows users may see a SmartScreen promp
 
 Release artifacts are built outside the repository from a clean tagged tree containing only the
 shipped paths listed above, and the zip is uploaded to the GitHub Release manually. Exclude
-`__pycache__`, `*.pyc`, `.DS_Store`, `.venv`, `runtime`, `_work`, `_temporary`, `_backup`, tests,
-documentation and VCS metadata. Keep executable bits on `run-macos.command` and `run-linux.sh`.
+`__pycache__`, `*.pyc`, `.DS_Store`, `.venv`, `runtime`, `_work`, `_temporary`, `_backup`,
+`vgg/*.pth`, tests, documentation and VCS metadata. Keep executable bits on `run-macos.command` and `run-linux.sh`.
 The GitHub Release description carries the SHA-256 of the zip.

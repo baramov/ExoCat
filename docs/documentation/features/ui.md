@@ -64,6 +64,8 @@ Related code: [`ui/tui/app.py`](../../../src/exocat/ui/tui/app.py),
   marked `*`. `Ctrl+D` deep-copies the selected row settings to all rows; `Ctrl+R` resets the
   selected row to defaults and persists them. Training start also saves the chosen settings for each
   trained dataset, and resume updates the persisted epochs/interval.
+- The perceptual loss switch turns on only when the weights file exists (`vgg/vgg16-397923af.pth`
+  or an explicit path); with no file the toggle stays off.
 - Starting validates every non-empty row; `begin_training` builds GPU blocks (one per enabled CUDA
   GPU on multi-GPU hosts, or one device block for CPU/MPS/single GPU) and dataset rows (queued or
   skipped/empty), then starts the scheduled worker processes or the local sequential thread.

@@ -39,6 +39,7 @@ flowchart TD
 | [`src/exocat/contract.py`](../../src/exocat/contract.py) | File-name markers, channel classification, symlog math, timestamp format. |
 | [`src/exocat/config.py`](../../src/exocat/config.py) | `Settings`, validation, CLI overrides, `RunRecord` JSON persistence and resume validation. |
 | [`src/exocat/gpu.py`](../../src/exocat/gpu.py) | CUDA GPU detection, global enabled-GPU list in `_work/.exocat.json`, toggle/intersection helpers, device labels. |
+| [`src/exocat/vgg.py`](../../src/exocat/vgg.py) | VGG16 perceptual-loss weights discovery in the bundled `vgg/` folder and missing-weights fallback. |
 | [`src/exocat/errors.py`](../../src/exocat/errors.py) | Typed errors with optional hint and structured `to_dict()`. |
 | [`src/exocat/events.py`](../../src/exocat/events.py) | Typed event dataclasses, JSON serialisation and fixed-column log formatting. |
 | [`src/exocat/data/shots.py`](../../src/exocat/data/shots.py) | Dataset folder discovery, `input/` move with collision checks, frame pairing and duplicates. |
@@ -146,8 +147,8 @@ are extracted by the main environment and passed as an `.npz`.
 - Launchers provision `uv` in `runtime/uv`, Python 3.13 in `runtime/python`, the main environment in
   `runtime/main`, the export environment in `runtime/export`, and a uv cache in `runtime/cache`; `_work/` is
   created in the tool folder. Nothing is written to system Python or user cache directories.
-- The release zip ships sources, locks, launchers, README, LICENSE, NOTICE and the export project;
-  tests and documentation are repository-only.
+- The release zip ships sources, locks, launchers, README, LICENSE, NOTICE, the `vgg/` folder and
+  the export project; tests and documentation are repository-only.
 
 ## Trust boundaries
 

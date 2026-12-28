@@ -20,7 +20,8 @@ on CPU fixtures.
   disables AMP and retries in fp32.
 - Loss: L1 weight 1, L2 weight 0, matte channels linear + soft-Dice weight 1; symlog b=0.18 default;
   perceptual loss off by default with weight 0.1 and fixed differentiable symlog+sRGB view
-  transform; VGG16 weights path required and not downloaded automatically.
+  transform; VGG16 weights are read from `vgg/vgg16-397923af.pth` in the program folder (or an
+  explicit path) and are not downloaded automatically.
 - Epoch = one random crop per pair; per-epoch crop/augmentation plans derived from
   `seed + epoch * 1000003` and global batch order from `seed + epoch * 7919` so resume reproduces
   epoch sampling without RNG snapshots. Byte-level reproducibility promised on CPU only.

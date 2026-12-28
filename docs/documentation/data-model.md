@@ -147,8 +147,8 @@ values. The top-level `gpu` field stores the effective physical CUDA GPU index (
 | `crop_size` | `256` | integer ≥ 1 |
 | `loss_domain` | `symlog` | `symlog`, `linear` |
 | `symlog_b` | `0.18` | positive float |
-| `perceptual_loss` | `false` | bool; requires `perceptual_weights` when true |
-| `perceptual_weights` | `""` | path to user-supplied VGG16 weights |
+| `perceptual_loss` | `false` | bool; uses `perceptual_weights` when set, otherwise `vgg/vgg16-397923af.pth`; disabled with a warning when weights are missing |
+| `perceptual_weights` | `""` | optional path to a VGG16 weights file; empty means `vgg/vgg16-397923af.pth` in the program folder |
 | `ema` | `false` | bool |
 | `resolution_stages` | `true` | bool |
 | `cache` | `false` | bool |

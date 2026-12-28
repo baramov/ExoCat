@@ -7,7 +7,7 @@ Accepted.
 ## Context
 
 TUI layouts are column-verified at 92 columns. Recreating exact borders, table column positions,
-ellipsis rules, channel wrapping and compact modes with generic widgets is error-prone, while
+ellipsis rules, channel wrapping and responsive column drops with generic widgets is error-prone, while
 interactive Textual widgets are still needed for navigation, forms, key handling and async updates.
 The core must not depend on the interface.
 
@@ -17,7 +17,7 @@ The core must not depend on the interface.
   line formatting (`format_log_lines`) is shared by plain output, TUI panes and training log files.
 - Pure rendering functions in `ui/tui/widgets.py` accept state dataclasses and width and return
   exact text lines; tests embed expected screen lines and assert equality at 92 columns and fit at
-  80/92/120, plus compact column drops and `--ascii` glyph replacement.
+  80/92/120, plus narrow-width column drops and `--ascii` glyph replacement.
 - The Textual app renders those lines through a single focusable `Canvas` widget using Rich `Text`
   with no-wrap; styling is applied by `style_lines` using the defined palette, disabled by
   `--no-color`. Terminal background stays transparent.

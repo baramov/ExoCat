@@ -13,8 +13,9 @@ and use `uv sync`. Lock files are the single source of versions.
 ## Decision
 
 - Release zip `exocat-<version>.zip` ships sources (`src/exocat/`), `pyproject.toml`, `uv.lock`,
-  `.python-version`, `envs/export-torch2.7.1/`, three launchers, README, LICENSE, NOTICE. Tests,
-  documentation and VCS metadata are not shipped.
+  `.python-version`, `envs/export-torch2.7.1/`, three launchers, README, LICENSE, NOTICE and the
+  empty `vgg/` folder with its placeholder note. Tests, documentation and VCS metadata are not
+  shipped.
 - Launchers (`run-macos.command`, `run-linux.sh`, `run-windows.bat`) perform: root detection,
   platform/arch checks, download official uv binary into `runtime/uv` if missing, `uv python install
   3.13` into `runtime/python`, `uv sync --frozen --no-dev` for main into `runtime/main` and export into

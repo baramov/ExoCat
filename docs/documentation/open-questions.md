@@ -10,10 +10,7 @@ Unresolved technical items that are not fixed by the current contracts.
    Linux/Windows; wheel availability and pinning policy are open.
 3. **Optional CPU-only main environment on Linux.** Not implemented; the main environment installs
    default torch wheels for the platform.
-4. **Perceptual weights path in TUI.** The setup form toggles perceptual loss but has no path field
-   by design (no path fields on the setup screen); the desired UX for entering the VGG16 weights
-   path (for example a palette prompt or prefill-only) is open.
-5. **Torch 2.16 TorchScript public attributes.** In the main environment `torch.jit` lacks public
+4. **Torch 2.16 TorchScript public attributes.** In the main environment `torch.jit` lacks public
    `load`/`script`/`save` attributes; `predict` uses an internal serialization loader fallback.
    Whether this is an upstream packaging change and whether a supported public loader will be
    provided is open.

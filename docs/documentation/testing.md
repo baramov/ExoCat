@@ -25,20 +25,22 @@ uv run pytest -q -m "not slow and not gpu and not model_eval and not nuke"
   spawn failure/crash/stop with fake workers, CLI job preparation and scheduler path selection,
   events/log formatting/roundtrip, shot discovery/move/pairing, EXR read/write/crop, stats/nice
   rounding, augment, cache invalidation, model sizes/wrapper math, losses, metrics, checkpoint
-  roundtrip, auto probe logic, preview/view transform, dist helpers, plain reporter, inspect, TUI
-  mockups (GPU selection, SETUP/RESUME gpu fields, multi-GPU TRAINING without log, 4-GPU scrolled
-  full blocks/idle block, separator lines, GPU scroll window, DONE aggregation), launchers.
+  roundtrip, auto probe logic, preview/view transform, dist helpers, plain reporter, inspect, VGG16
+  weights discovery and fallback, TUI mockups (GPU selection, SETUP/RESUME gpu fields, multi-GPU
+  TRAINING without log, 4-GPU scrolled full blocks/idle block, separator lines, GPU scroll window,
+  DONE aggregation), launchers.
 - `tests/pipeline/`: export in torch 2.7.1 with light check, training loop (checkpoints, last epoch,
-  soft stop, resume, cache, EMA, OOM batch reduction), CLI (doctor, inspect, train, resume, failed
-  dataset summary, JSON mode, `--gpu` acceptance/rejection and resume GPU persistence), predict,
-  verify gates, Textual TUI flows (main menu, dataset pickers including previews, multi-dataset
-  resume, predict/verify shared logs, setup editing with ctrl+d copy and gpu cycling, GPU selection
-  screen/no-choice error, settings persistence and reset, immediate quit, end-to-end training done
-  screen, previews, resume screen including gpu field, soft stop, fake multi-GPU scheduled events
-  with active/queue rendering and DONE status aggregation), DDP
+  soft stop, resume, cache, EMA, OOM batch reduction, missing perceptual weights warning), CLI
+  (doctor, inspect, train, resume, failed dataset summary, JSON mode, `--gpu` acceptance/rejection
+  and resume GPU persistence), predict, verify gates, Textual TUI flows (main menu, dataset pickers
+  including previews, multi-dataset resume, predict/verify shared logs, setup editing with ctrl+d
+  copy and gpu cycling, perceptual loss toggle requiring weights, GPU selection screen/no-choice
+  error, settings persistence and reset, immediate quit, end-to-end training done screen, previews,
+  resume screen including gpu field, soft stop, fake multi-GPU scheduled events with active/queue
+  rendering and DONE status aggregation), DDP
   two-process CPU gloo parity (`slow`), L-model forward (`slow`).
 - `tests_nuke/`: `test_nuke_parity.py` (marker `nuke`) trains a tiny fixture, runs `predict`, invokes
-  `/Applications/Nuke17.0v4/.../Nuke17.0 -t run_inference_parity.py` to create a `.cat` via
+  the installed Nuke 17 executable with `-t run_inference_parity.py` to create a `.cat` via
   `CatFileCreator` and render through `Inference`, then compares output EXR values to `predict` on a
   regular 16x16 test frame and an odd 13x19 frame (CPU fp32, GPU flag, half flag). It is development
   only and not part of CI or the release.

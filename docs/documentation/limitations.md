@@ -61,11 +61,12 @@ also run the model on full frames, so the same memory envelope applies there.
 
 ## Perceptual loss and weights
 
-- VGG16 perceptual loss is off by default and requires a user-supplied weights file path; there is
-  no automatic download. ImageNet training terms are not a permissive license; weights are not in
-  the repository or embedded in `.pt`; the user accepts the terms by downloading.
-- The TUI run setup form exposes the on/off switch but has no weights-path field; the path must come
-  from a pre-filled run record or a CLI command (`--perceptual-weights`).
+- VGG16 perceptual loss is off by default and uses `vgg/vgg16-397923af.pth` in the program folder
+  (or an explicit `--perceptual-weights` path); there is no automatic download. ImageNet training
+  terms are not a permissive license; weights are not in the repository or embedded in `.pt`; the
+  user accepts the terms by downloading.
+- In the TUI the SETUP switch turns on only when the weights file is present; in console mode a
+  missing file prints a warning and training continues without perceptual loss.
 - Perceptual loss uses a fixed differentiable symlog+sRGB view transform for training gradients even
   when previews use OCIO.
 
