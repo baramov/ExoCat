@@ -120,6 +120,30 @@ def test_perceptual_loss_with_injected_features_is_differentiable():
     assert pred.grad is not None and torch.isfinite(pred.grad).all()
 
 
+def test_perceptual_loss_buffers_follow_requested_device():
+    module = losses.PerceptualLoss(
+        weights_path="",
+        device="meta",
+        features=FakeFeatures(),
+    )
+    assert module.mean.device.type == "meta"
+    assert module.std.device.type == "meta"
+
+
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="MPS not available")
+def test_perceptual_loss_runs_on_mps_with_same_device_buffers():
+    module = losses.PerceptualLoss(
+        weights_path="",
+        device="mps",
+        features=FakeFeatures(),
+    )
+    pred = torch.rand(1, 3, 8, 8, device="mps")
+    target = torch.rand(1, 3, 8, 8, device="mps")
+    assert module.mean.device.type == "mps"
+    value = module(pred, target)
+    assert torch.isfinite(value).all()
+
+
 def test_perceptual_loss_pads_or_truncates_colour_channels_to_three():
     module = losses.PerceptualLoss(
         weights_path="",

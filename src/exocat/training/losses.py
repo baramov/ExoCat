@@ -159,7 +159,6 @@ class PerceptualLoss(nn.Module):
     ) -> None:
         super().__init__()
         self.features = features if features is not None else load_vgg16_features(weights_path)
-        self.features = self.features.to(device).eval()
         for parameter in self.features.parameters():
             parameter.requires_grad_(False)
         self.register_buffer(
@@ -168,6 +167,8 @@ class PerceptualLoss(nn.Module):
         self.register_buffer(
             "std", torch.tensor(_IMAGENET_STD, dtype=torch.float32).view(1, 3, 1, 1)
         )
+        self.to(device)
+        self.eval()
 
     @staticmethod
     def _to_three(x: torch.Tensor) -> torch.Tensor:
