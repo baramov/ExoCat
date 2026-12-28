@@ -46,6 +46,7 @@ class AppState:
     gpu_select: w.GpuSelectState | None = None
     resume: w.ResumeState | None = None
     log_screen_state: tuple[str, str, list[Event]] | None = None
+    log_scroll: int = 0
     edit_buffer: str = ""
     last_results: list[loop.TrainResult] = field(default_factory=list)
     last_run_dataset: str = ""

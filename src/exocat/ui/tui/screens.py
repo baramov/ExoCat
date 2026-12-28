@@ -198,7 +198,7 @@ class PreviewsScreen(CanvasScreen):
         if state is None:
             return []
         state.ascii_mode = app.state.ascii_mode
-        return w.render_previews(state, width=width)
+        return w.render_previews(state, width=width, height=height)
 
 
 class LogScreen(CanvasScreen):
@@ -216,10 +216,26 @@ class LogScreen(CanvasScreen):
             log_lines.extend(format_log_lines(event, width=inner))
         if not log_lines:
             log_lines = [f"running {mode.lower()} for {dataset}..."]
-        body = log_lines
-        lines = [_top_border(f"exocat ─ {mode} {g['separator']} {dataset}", width)]
+        body_rows = max(1, height - 2)
+        total = len(log_lines)
+        scroll = 0
+        if total > body_rows:
+            max_scroll = total - body_rows
+            scroll = max(0, min(app.state.log_scroll, max_scroll))
+            app.state.log_scroll = scroll
+            end = total - scroll
+            start = max(0, end - body_rows)
+            body = log_lines[start:end]
+            range_text = w._range_label(start, end, total, app.state.ascii_mode)
+            label = f"exocat ─ {mode} {g['separator']} {dataset} {g['separator']} {range_text}"
+        else:
+            app.state.log_scroll = 0
+            body = log_lines
+            label = f"exocat ─ {mode} {g['separator']} {dataset}"
+        footer_prefix = "╰─ ↑↓ scroll · esc back · q quit "
+        lines = [_top_border(label, width)]
         lines.extend("│ " + w.pad_cell(line, inner) + " │" for line in body)
-        lines.append("╰─ esc back · q quit " + "─" * max(0, width - 22) + "╯")
+        lines.append(footer_prefix + "─" * max(0, width - len(footer_prefix) - 1) + "╯")
         return lines
 
 

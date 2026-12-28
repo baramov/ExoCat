@@ -110,6 +110,7 @@ class KeyActionsMixin:
             (DoneScreen, self._handle_done_key),
             (InspectScreen, self._handle_inspect_key),
             (PreviewsScreen, self._handle_previews_key),
+            (LogScreen, self._handle_log_key),
         )
         for screen_type, handler in handlers:
             if isinstance(screen, screen_type):
@@ -285,6 +286,14 @@ class KeyActionsMixin:
                 )
                 path = Path(folder.strip()) / name
                 self._open_path(path)
+            return True
+        return False
+
+    def _handle_log_key(self, screen: LogScreen, key: str, char: str | None) -> bool:
+        if key in {"up", "down"}:
+            delta = 1 if key == "up" else -1
+            self.state.log_scroll = max(0, self.state.log_scroll + delta)
+            self.refresh_all()
             return True
         return False
 

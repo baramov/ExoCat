@@ -719,6 +719,23 @@ def test_previews_mockup():
     assert any("> epoch_00100.png" in line for line in w.render_previews(state, width=92))
 
 
+def test_previews_scroll_window_fits_height_and_follows_selection():
+    state = make_previews()
+    for index in range(40):
+        state.sheets.append(w.PreviewFile(f"epoch_{index:05d}.png", "input | gt | output"))
+    state.selected = len(state.previews) + len(state.sheets) - 1
+    lines = w.render_previews(state, width=92, height=12)
+    assert len(lines) == 12
+    assert all(cell_width(line) == 92 for line in lines)
+    assert any("▸ epoch_00039.png" in line for line in lines)
+    assert "of 46" in lines[0]
+    state.selected = 0
+    lines = w.render_previews(state, width=92, height=12)
+    assert len(lines) == 12
+    assert any("▸ shot07_test_1050.png" in line for line in lines)
+    assert not any("epoch_00039.png" in line for line in lines)
+
+
 def test_all_screens_fit_widths_80_92_120():
     old = Settings(epochs=500, checkpoint_interval=50, model_size="M", batch_size=8)
     states = [

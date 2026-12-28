@@ -887,6 +887,7 @@ class SessionActionsMixin:
             return
         title = datasets[0] if len(datasets) == 1 else f"{len(datasets)} datasets"
         self.state.log_screen_state = (mode, title, [])
+        self.state.log_scroll = 0
         self.push_canvas(LogScreen())
         threading.Thread(
             target=self._dataset_operation_worker,

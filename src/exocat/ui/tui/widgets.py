@@ -1186,14 +1186,19 @@ def render_error(state: ErrorState, *, width: int = 92) -> list[str]:
     return _boxed(width, label, body, footer_left="esc back · q quit")
 
 
-def render_previews(state: PreviewsState, *, width: int = 92) -> list[str]:
-    inner_width = max(20, width - 4)
-    g = _g(state.ascii_mode)
-    ellipsis = _ellipsis(state.ascii_mode)
+def _preview_body_lines(
+    state: PreviewsState,
+    inner_width: int,
+    g: dict[str, str],
+    ellipsis: str,
+) -> tuple[list[str], int]:
     body: list[str] = []
     index = 0
+    selected_line = 0
     body.extend(_wrap_path_lines(state.preview_folder, inner_width))
     for item in state.previews:
+        if index == state.selected:
+            selected_line = len(body)
         marker = g["selected"] if index == state.selected else " "
         name = fit_middle(item.name, 24, ellipsis=ellipsis)
         desc = fit_tail(item.description, inner_width - 26, ellipsis=ellipsis)
@@ -1202,6 +1207,8 @@ def render_previews(state: PreviewsState, *, width: int = 92) -> list[str]:
     if state.sheets_folder:
         body.extend(_wrap_path_lines(state.sheets_folder, inner_width))
         for item in state.sheets:
+            if index == state.selected:
+                selected_line = len(body)
             marker = g["selected"] if index == state.selected else " "
             name = fit_middle(item.name, 24, ellipsis=ellipsis)
             desc = (
@@ -1211,8 +1218,28 @@ def render_previews(state: PreviewsState, *, width: int = 92) -> list[str]:
             )
             body.append(f"{marker} " + name + desc)
             index += 1
+    return body, selected_line
+
+
+def render_previews(
+    state: PreviewsState, *, width: int = 92, height: int | None = None
+) -> list[str]:
+    inner_width = max(20, width - 4)
+    g = _g(state.ascii_mode)
+    ellipsis = _ellipsis(state.ascii_mode)
+    body, selected_line = _preview_body_lines(state, inner_width, g, ellipsis)
     sep = g["separator"]
     title = f"PREVIEWS {sep} {state.dataset}"
+    if height is not None:
+        body_rows = max(1, height - 2)
+        if len(body) > body_rows:
+            max_start = len(body) - body_rows
+            start = min(max(0, selected_line - body_rows // 2), max_start)
+            visible = body[start : start + body_rows]
+            title += (
+                f" {sep} {_range_label(start, start + len(visible), len(body), state.ascii_mode)}"
+            )
+            body = visible
     return _boxed(
         width,
         f"exocat ─ {title}",

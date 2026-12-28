@@ -290,6 +290,86 @@ def test_tui_previews_menu_picker_lists_reasons_and_opens_selected():
     asyncio.run(scenario())
 
 
+def test_tui_previews_scrolls_to_keep_selection_visible():
+    async def scenario():
+        root = make_workdir()
+        shot01 = create_dataset(root, "shot01")
+        write_prefill_record(shot01, fast_settings(epochs=1))
+        suffix = "20260101_000000"
+        preview_dir = shot01 / "output" / f"previews_{suffix}"
+        sheets_dir = shot01 / "output" / f"contact_sheets_{suffix}"
+        preview_dir.mkdir(parents=True)
+        sheets_dir.mkdir(parents=True)
+        (preview_dir / "shot01_test_1050.png").write_bytes(b"png")
+        for index in range(40):
+            (sheets_dir / f"epoch_{index + 1:05d}.png").write_bytes(b"png")
+        app = ExoCatApp(work_dir=root / "_work")
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await open_menu(app, pilot, 6)
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            assert type(app.screen).__name__ == "PreviewsScreen"
+            lines = app.screen.query_one(Canvas).plain_lines
+            assert len(lines) <= 24
+            assert any("▸ shot01_test_1050.png" in line for line in lines)
+            for _ in range(30):
+                await pilot.press("down")
+            await pilot.pause(0.1)
+            lines = app.screen.query_one(Canvas).plain_lines
+            assert len(lines) <= 24
+            assert any("▸" in line and "epoch_" in line for line in lines)
+            assert "of 43" in lines[0]
+            for _ in range(30):
+                await pilot.press("up")
+            await pilot.pause(0.1)
+            lines = app.screen.query_one(Canvas).plain_lines
+            assert any("▸ shot01_test_1050.png" in line for line in lines)
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
+
+
+def test_tui_log_screen_scrolls_long_output():
+    async def scenario():
+        from exocat.events import WarningEvent
+        from exocat.ui.tui.screens import LogScreen
+
+        root = make_workdir()
+        create_dataset(root, "shot01")
+        app = ExoCatApp(work_dir=root / "_work")
+        events = [
+            WarningEvent(dataset="shot01", message=f"message {index:02d}") for index in range(40)
+        ]
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            app.state.log_screen_state = ("PREDICT", "shot01", events)
+            app.push_canvas(LogScreen())
+            await pilot.pause(0.1)
+            lines = app.screen.query_one(Canvas).plain_lines
+            assert len(lines) <= 24
+            assert "message 39" in "\n".join(lines)
+            assert "↑↓ scroll" in lines[-1]
+            await pilot.press("up")
+            await pilot.pause(0.1)
+            lines = app.screen.query_one(Canvas).plain_lines
+            assert "message 39" not in "\n".join(lines)
+            assert "message 38" in "\n".join(lines)
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
+
+
 def test_tui_multi_resume_picker_params_and_local_worker(monkeypatch):
     async def scenario():
         root = make_workdir()
