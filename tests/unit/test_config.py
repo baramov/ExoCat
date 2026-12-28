@@ -76,7 +76,12 @@ def test_settings_validation_rejects_bad_values():
     with pytest.raises(ConfigError):
         Settings(channel_classes={"A": "unknown"}).validate()
     with pytest.raises(ConfigError):
-        Settings(perceptual_loss=True, perceptual_weights="").validate()
+        Settings(perceptual_weights=123).validate()
+
+
+def test_settings_accepts_perceptual_loss_without_explicit_path():
+    s = Settings(perceptual_loss=True, perceptual_weights="").validate()
+    assert s.perceptual_loss is True
 
 
 def test_settings_accepts_explicit_batch_size():

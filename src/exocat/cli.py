@@ -14,7 +14,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from exocat import __version__, gpu
+from exocat import __version__, gpu, vgg
 from exocat.config import (
     Settings,
     apply_cli_overrides,
@@ -354,6 +354,9 @@ def _prepare_train_jobs(
                 message=exc.message,
             )
             continue
+        settings, perceptual_warning = vgg.apply_perceptual_fallback(settings)
+        if perceptual_warning:
+            reporter(WarningEvent(dataset=name, message=perceptual_warning))
         jobs.append(
             WorkerJob(
                 dataset=name,

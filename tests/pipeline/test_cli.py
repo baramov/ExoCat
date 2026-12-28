@@ -175,13 +175,18 @@ def test_train_cli_empty_dataset_skipped_and_json_lines(tmp_path, monkeypatch, c
     )
 
 
-def test_train_cli_rejects_invalid_settings(tmp_path, monkeypatch, capsys):
+def test_train_cli_warns_and_disables_missing_perceptual_weights(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
-    create_dataset(tmp_path)
-    code = cli.main(["train", "--only", "shot01", "--perceptual-loss"])
+    dataset = create_dataset(tmp_path)
+    code = cli.main([*TRAIN_FLAGS, "--perceptual-loss"])
     out = capsys.readouterr().out
-    assert code == 1
-    assert "perceptual loss needs a weights file path" in out
+    assert code == 0, out
+    assert "perceptual loss disabled" in out
+    assert "vgg16-397923af.pth" in out
+    records = list((dataset / "output").glob("shot01_*.json"))
+    assert len(records) == 1
+    record = RunRecord.load(records[0])
+    assert record.settings.perceptual_loss is False
 
 
 def test_train_cli_rejects_invalid_gpu(tmp_path, monkeypatch, capsys):

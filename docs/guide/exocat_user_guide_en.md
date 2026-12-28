@@ -206,8 +206,8 @@ Command-line flags on `train` override the corresponding parameters of the datas
 | `crop_size` | `--crop-size N` | `256` | Side length of the square training crop. In the TUI it switches in steps: `32, 64, 128, 256, 512, 1024`. |
 | `loss_domain` | `--loss-domain symlog\|linear` | `symlog` | Scale for calculating the loss function and metrics for colour and technical channels. |
 | `symlog_b` | `--symlog-b B` | `0.18` | Transition point of `symlog` logarithmic compression (see below). |
-| `perceptual_loss` | `--perceptual-loss` / `--no-perceptual-loss` | `false` | Use perceptual loss (VGG16) for better texture detail. |
-| `perceptual_weights` | `--perceptual-weights PATH` | empty | Path to a local VGG16 weights file (required when `perceptual_loss` is enabled). |
+| `perceptual_loss` | `--perceptual-loss` / `--no-perceptual-loss` | `false` | Use perceptual loss (VGG16) for better texture detail. The program expects the weights in the `vgg/` folder; if the file is missing, the TUI switch does not turn on, and console mode prints a warning and trains without perceptual loss. |
+| `perceptual_weights` | `--perceptual-weights PATH` | empty | Path to a VGG16 weights file. By default `vgg/vgg16-397923af.pth` in the program folder is used. |
 | `ema` | `--ema` / `--no-ema` | `false` | Exponential moving average (EMA) of weights to smooth training noise. |
 | `resolution_stages` | `--resolution-stages` / `--no-resolution-stages` | `true` | Coarse-to-fine training: 30% of steps at 1/4 resolution, 30% at 1/2 and 40% at full resolution. |
 | `cache` | `--cache` / `--no-cache` | `false` | Cache decoded EXR frames on disk in `_cache/` to speed up repeated reads. |
@@ -369,7 +369,7 @@ Common flags for all commands: `--no-tui`, `--json`, `--no-color`, `--ascii`, `-
 ./run-linux.sh train
 ./run-linux.sh train --only shot01 --epochs 100 --checkpoint-interval 10 --metrics-interval 10 --model-size M --device cuda --gpu 1
 ./run-linux.sh train --only shot01 --loss-domain linear --no-augmentations --no-resolution-stages
-./run-linux.sh train --only shot01 --perceptual-loss --perceptual-weights /path/to/vgg16.pth
+./run-linux.sh train --only shot01 --perceptual-loss
 ./run-linux.sh train --only shot01 --cache --rebuild-cache
 ./run-linux.sh resume shot01 --epochs 800 --checkpoint-interval 50 --gpu 0
 ./run-linux.sh resume --all --epochs 800
@@ -409,7 +409,7 @@ ExoCat trains a U-Net neural network in one of three sizes: `S` (fastest and mos
 
 - The base error is measured by the **L1** metric in the selected scale (`symlog` by default or `linear`).
 - For matte channels (`matte`), linear scale is always used together with an additional mask-shape loss.
-- **Perceptual loss (VGG16):** when enabled, adds a texture similarity estimate (weight `0.1`, applied to colour channels only). VGG16 weights are not downloaded automatically: the path to a pre-downloaded weights file is set with `--perceptual-weights` and saved in the dataset settings; in the TUI the option is only toggled on and off (see section 10 for details). VGG16 weights are not included in the final `.pt`.
+- **Perceptual loss (VGG16):** when enabled, adds a texture similarity estimate (weight `0.1`, applied to colour channels only). Put the downloaded `vgg16-397923af.pth` file into the `vgg/` folder in the program folder (see section 10 for details). VGG16 weights are not included in the final `.pt`.
 - **EMA (Exponential Moving Average):** when enabled, maintains a smoothed copy of the weights (coefficient `0.999`, activated after the first 10% of steps), which is used when exporting the final `.pt` model.
 
 ### 7.3. Quality metrics and previews
@@ -500,7 +500,7 @@ Loads the final `.pt` model of the latest run, processes all test frames `_test_
 | `channel set differs` | All files in one group (`_in_` or `_gt_`) must have the same set of channels in exactly the same order. |
 | `resolution differs` | All training frames within one dataset must have the same width and height. |
 | `... smaller than crop size ...` | Frame dimensions are smaller than the selected `crop_size`. Reduce `crop_size` in settings or use larger frames. |
-| `perceptual loss needs a weights file path` | When `perceptual_loss` is enabled, you must specify the VGG16 weights file path via `--perceptual-weights`. |
+| `perceptual loss disabled: weights not found ...` | `vgg16-397923af.pth` was not found in the `vgg/` folder in the program folder. Put it there to enable perceptual loss; training continues without it. |
 | `out of memory even with batch size 1` | Not enough memory. Reduce `crop_size` (for example, from `512` to `256`) or choose a smaller model size (`S` or `M`). |
 | `GPU N is disabled or unavailable in the global GPU selection` | The GPU is disabled in the `Select GPU` menu or missing. Enable it there or choose `auto` or another enabled GPU in the `gpu` setting. |
 | `verify` fails or runs slowly on resolution tests | Verifying a full 4K frame requires a large amount of memory (see section 10). |
@@ -511,7 +511,7 @@ Loads the final `.pt` model of the latest run, processes all test frames `_test_
 
 ## 10. Limitations and notes
 
-- **Weights for Perceptual Loss:** VGG16 weights are not included in the package and are not downloaded by the program automatically — download them yourself in compliance with the ImageNet licence. In the TUI, perceptual loss can only be toggled on and off; the path to the weights file is set with the `--perceptual-weights PATH` flag when launching `train` and saved for the dataset in `_work/<dataset>/settings.json` in the `perceptual_weights` field. On subsequent runs this path is taken from the dataset's saved settings; if needed, you can specify it manually in this file.
+- **Weights for Perceptual Loss:** VGG16 weights are not included in the package and are not downloaded by the program automatically — download `vgg16-397923af.pth` yourself in compliance with the ImageNet licence and put it into the `vgg/` folder in the program folder (the folder is already included). The file is available to all datasets; in the TUI perceptual loss is toggled with space in SETUP. The switch does not turn on when the file is missing, and console mode prints a warning and trains without perceptual loss. A custom path, if needed, can be set with `--perceptual-weights PATH` or the `perceptual_weights` field in dataset settings.
 - **`resume` limitations:** when resuming training, only the epoch count (`epochs`), checkpoint save interval (`checkpoint_interval`) and GPU (`gpu`) can be changed.
 - **Reproducibility:** bit-exact repeatability of results is guaranteed only when training on CPU. On GPU (`cuda` and `mps`), minor differences between runs are possible due to parallel computation; crop and augmentation selection for each epoch is tied to `seed` and `epoch`.
 - **Compatibility:** macOS (Apple Silicon), Linux and Windows. Exported `.pt` files are verified on torch 2.7.1+.

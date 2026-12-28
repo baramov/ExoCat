@@ -54,6 +54,23 @@ def collect_events():
     return events, events.append
 
 
+def test_train_dataset_disables_missing_perceptual_weights_with_warning(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    root = make_dataset(tmp_path, pairs=1)
+    events, emit = collect_events()
+    result = loop.train_dataset(
+        "shot01", root, fast_settings(epochs=1, perceptual_loss=True), emit=emit
+    )
+    assert result.status == "done", result.message
+    assert result.run_record is not None
+    record = RunRecord.load(result.run_record)
+    assert record.settings.perceptual_loss is False
+    warnings = [event.message for event in events if isinstance(event, WarningEvent)]
+    assert any("perceptual loss disabled" in message for message in warnings)
+    log_text = (root / "output" / f"train_{result.run_suffix}.log").read_text()
+    assert "perceptual loss disabled" in log_text
+
+
 def test_train_dataset_writes_checkpoints_models_metrics_and_log(tmp_path):
     root = make_dataset(tmp_path)
     events, emit = collect_events()

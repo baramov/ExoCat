@@ -86,11 +86,10 @@ class Settings:
             ),
             "channel classes must map channel names to colour, matte or data",
         )
-        if self.perceptual_loss:
-            _check(
-                isinstance(self.perceptual_weights, str) and self.perceptual_weights != "",
-                "perceptual loss needs a weights file path",
-            )
+        _check(
+            isinstance(self.perceptual_weights, str),
+            "perceptual_weights must be a path string",
+        )
         if self.quality_threshold is not None:
             _check(
                 isinstance(self.quality_threshold, (int, float))

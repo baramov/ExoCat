@@ -21,6 +21,7 @@ runtime/
 # Model weights
 *.pt
 *.safetensors
+vgg/*.pth
 
 # Folders
 _*/

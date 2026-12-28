@@ -13,6 +13,7 @@ from typing import Any
 
 from textual import events
 
+from exocat import vgg
 from exocat.config import Settings, parse_gpu, save_dataset_settings
 from exocat.errors import ConfigError
 from exocat.gpu import toggle_gpu_enabled
@@ -462,11 +463,20 @@ class KeyActionsMixin:
         index = choices.index(current_text)
         return parse_gpu(choices[(index + direction) % len(choices)])
 
+    def _toggle_bool_setting(self, settings: Settings, field_name: str) -> Settings:
+        if (
+            field_name == "perceptual_loss"
+            and not settings.perceptual_loss
+            and not vgg.weights_available(settings, self.state.work_dir.parent)
+        ):
+            return settings
+        return replace(settings, **{field_name: not getattr(settings, field_name)})
+
     def _adjust_choice_or_number(
         self, settings: Settings, field_name: str, direction: int
     ) -> Settings:
         if field_name in BOOL_FIELDS:
-            return replace(settings, **{field_name: not getattr(settings, field_name)})
+            return self._toggle_bool_setting(settings, field_name)
         if field_name == "gpu":
             return replace(settings, gpu=self._cycle_gpu_value(settings.gpu, direction))
         if field_name in CHOICE_FIELDS:

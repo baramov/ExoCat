@@ -10,6 +10,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from exocat.errors import ConfigError
+from exocat.vgg import VGG_DIRNAME, VGG_WEIGHTS_FILENAME
 
 L1_WEIGHT = 1.0
 L2_WEIGHT = 0.0
@@ -74,7 +75,10 @@ def load_vgg16_features(weights_path: str) -> nn.Module:
     if not weights_path or not Path(weights_path).is_file():
         raise ConfigError(
             f"VGG16 weights file not found: {weights_path!r}",
-            hint="download VGG16 weights manually and set the path in settings; automatic download is disabled",
+            hint=(
+                f"put {VGG_WEIGHTS_FILENAME} into the {VGG_DIRNAME} folder in the program folder; "
+                "automatic download is disabled"
+            ),
         )
     try:
         import torchvision

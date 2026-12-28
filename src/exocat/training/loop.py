@@ -13,6 +13,7 @@ import torch
 import torch.nn as nn
 
 from exocat import gpu as gpu_config
+from exocat import vgg
 from exocat.config import (
     RunRecord,
     Settings,
@@ -109,7 +110,8 @@ def _build_model_spec(settings: Settings, scan: DatasetScan) -> ModelSpec:
 def _build_criterion(settings: Settings, scan: DatasetScan, device: str) -> LossComputer:
     perceptual = None
     if settings.perceptual_loss:
-        perceptual = PerceptualLoss(settings.perceptual_weights, device)
+        weights_path = vgg.resolve_weights_path(settings)
+        perceptual = PerceptualLoss(str(weights_path), device)
     return LossComputer(
         domain=settings.loss_domain,
         symlog_b=settings.symlog_b,
@@ -313,6 +315,7 @@ def train_dataset(
     stopper = stop_event or threading.Event()
     try:
         settings.validate()
+        settings, perceptual_warning = vgg.apply_perceptual_fallback(settings)
         requested_kind = resolve_device(settings.device)
         _check_gpu_selection(dataset_dir, requested_kind, settings.gpu, physical_gpu)
         ctx = dist.init_distributed(
@@ -404,7 +407,10 @@ def train_dataset(
         except Exception as exc:  # pragma: no cover - unexpected boundary
             wrapped = DatasetError(dataset, f"{type(exc).__name__}: {exc}")
             return _fail_after_record(dataset, record, record_path, wrapped, emitter, ctx)
-        return _run_created_session(session, warnings=scan.warnings, moved=scan.moved_count)
+        warnings = list(scan.warnings)
+        if perceptual_warning:
+            warnings.insert(0, perceptual_warning)
+        return _run_created_session(session, warnings=warnings, moved=scan.moved_count)
     except ExoCatError as exc:
         return _early_failure(dataset, exc, emitter)
     except Exception as exc:  # pragma: no cover - unexpected boundary

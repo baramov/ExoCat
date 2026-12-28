@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from exocat import __version__, gpu
+from exocat import __version__, gpu, vgg
 from exocat.config import (
     Settings,
     load_dataset_settings,
@@ -121,6 +121,7 @@ class SessionActionsMixin:
             settings = newest[0].settings
         else:
             settings = Settings()
+        settings, _ignored = vgg.apply_perceptual_fallback(settings, dataset_dir.parent.parent)
         if status == "empty":
             status_label = "empty"
         elif newest is not None and newest[0].status == "completed":

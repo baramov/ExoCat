@@ -86,12 +86,51 @@ def test_prepare_train_jobs_skips_empty_and_invalid_datasets(tmp_path):
     assert jobs[0].settings is not None
     results, jobs = cli._prepare_train_jobs(
         [empty, shot],
-        {"perceptual_loss": True},
+        {"crop_size": 0},
         reporter,
         rebuild_cache=False,
     )
     assert results["shot01"].status == "failed"
     assert jobs == []
+
+
+def test_prepare_train_jobs_disables_missing_perceptual_weights_with_warning(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    shot = tmp_path / "_work" / "shot01"
+    (shot / "input").mkdir(parents=True)
+    reporter, stream = reporter_buffer()
+    results, jobs = cli._prepare_train_jobs(
+        [shot],
+        {"perceptual_loss": True},
+        reporter,
+        rebuild_cache=False,
+    )
+    assert results == {}
+    assert len(jobs) == 1
+    assert jobs[0].settings is not None
+    assert jobs[0].settings.perceptual_loss is False
+    assert "perceptual loss disabled" in stream.getvalue()
+    assert "vgg16-397923af.pth" in stream.getvalue()
+
+
+def test_prepare_train_jobs_keeps_perceptual_loss_when_vgg_weights_exist(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    shot = tmp_path / "_work" / "shot01"
+    (shot / "input").mkdir(parents=True)
+    (tmp_path / "vgg").mkdir()
+    (tmp_path / "vgg" / "vgg16-397923af.pth").write_bytes(b"")
+    reporter, stream = reporter_buffer()
+    results, jobs = cli._prepare_train_jobs(
+        [shot],
+        {"perceptual_loss": True},
+        reporter,
+        rebuild_cache=False,
+    )
+    assert results == {}
+    assert len(jobs) == 1
+    assert jobs[0].settings is not None
+    assert jobs[0].settings.perceptual_loss is True
+    assert "perceptual loss disabled" not in stream.getvalue()
 
 
 def test_sequential_jobs_clear_pending_after_stop(monkeypatch):

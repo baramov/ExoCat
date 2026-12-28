@@ -470,6 +470,54 @@ def test_tui_predict_and_verify_pickers_share_operation_log(monkeypatch):
     asyncio.run(scenario())
 
 
+def test_tui_perceptual_toggle_requires_vgg_weights():
+    async def scenario():
+        root = make_workdir()
+        create_dataset(root, "shot01")
+        app = ExoCatApp(work_dir=root / "_work")
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await open_menu(app, pilot, 1)
+            await pilot.press("tab", "right", "right")
+            await pilot.pause(0.1)
+            assert app.state.setup_field == 2
+            await pilot.press("space")
+            await pilot.pause(0.1)
+            assert app.state.setup_rows[0].settings.perceptual_loss is False
+            assert app.state.setup_rows[0].settings.perceptual_weights == ""
+            vgg_dir = root / "vgg"
+            vgg_dir.mkdir()
+            (vgg_dir / "vgg16-397923af.pth").write_bytes(b"")
+            await pilot.press("space")
+            await pilot.pause(0.1)
+            assert app.state.setup_rows[0].settings.perceptual_loss is True
+            saved = load_dataset_settings(root / "_work" / "shot01")
+            assert saved is not None and saved.perceptual_loss is True
+            assert saved.perceptual_weights == ""
+            await pilot.press("space")
+            await pilot.pause(0.1)
+            assert app.state.setup_rows[0].settings.perceptual_loss is False
+            await pilot.press("space")
+            await pilot.pause(0.1)
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        (vgg_dir / "vgg16-397923af.pth").unlink()
+        reopened = ExoCatApp(work_dir=root / "_work")
+        async with reopened.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await open_menu(reopened, pilot, 1)
+            assert reopened.state.setup_rows[0].settings.perceptual_loss is False
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert reopened.return_code == 0
+
+    asyncio.run(scenario())
+
+
 def test_tui_setup_edit_copy_and_persistence():
     async def scenario():
         root = make_workdir()
