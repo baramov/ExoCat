@@ -8,17 +8,12 @@ Known limits, v1 non-goals and technical constraints.
 - Custom model knobs (top-level attributes mapped to Nuke/CatFileCreator knobs).
 - Upscaling models.
 - Output clamping of matte channels (a `Clamp` node in Nuke is left to the user).
-- TensorBoard logging; gradient accumulation; a general global configuration file (only the enabled
-  CUDA GPU list lives in `_work/.exocat.json`; per-dataset settings are stored in
-  `_work/<dataset>/settings.json`).
+- TensorBoard logging; gradient accumulation; a general global configuration file (only the enabled CUDA GPU list lives in `_work/.exocat.json`; per-dataset settings are stored in `_work/<dataset>/settings.json`).
 - Tiled EXR writing for previews/cache reads (EXR output is scanline format via OpenImageIO).
 
 ## Full-frame inference memory and time
 
-ExoCat models run the whole frame at once and do not tile internally. Reference measurements use
-the pinned export runtime (torch 2.7.1, `envs/export-torch2.7.1`) on Apple Silicon with 51.5 GB
-unified memory, MPS, batch 1, cin 3, cout 4, fp32 eval and no gradient. Times include MPS
-synchronisation; peak is `torch.mps.driver_allocated_memory` after the forward pass.
+ExoCat models run the whole frame at once and do not tile internally. Reference measurements use the pinned export runtime (torch 2.7.1, `envs/export-torch2.7.1`) on Apple Silicon with 51.5 GB unified memory, MPS, batch 1, cin 3, cout 4, fp32 eval and no gradient. Times include MPS synchronisation; peak is `torch.mps.driver_allocated_memory` after the forward pass.
 
 | Size | Frame | Forward time | Peak MPS memory |
 |---|---|---|---|
@@ -29,64 +24,37 @@ synchronisation; peak is `torch.mps.driver_allocated_memory` after the forward p
 | L | 2048x1080 (2K) | 0.81 s | 9.9 GB |
 | L | 3840x2160 (4K) | 2.37 s | 31.2 GB |
 
-Peak memory is allocator high-water from the MPS driver and can exceed actual physical use; on
-machines with less unified memory or discrete GPUs, 4K frames with M/L models can fail with
-out-of-memory inside Nuke `Inference`. The `verify` size matrix measures the same full-frame cases
-for the model being verified. Test-frame previews generated during training and `exocat predict`
-also run the model on full frames, so the same memory envelope applies there.
+Peak memory is allocator high-water from the MPS driver and can exceed actual physical use; on machines with less unified memory or discrete GPUs, 4K frames with M/L models can fail with out-of-memory inside Nuke `Inference`. The `verify` size matrix measures the same full-frame cases for the model being verified. Test-frame previews generated during training and `exocat predict` also run the model on full frames, so the same memory envelope applies there.
 
 ## Nuke 17.0+ and `CatFileCreator`
 
 - `CatFileCreator` requires a non-empty `modelId`.
-- Python knob names in Nuke 17.0: `CatFileCreator` exposes `torchScriptFile`, `catFile`,
-  `channelsIn`, `channelsOut`, `modelId` and `createCatFile` (creation runs with
-  `nuke.execute(node, FrameRanges([1]))`); `Inference` exposes `modelFile`, `useGPUIfAvailable`,
-  `halfPrecision`, `tileSize` and `gpuName`. `channelsIn`/`channelsOut` on `Inference` are
-  read-only text knobs.
-- Channels present in the input but not listed in `Channels Out` are not passed through by
-  `Inference`; its output channel set is exactly the listed `Channels Out`. If `Channels Out` has
-  fewer entries than the model output channels, creation succeeds and outputs map positionally to
-  the listed channels (extra model outputs are dropped). List one output channel per model output in
-  order.
-- The `Inference` node exposes `tileSize` and `tileOverlap`; ExoCat models do not rely on Nuke
-  tiling and the full-frame memory bounds above apply.
+- Python knob names in Nuke 17.0: `CatFileCreator` exposes `torchScriptFile`, `catFile`, `channelsIn`, `channelsOut`, `modelId` and `createCatFile` (creation runs with `nuke.execute(node, FrameRanges([1]))`); `Inference` exposes `modelFile`, `useGPUIfAvailable`, `halfPrecision`, `tileSize` and `gpuName`. `channelsIn`/`channelsOut` on `Inference` are read-only text knobs.
+- Channels present in the input but not listed in `Channels Out` are not passed through by `Inference`; its output channel set is exactly the listed `Channels Out`. If `Channels Out` has fewer entries than the model output channels, creation succeeds and outputs map positionally to the listed channels (extra model outputs are dropped). List one output channel per model output in order.
+- The `Inference` node exposes `tileSize` and `tileOverlap`; ExoCat models do not rely on Nuke tiling and the full-frame memory bounds above apply.
 
 ## Platform compatibility
 
-- macOS: Apple Silicon only. Intel macOS is not supported because torch publishes no wheel for the
-  pinned versions; the macOS launcher stops with a clear message on Intel.
+- macOS: Apple Silicon only. Intel macOS is not supported because torch publishes no wheel for the pinned versions; the macOS launcher stops with a clear message on Intel.
 - Linux x86_64/aarch64 and Windows amd64/arm64 are supported by the provided launchers.
-- Exported `.pt` files target torch 2.7.1 and load in newer runtimes, not older ones. Nuke versions
-  older than 17.0 are not supported.
+- Exported `.pt` files target torch 2.7.1 and load in newer runtimes, not older ones. Nuke versions older than 17.0 are not supported.
 
 ## Perceptual loss and weights
 
-- VGG16 perceptual loss is off by default and uses `vgg/vgg16-397923af.pth` in the program folder
-  (or an explicit `--perceptual-weights` path); there is no automatic download. ImageNet training
-  terms are not a permissive license; weights are not in the repository or embedded in `.pt`; the
-  user accepts the terms by downloading.
-- In the TUI the SETUP switch turns on only when the weights file is present; in console mode a
-  missing file prints a warning and training continues without perceptual loss.
-- Perceptual loss uses a fixed differentiable symlog+sRGB view transform for training gradients even
-  when previews use OCIO.
+- VGG16 perceptual loss is off by default and uses `vgg/vgg16-397923af.pth` in the program folder (or an explicit `--perceptual-weights` path); there is no automatic download. ImageNet training terms are not a permissive license; weights are not in the repository or embedded in `.pt`; the user accepts the terms by downloading.
+- In the TUI the SETUP switch turns on only when the weights file is present; in command-line mode a missing file prints a warning and training continues without perceptual loss.
+- Perceptual loss uses a fixed differentiable symlog+sRGB view transform for training gradients even when previews use OCIO.
 
 ## Data and training limits
 
 - Datasets must fit the crop size; frames smaller than the crop are rejected rather than padded.
 - Result quality is not automatically gated: `quality_threshold` only warns.
-- Resume allows only epochs, checkpoint interval and GPU changes; changing batch/model/crop/seed
-  requires a new run. Changing dataset channels invalidates resume.
-- Byte-level reproducibility is promised on CPU only; GPU/MPS training is deterministic per seed
-  setup but not guaranteed bit-exact. Checkpoint state does not store RNG state; per-epoch plans are
-  derived from seed+epoch so crops/augmentation for an epoch are reproducible, but optimizer
-  stochasticity beyond that is not promised.
-- Cache stores full decoded frames as float32; disk requirement is estimated from headers and shown
-  before building.
-- `predict` scans the dataset (computing norms for validation) before running the model, so on very
-  large datasets it decodes frames during scan.
+- Resume allows only epochs, checkpoint interval and GPU changes; changing batch/model/crop/seed requires a new run. Changing dataset channels invalidates resume.
+- Byte-level reproducibility is promised on CPU only; GPU/MPS training is deterministic per seed setup but not guaranteed bit-exact. Checkpoint state does not store RNG state; per-epoch plans are derived from seed+epoch so crops/augmentation for an epoch are reproducible, but optimizer stochasticity beyond that is not promised.
+- Cache stores full decoded frames as float32; disk requirement is estimated from headers and shown before building.
+- `predict` scans the dataset (computing norms for validation) before running the model, so on very large datasets it decodes frames during scan.
 - Normalisation percentiles use deterministic subsampling above 1,000,000 samples per channel.
 
 ## Runtime and export
 
-- TorchScript scripting, saving and export verification run under torch 2.7.1 in the isolated
-  export environment; training and `predict` use the main environment.
+- TorchScript scripting, saving and export verification run under torch 2.7.1 in the isolated export environment; training and `predict` use the main environment.

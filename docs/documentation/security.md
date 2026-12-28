@@ -16,23 +16,17 @@
 
 - EXR files are read as data through OpenImageIO wrappers; colour conversions are not applied.
 - Test frames are validated for required input channels; extra channels ignored.
-- Paths displayed in previews/done screens are dataset-relative where possible; no path CLI arguments
-  are accepted, so `_work` is the only dataset root.
-- `.plt`/cache files are written inside `_work/<dataset>/_cache/`; temp verification crops use
-  `_temporary/` created in the tool root and are removed after verification.
+- Paths displayed in previews/done screens are dataset-relative where possible; no path CLI arguments are accepted, so `_work` is the only dataset root.
+- `.plt`/cache files are written inside `_work/<dataset>/_cache/`; temp verification crops use `_temporary/` created in the tool root and are removed after verification.
 
 ## Licensing and redistribution
 
 - Project license: Apache-2.0 ([LICENSE](../../LICENSE)); see [NOTICE](../../NOTICE).
-- All dependencies use permissive licenses compatible with Apache-2.0 and are installed by uv from
-  their original indexes; none are redistributed in the release zip.
-- VGG16 weights are ImageNet-trained; policy is off by default, user downloads them, not shipped,
-  terms noted in NOTICE and [limitations.md](limitations.md).
+- All dependencies use permissive licenses compatible with Apache-2.0 and are installed by uv from their original indexes; none are redistributed in the release zip.
+- VGG16 weights are ImageNet-trained; policy is off by default, user downloads them, not shipped, terms noted in NOTICE and [limitations.md](limitations.md).
 - The logo is original ASCII art; no third-party documentation text is included.
 
 ## Known risks
 
-- A TorchScript `.pt` loaded from an untrusted source can execute operations; only load models
-  produced by a trusted ExoCat/uv pipeline. No hash sidecar is shipped because only the `.pt` is the
-  deliverable by design; users should treat it like code.
+- A TorchScript `.pt` loaded from an untrusted source can execute operations; only load models produced by a trusted ExoCat/uv pipeline. No hash sidecar is shipped because only the `.pt` is the deliverable by design; users should treat it like code.
 - Large full-frame inference can exhaust memory (measured in [limitations.md](limitations.md)).

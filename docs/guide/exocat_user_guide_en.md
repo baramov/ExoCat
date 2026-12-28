@@ -15,9 +15,9 @@ ExoCat is a standalone console application for training a U-Net neural network o
 
 ## 1. Installation and first launch
 
-### 1.1. Unpacking
+### 1.1. Extracting
 
-Unpack the `exocat-1.0.0.zip` archive into any convenient folder. The archive root contains launchers for macOS, Linux and Windows, as well as `README.md`, `LICENSE` and `NOTICE`.
+Extract the `exocat-1.0.0.zip` archive into any convenient folder. The archive root contains launchers for macOS, Linux and Windows, as well as `README.md`, `LICENSE`, `NOTICE` and the user guides in `docs/guide/`.
 
 ### 1.2. Launch
 
@@ -27,7 +27,7 @@ Choose the launcher for your operating system:
 - **Linux:** `run-linux.sh`
 - **Windows:** `run-windows.bat`
 
-Internet access is required on the first launch. The launcher downloads and installs Python and dependencies into the `runtime/` folder inside the unpacked directory and creates the `_work/` folder. Subsequent launches do not require internet and are faster (the program only checks the installed environments).
+Internet access is required on the first launch. The launcher downloads and installs Python and dependencies into the `runtime/` folder inside the extracted directory and creates the `_work/` folder. Subsequent launches do not require internet and are faster (the program only checks the installed environments).
 
 After dependencies are installed, the launcher opens the interactive user interface (**TUI**) in a terminal window.
 
@@ -77,7 +77,7 @@ macOS may block the first launch of `run-macos.command` or report that you do no
 
 ### 1.5. Updating
 
-To update ExoCat to a new version, unpack the new archive over the current program folder, replacing files.
+To update ExoCat to a new version, extract the new archive over the current program folder, replacing files.
 
 - All your datasets, settings and finished models in `_work/` remain untouched.
 - The previously downloaded Python and libraries in `runtime/` are also preserved — on the next launch the launcher itself updates only the changed components.
@@ -206,7 +206,7 @@ Command-line flags on `train` override the corresponding parameters of the datas
 | `crop_size` | `--crop-size N` | `256` | Side length of the square training crop. In the TUI it switches in steps: `32, 64, 128, 256, 512, 1024`. |
 | `loss_domain` | `--loss-domain symlog\|linear` | `symlog` | Scale for calculating the loss function and metrics for colour and technical channels. |
 | `symlog_b` | `--symlog-b B` | `0.18` | Transition point of `symlog` logarithmic compression (see below). |
-| `perceptual_loss` | `--perceptual-loss` / `--no-perceptual-loss` | `false` | Use perceptual loss (VGG16) for better texture detail. The program expects the weights in the `vgg/` folder; if the file is missing, the TUI switch does not turn on, and console mode prints a warning and trains without perceptual loss. |
+| `perceptual_loss` | `--perceptual-loss` / `--no-perceptual-loss` | `false` | Use perceptual loss (VGG16) for better texture detail. The program expects the weights in the `vgg/` folder; if the file is missing, the TUI switch does not turn on, and command-line mode prints a warning and trains without perceptual loss. |
 | `perceptual_weights` | `--perceptual-weights PATH` | empty | Path to a VGG16 weights file. By default `vgg/vgg16-397923af.pth` in the program folder is used. |
 | `ema` | `--ema` / `--no-ema` | `false` | Exponential moving average (EMA) of weights to smooth training noise. |
 | `resolution_stages` | `--resolution-stages` / `--no-resolution-stages` | `true` | Coarse-to-fine training: 30% of steps at 1/4 resolution, 30% at 1/2 and 40% at full resolution. |
@@ -311,7 +311,7 @@ Opened via the main-menu `Inspect` item. Shows a summary of all folders in `_wor
 
 - `↑` / `↓` — scroll the table (when there are more than 6 datasets).
 - `Esc` — return to the main screen.
-- The full channel list, brightness ranges and normalisation coefficients without shortening are shown by the console command `inspect`. Run it in a separate terminal window through the launcher for your OS, for example `./run-macos.command inspect`.
+- The full channel list, brightness ranges and normalisation coefficients without shortening are shown by the `inspect` command. Run it in a separate terminal window through the launcher for your OS, for example `./run-macos.command inspect`.
 
 ### 5.8. TRAINING screen (training progress)
 
@@ -388,7 +388,7 @@ The `resume` command accepts only `--epochs`, `--checkpoint-interval`, `--gpu au
 
 ### 6.3. Text and JSON output
 
-- In normal mode with `--no-tui` (or without an interactive terminal), structured log lines with time and event tag are printed to the console.
+- In normal mode with `--no-tui` (or without an interactive terminal), structured log lines with time and event tag are printed to the terminal.
 - The `--json` flag switches output to machine-readable format (one JSON object per line for each event and epoch progress), for example for integration with render farm managers.
 
 ---
@@ -505,13 +505,13 @@ Loads the final `.pt` model of the latest run, processes all test frames `_test_
 | `GPU N is disabled or unavailable in the global GPU selection` | The GPU is disabled in the `Select GPU` menu or missing. Enable it there or choose `auto` or another enabled GPU in the `gpu` setting. |
 | `verify` fails or runs slowly on resolution tests | Verifying a full 4K frame requires a large amount of memory (see section 10). |
 | Model export error | Launch the launcher with `--setup` and check status with the `doctor` command via the launcher. |
-| The program takes a long time on `inspect` with a large dataset | When scanning, ExoCat reads EXR frames to calculate normalisation statistics. Wait for completion or run `inspect` via the launcher in the console to monitor progress. |
+| The program takes a long time on `inspect` with a large dataset | When scanning, ExoCat reads EXR frames to calculate normalisation statistics. Wait for completion or run `inspect` via the launcher from the command line to monitor progress. |
 
 ---
 
 ## 10. Limitations and notes
 
-- **Weights for Perceptual Loss:** VGG16 weights are not included in the package and are not downloaded by the program automatically — download `vgg16-397923af.pth` yourself in compliance with the ImageNet licence and put it into the `vgg/` folder in the program folder (the folder is already included). The file is available to all datasets; in the TUI perceptual loss is toggled with space in SETUP. The switch does not turn on when the file is missing, and console mode prints a warning and trains without perceptual loss. A custom path, if needed, can be set with `--perceptual-weights PATH` or the `perceptual_weights` field in dataset settings.
+- **Weights for Perceptual Loss:** VGG16 weights are not included in the package and are not downloaded by the program automatically — download `vgg16-397923af.pth` yourself in compliance with the ImageNet licence and put it into the `vgg/` folder in the program folder (the folder is already included). The file is available to all datasets; in the TUI perceptual loss is toggled with space in SETUP. The switch does not turn on when the file is missing, and command-line mode prints a warning and trains without perceptual loss. A custom path, if needed, can be set with `--perceptual-weights PATH` or the `perceptual_weights` field in dataset settings.
 - **`resume` limitations:** when resuming training, only the epoch count (`epochs`), checkpoint save interval (`checkpoint_interval`) and GPU (`gpu`) can be changed.
 - **Reproducibility:** bit-exact repeatability of results is guaranteed only when training on CPU. On GPU (`cuda` and `mps`), minor differences between runs are possible due to parallel computation; crop and augmentation selection for each epoch is tied to `seed` and `epoch`.
-- **Compatibility:** macOS (Apple Silicon), Linux and Windows. Exported `.pt` files are verified on torch 2.7.1+.
+- **Compatibility:** macOS (Apple Silicon), Linux and Windows. Exported `.pt` files are verified on PyTorch 2.7.1+.

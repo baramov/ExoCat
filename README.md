@@ -7,40 +7,33 @@
   ╚══════╝╚═╝  ╚═╝ ╚═════╝  ╚═════╝╚═╝  ╚═╝   ╚═╝
 ```
 
-ExoCat is a standalone console application for training a U-Net neural network on pairs of EXR frames
-and exporting the finished model in TorchScript format (`.pt`), compatible with the `CatFileCreator`
-node in Nuke 17.0+ (libtorch 2.7.1+).
+ExoCat is a standalone console application for training a U-Net neural network on pairs of EXR frames and exporting the finished model in TorchScript format (`.pt`), compatible with the `CatFileCreator` node in Nuke 17.0+ (libtorch 2.7.1+).
 
 ---
 
 ## Core Features
 
-* **Scene-linear EXR pipeline:** half or float ACEScg frames are read and written without colour
-  conversion or hard clipping (clamping).
-* **Automatic training setup:** model size and batch size are selected for available memory,
-  resolution stages speed up convergence, and OOM recovery adjusts the batch automatically.
-* **Resilient training:** checkpoints, resume, optional EMA and VGG16 perceptual loss, plus an
-  optional decoded-frame cache.
-* **Multi-GPU training:** one model per CUDA GPU with a FIFO queue; single GPU, CPU and MPS hosts
-  train datasets sequentially.
-* **Verified export:** a TorchScript `.pt` model with built-in normalisation, verified automatically
-  before saving.
-* **Terminal-first workflow:** keyboard-driven TUI plus plain log and JSON output for scripts and
-  render farms.
-* **Self-contained launchers:** everything installs into the unpacked folder under `runtime/`.
+- **Scene-linear EXR pipeline:** half or float ACEScg frames are read and written without color conversion or clamping.
+- **Automatic training setup:** model size and batch size are selected for available memory, resolution stages speed up convergence, and OOM recovery adjusts the batch automatically.
+- **Resilient training:** checkpoints, resume, optional EMA and VGG16 perceptual loss, and a decoded-frame cache.
+- **Multi-GPU training:** one model per CUDA GPU with a FIFO queue; single GPU, CPU and MPS hosts train datasets sequentially.
+- **Verified export:** a TorchScript model with built-in normalization, verified automatically before saving.
+- **Terminal workflow:** keyboard-driven TUI, plus plain log and JSON output for scripts and render farms.
+- **Self-contained launchers:** the environment installs only into the extracted folder without cluttering the system.
 
 ---
 
 ## Installation
 
-Download `exocat-1.0.0.zip` and unpack it anywhere. Run the launcher for your operating system:
+1. Download the latest version from the Releases page and extract it anywhere. 
 
-* macOS (Apple Silicon): `run-macos.command`
-* Linux: `run-linux.sh`
-* Windows: `run-windows.bat`
+2. Run the launcher for your operating system:
 
-The first launch needs internet: it installs Python and dependencies into `runtime/` and creates
-`_work/`. Later launches check the environment and start in about a second.
+    - macOS: `run-macos.command` (Apple Silicon only)
+    - Linux: `run-linux.sh`
+    - Windows: `run-windows.bat`
+
+The first launch requires an internet connection: it installs Python and dependencies into `runtime/` and creates the `_work/` folder. Subsequent launches only verify the environment and start much faster.
 
 On macOS, if Gatekeeper blocks the launcher, right-click `run-macos.command` and choose **Open**.
 
@@ -48,27 +41,26 @@ On macOS, if Gatekeeper blocks the launcher, right-click `run-macos.command` and
 
 ## Quick Start
 
-1. Put paired EXR frames into a folder `_work/<dataset>/`: `<prefix>_in_<frame>.exr` for inputs and
-   `<prefix>_gt_<frame>.exr` for reference frames (optional `<prefix>_test_<frame>.exr` for previews).
-2. Run the launcher without arguments.
+1. Place paired EXR frames into `_work/<dataset>/`: `<prefix>_in_<frame>.exr` for inputs and `<prefix>_gt_<frame>.exr` for ground truth (and optionally `<prefix>_test_<frame>.exr` for previews).
+2. Run the launcher.
 3. In the main menu choose **Train**, adjust settings if needed and press `Enter`.
-4. When training finishes, the trained model and previews are saved under `_work/<dataset>/output/`.
+4. Once training finishes, the trained model and previews are saved in `_work/<dataset>/output/`.
 
-ExoCat can also be run from the console through the launcher; see the user guide for commands.
+ExoCat can also be run from the command line via the launcher; see the user guide for available commands.
 
 ---
 
 ## Compatibility
 
-macOS (Apple Silicon), Linux and Windows.
-Exported `.pt` files are verified under torch 2.7.1+.
+- macOS (Apple Silicon), Linux and Windows.
+- Exported `.pt` files are verified under PyTorch 2.7.1+.
 
 ---
 
 ## Documentation
 
-The full documentation lives in the repository under `docs/`:
+Full documentation is available in the repository under `docs/`:
 
-* English user guide: `docs/guide/exocat_user_guide_en.md`
-* Russian user guide: `docs/guide/exocat_user_guide_ru.md`
-* Technical documentation: `docs/documentation/README.md`
+- English user guide: `docs/guide/exocat_user_guide_en.md`
+- Russian user guide: `docs/guide/exocat_user_guide_ru.md`
+- Technical documentation: `docs/documentation/README.md`

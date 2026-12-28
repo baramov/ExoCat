@@ -1,13 +1,10 @@
 # Interfaces
 
-This document is the contract reference for the CLI, settings/flags, event stream, TUI commands and
-the exported model. ExoCat is standalone and does not import or require Nuke; the `.pt` contract is a
-generic TorchScript single-input/single-output model compatible with `CatFileCreator` in Nuke 17.
+This document is the contract reference for the CLI, settings/flags, event stream, TUI commands and the exported model. ExoCat is standalone and does not import or require Nuke; the `.pt` contract is a generic TorchScript single-input/single-output model compatible with `CatFileCreator` in Nuke 17.
 
 ## Command line
 
-Entry point: `exocat = exocat.cli:main` ([`cli.py`](../../src/exocat/cli.py)). No command takes a
-dataset path; all datasets are resolved under `_work/` in the current working directory.
+Entry point: `exocat = exocat.cli:main` ([`cli.py`](../../src/exocat/cli.py)). No command takes a dataset path; all datasets are resolved under `_work/` in the current working directory.
 
 | Command | Purpose | Exit code |
 |---|---|---|
@@ -21,52 +18,30 @@ dataset path; all datasets are resolved under `_work/` in the current working di
 | `exocat predict <dataset>` | Run the final model of the newest run on test frames (or input frames if no tests) and write EXR results. | 0 / 1 |
 | `exocat verify <dataset>` | Run all export gates on the final model of the newest run. | 0 / 1 |
 
-Global flags (accepted before or after the subcommand): `--no-tui`, `--json`, `--no-color`,
-`--ascii`; `--version` prints `exocat <version>`.
+Global flags (accepted before or after the subcommand): `--no-tui`, `--json`, `--no-color`, `--ascii`; `--version` prints `exocat <version>`.
 
-`--json` writes one JSON object per event line (including progress events). Without a TTY the plain
-reporter is used. `--no-color` disables ANSI colouring.
+`--json` writes one JSON object per event line (including progress events). Without a TTY the plain reporter is used. `--no-color` disables ANSI colouring.
 
 ### Training flags
 
-All setting fields in [data-model.md](data-model.md#settings) have matching flags on `train`:
-`--epochs`, `--checkpoint-interval`, `--metrics-interval`, `--model-size`, `--batch-size`, `--crop-size`, `--loss-domain`,
-`--symlog-b`, `--perceptual-loss/--no-perceptual-loss`, `--perceptual-weights`, `--ema/--no-ema`,
-`--resolution-stages/--no-resolution-stages`, `--cache/--no-cache`,
-`--augmentations/--no-augmentations`, `--seed`, `--device`, `--gpu auto|N`, `--quality-threshold`,
-`--residual/--no-residual`, and repeatable `--channel-class NAME=CLASS`. Also `--only DATASET` and
-`--rebuild-cache`.
+All setting fields in [data-model.md](data-model.md#settings) have matching flags on `train`: `--epochs`, `--checkpoint-interval`, `--metrics-interval`, `--model-size`, `--batch-size`, `--crop-size`, `--loss-domain`, `--symlog-b`, `--perceptual-loss/--no-perceptual-loss`, `--perceptual-weights`, `--ema/--no-ema`, `--resolution-stages/--no-resolution-stages`, `--cache/--no-cache`, `--augmentations/--no-augmentations`, `--seed`, `--device`, `--gpu auto|N`, `--quality-threshold`, `--residual/--no-residual`, and repeatable `--channel-class NAME=CLASS`. Also `--only DATASET` and `--rebuild-cache`.
 
-`--perceptual-loss` uses `vgg/vgg16-397923af.pth` in the program folder when `--perceptual-weights`
-is not set; if the weights file is missing, a warning is printed and the dataset trains without
-perceptual loss. Base settings for each dataset are taken from `_work/<dataset>/settings.json` if it exists, otherwise
-from its newest run record if one exists, otherwise from `Settings()` defaults; explicit CLI flags
-override the corresponding fields for every dataset trained by the command. Training writes the
-requested settings to `settings.json` (and resume updates `epochs`/`checkpoint_interval`/`gpu`
-there). `resume` accepts only `--epochs`, `--checkpoint-interval`, `--gpu auto|N`, `--rebuild-cache`,
-`--all`; any other setting is locked by the run record. Without flags `resume --all` uses each
-dataset's run-record epochs (bumped past the checkpoint epoch), interval and GPU; explicit flags
-apply to every selected dataset and use the multi-GPU queue when available. `gpu` is accepted and
-ignored when the effective device is CPU or MPS.
+`--perceptual-loss` uses `vgg/vgg16-397923af.pth` in the program folder when `--perceptual-weights` is not set; if the weights file is missing, a warning is printed and the dataset trains without perceptual loss. Base settings for each dataset are taken from `_work/<dataset>/settings.json` if it exists, otherwise from its newest run record if one exists, otherwise from `Settings()` defaults; explicit CLI flags override the corresponding fields for every dataset trained by the command. Training writes the requested settings to `settings.json` (and resume updates `epochs`/`checkpoint_interval`/`gpu` there). `resume` accepts only `--epochs`, `--checkpoint-interval`, `--gpu auto|N`, `--rebuild-cache`, `--all`; any other setting is locked by the run record. Without flags `resume --all` uses each dataset's run-record epochs (bumped past the checkpoint epoch), interval and GPU; explicit flags apply to every selected dataset and use the multi-GPU queue when available. `gpu` is accepted and ignored when the effective device is CPU or MPS.
 
 ### Exit codes and signals
 
 - `0`: success.
 - `1`: configuration/data/export/verification failure, including any failed dataset in a multi-run.
-- `130`: soft stop requested by the first `Ctrl+C` (checkpoint and `.pt` are saved). A second
-  `Ctrl+C` exits immediately with 130.
+- `130`: soft stop requested by the first `Ctrl+C` (checkpoint and `.pt` are saved). A second `Ctrl+C` exits immediately with 130.
 - Argparse usage errors exit with 2.
 
 ### Plain output
 
-`PlainReporter` ([`ui/plain.py`](../../src/exocat/ui/plain.py)) prints events with fixed columns (see
-[data-model.md](data-model.md#events)). Progress events are suppressed in plain text and included in
-JSON mode. `--color` is used only when stdout is a TTY and `--no-color` is absent.
+`PlainReporter` ([`ui/plain.py`](../../src/exocat/ui/plain.py)) prints events with fixed columns (see [data-model.md](data-model.md#events)). Progress events are suppressed in plain text and included in JSON mode. `--color` is used only when stdout is a TTY and `--no-color` is absent.
 
 ## Event stream
 
-All events live in [`events.py`](../../src/exocat/events.py). Core functions accept an `emit(event)`
-callback; the plain reporter and TUI subscribe to it. Main event types:
+All events live in [`events.py`](../../src/exocat/events.py). Core functions accept an `emit(event)` callback; the plain reporter and TUI subscribe to it. Main event types:
 
 | Type | Tag | Key fields |
 |---|---|---|
@@ -85,76 +60,33 @@ callback; the plain reporter and TUI subscribe to it. Main event types:
 | `run_finished` | `done` | `dataset`, `status`, `reason`, `final_model`, `epochs_completed`, `elapsed`, `psnr`, `baseline_psnr`, `delta`, optional `gpu` |
 | `log` | arbitrary | free-form `message` |
 
-`format_log_lines(event, width=...)` returns the physical log lines; the TUI passes the pane width,
-the plain reporter passes terminal width, and the training log file uses width 88.
+`format_log_lines(event, width=...)` returns the physical log lines; the TUI passes the pane width, the plain reporter passes terminal width, and the training log file uses width 88.
 
 ## TUI interface
 
-Implemented in [`ui/tui/app.py`](../../src/exocat/ui/tui/app.py) with pure renderers in
-[`ui/tui/widgets.py`](../../src/exocat/ui/tui/widgets.py); layouts are verified at fixed column widths.
+Implemented in [`ui/tui/app.py`](../../src/exocat/ui/tui/app.py) with pure renderers in [`ui/tui/widgets.py`](../../src/exocat/ui/tui/widgets.py); layouts are verified at fixed column widths.
 
-- **Layout:** start screen with logo, interactive menu and idle line; run setup; dataset picker;
-  resume form; GPU selection screen; inspect table; training
-  dashboard with per-GPU progress blocks on the left and active/queue dataset panel on the right (no
-  log pane, footer retained); done table; error box; previews list; verify/predict log screen.
-- **Width:** full layout is designed at 92 columns; narrower terminals drop table columns in order
-  `SIZE`, `TEST`, `MODEL`, `DTYPE`; every screen fits 80, 92 and 120 columns without overflow.
-- **Keys:** the main screen is a menu (`Inspect`, `Train`, `Resume`, `Predict`, `Verify`, `Select
-  GPU`, `Previews`, `Quit`) driven by `↑↓` and `enter`; the active item uses `▸` and an accent label.
-  `tab` moves between panels/form, `ctrl+d` copies the selected dataset settings to
-  all datasets, `ctrl+r` resets the selected setup dataset settings to defaults and opens resume on
-  the done screen, `↑↓` navigate lists or scroll GPU progress blocks on TRAINING, `enter`
-  confirms/starts, `esc` cancels/backs, `q` quits immediately. In dataset pickers `space` toggles one
-  available row and `ctrl+a` selects/deselects all available rows; previews uses the same picker in
-  single-selection mode. The footer of every screen lists all controls available on that screen.
-  `Ctrl+C` during training is the only soft-stop key (without exiting) and is ignored outside
-  training.
-- **GPU selection screen:** lists CUDA GPU index, name and memory with enabled/disabled state;
-  `↑↓` select, `space` toggles (the last enabled GPU stays enabled), `enter`/`esc` save the enabled
-  list to `_work/.exocat.json` and return.
-- **Run setup form fields (in navigation order):** `epochs`, `model size`, `perceptual loss`,
-  `checkpoint every`, `batch size`, `EMA`, `crop size`, `loss domain`, `resolution stages`, `seed`,
-  `symlog b`, `cache`, `augmentations`, `device`, `gpu`. `↑↓` always select a dataset (also while the
-  form is focused); `tab` moves between the list and the form; in the form `←→` select a field and
-  `space`/`+`/`-` cycle, toggle or step the value; digits edit numeric values and `.` is accepted for `symlog b`; `crop size` steps through `32, 64, 128, 256, 512, 1024`; `gpu` cycles through
-  `auto` and detected CUDA GPU indices (or only `auto` on machines without CUDA); `ctrl+d` copies
-  selected settings to all rows; `ctrl+r` resets the selected row to defaults; settings are saved to
-  `_work/<dataset>/settings.json` immediately on each change, so they persist across restarts (rows
-  differing from defaults show `*`); settings are locked while a run is active.
-- **Dataset picker:** shared by `Resume`, `Predict`, `Verify` and `Previews`. For the first three
-  `↑↓` moves, `space` toggles an available row, `ctrl+a` toggles all available rows, `enter`
-  continues, `esc` goes back; unavailable datasets stay visible with a reason (`no run record`, `no
-  checkpoint`, `no final model`). Previews is single-selection (`↑↓` moves, `enter` opens the
-  highlighted available dataset, `esc` back) with reason `no previews`.
-- **Resume form:** only `epochs`, `checkpoint interval` and `gpu` are editable; all other settings
-  are shown as locked from the run record. `↑↓` switches fields; `←→` changes epochs/interval or
-  cycles GPU choices; digits edit epochs/interval. With multiple selected datasets, unedited fields
-  keep each run record's own values (`from run record`); editing a field applies that value to all
-  selected datasets.
-- **Predict/Verify logs:** all selected datasets run sequentially into one shared `LogScreen` with
-  dataset-prefixed events.
-- **CLI resume:** `exocat resume <dataset>` resumes one run; `exocat resume --all` discovers every
-  dataset with a run record and checkpoint, uses each record's defaults, applies common
-  `--epochs`/`--checkpoint-interval`/`--gpu` overrides, and uses the multi-GPU scheduler when
-  available. Datasets without a run record or checkpoint are reported as skipped.
+- **Layout:** start screen with logo, interactive menu and idle line; run setup; dataset picker; resume form; GPU selection screen; inspect table; training dashboard with per-GPU progress blocks on the left and active/queue dataset panel on the right (no log pane, footer retained); done table; error box; previews list; verify/predict log screen.
+- **Width:** full layout is designed at 92 columns; narrower terminals drop table columns in order `SIZE`, `TEST`, `MODEL`, `DTYPE`; every screen fits 80, 92 and 120 columns without overflow.
+- **Keys:** the main screen is a menu (`Inspect`, `Train`, `Resume`, `Predict`, `Verify`, `Select GPU`, `Previews`, `Quit`) driven by `↑↓` and `enter`; the active item uses `▸` and an accent label. `tab` moves between panels/form, `ctrl+d` copies the selected dataset settings to all datasets, `ctrl+r` resets the selected setup dataset settings to defaults and opens resume on the done screen, `↑↓` navigate lists or scroll GPU progress blocks on TRAINING, `enter` confirms/starts, `esc` cancels/backs, `q` quits immediately. In dataset pickers `space` toggles one available row and `ctrl+a` selects/deselects all available rows; previews uses the same picker in single-selection mode. The footer of every screen lists all controls available on that screen. `Ctrl+C` during training is the only soft-stop key (without exiting) and is ignored outside training.
+- **GPU selection screen:** lists CUDA GPU index, name and memory with enabled/disabled state; `↑↓` select, `space` toggles (the last enabled GPU stays enabled), `enter`/`esc` save the enabled list to `_work/.exocat.json` and return.
+- **Run setup form fields (in navigation order):** `epochs`, `model size`, `perceptual loss`, `checkpoint every`, `batch size`, `EMA`, `crop size`, `loss domain`, `resolution stages`, `seed`, `symlog b`, `cache`, `augmentations`, `device`, `gpu`. `↑↓` always select a dataset (also while the form is focused); `tab` moves between the list and the form; in the form `←→` select a field and `space`/`+`/`-` cycle, toggle or step the value; digits edit numeric values and `.` is accepted for `symlog b`; `crop size` steps through `32, 64, 128, 256, 512, 1024`; `gpu` cycles through `auto` and detected CUDA GPU indices (or only `auto` on machines without CUDA); `ctrl+d` copies selected settings to all rows; `ctrl+r` resets the selected row to defaults; settings are saved to `_work/<dataset>/settings.json` immediately on each change, so they persist across restarts (rows differing from defaults show `*`); settings are locked while a run is active.
+- **Dataset picker:** shared by `Resume`, `Predict`, `Verify` and `Previews`. For the first three `↑↓` moves, `space` toggles an available row, `ctrl+a` toggles all available rows, `enter` continues, `esc` goes back; unavailable datasets stay visible with a reason (`no run record`, `no checkpoint`, `no final model`). Previews is single-selection (`↑↓` moves, `enter` opens the highlighted available dataset, `esc` back) with reason `no previews`.
+- **Resume form:** only `epochs`, `checkpoint interval` and `gpu` are editable; all other settings are shown as locked from the run record. `↑↓` switches fields; `←→` changes epochs/interval or cycles GPU choices; digits edit epochs/interval. With multiple selected datasets, unedited fields keep each run record's own values (`from run record`); editing a field applies that value to all selected datasets.
+- **Predict/Verify logs:** all selected datasets run sequentially into one shared `LogScreen` with dataset-prefixed events.
+- **CLI resume:** `exocat resume <dataset>` resumes one run; `exocat resume --all` discovers every dataset with a run record and checkpoint, uses each record's defaults, applies common `--epochs`/`--checkpoint-interval`/`--gpu` overrides, and uses the multi-GPU scheduler when available. Datasets without a run record or checkpoint are reported as skipped.
 
 ## Model export contract (`.pt`)
 
-The exported file is produced by `torch.jit.script` (not `trace`) under torch 2.7.1 in the export
-environment. The wrapper is a top-level `nn.Module` containing the U-Net as an attribute; it uses
-only standard modules, buffers and operations.
+The exported file is produced by `torch.jit.script` (not `trace`) under torch 2.7.1 in the export environment. The wrapper is a top-level `nn.Module` containing the U-Net as an attribute; it uses only standard modules, buffers and operations.
 
 - Input: one tensor `1 x Cin x H x W`, any `H`/`W`; float32 or float16; CPU or GPU/MPS.
 - Output: one tensor `1 x Cout x H x W`, same spatial size, same dtype as input, same device.
-- `forward()`: multiplies by `norm_in`, pads bottom/right with replicate padding to a multiple of
-  `frame_multiple` (16/32/64 for `S`/`M`/`L`), runs the U-Net, crops back, optionally adds
-  residual-normalised input mapped by `residual_map`, divides by `norm_out`, casts to `input.dtype`.
+- `forward()`: multiplies by `norm_in`, pads bottom/right with replicate padding to a multiple of `frame_multiple` (16/32/64 for `S`/`M`/`L`), runs the U-Net, crops back, optionally adds residual-normalised input mapped by `residual_map`, divides by `norm_out`, casts to `input.dtype`.
 - No input/output clamp; no symlog or loss code in `forward()`.
 - Wrong tensor rank or wrong `Cin` raises an error.
-- Attributes are created in `__init__`; tensors created in `forward()` inherit dtype/device from the
-  input via buffered tensors. `eval()` is set before scripting.
-- Export is JSON-metadata driven (`model`, `export_prefix`) and includes a light check: script
-  compiles, file loads, output shape/dtype match and `max|delta| <= 1e-4` on one deterministic crop.
+- Attributes are created in `__init__`; tensors created in `forward()` inherit dtype/device from the input via buffered tensors. `eval()` is set before scripting.
+- Export is JSON-metadata driven (`model`, `export_prefix`) and includes a light check: script compiles, file loads, output shape/dtype match and `max|delta| <= 1e-4` on one deterministic crop.
 
 ## Export verification gates (`exocat verify`)
 
@@ -165,8 +97,7 @@ only standard modules, buffers and operations.
 | Size matrix | Odd `37x53`, a multiple of `2^depth` (`frame_multiple x 2*frame_multiple`), very small `1x1`, `2x3`, `3x5`, 2K `2048x1080`, 4K `3840x2160`; reports time and peak memory; failure on exception/shape mismatch. |
 | Contract | Batch 1 input yields batch 1 output with exact `Cin`/`Cout`; wrong channel count is rejected. |
 
-`--skip-size-matrix` exists only in the internal export subprocess; the product CLI `verify` always
-runs the full matrix.
+`--skip-size-matrix` exists only in the internal export subprocess; the product CLI `verify` always runs the full matrix.
 
 ## Scripting entry points
 

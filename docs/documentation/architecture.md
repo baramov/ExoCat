@@ -1,10 +1,6 @@
 # Architecture
 
-ExoCat is split into a pure core (data scanning, model, training, export, verification), a thin
-subscriber layer (plain/JSON reporter and Textual TUI), and an isolated export environment. The core
-emits typed events and does not import UI code. Multi-GPU training in the CLI and TUI uses a pure
-scheduler plus one child worker process per active GPU; single-device/CPU/MPS paths use worker
-threads and a queue.
+ExoCat is split into a pure core (data scanning, model, training, export, verification), a thin subscriber layer (plain/JSON reporter and Textual TUI), and an isolated export environment. The core emits typed events and does not import UI code. Multi-GPU training in the CLI and TUI uses a pure scheduler plus one child worker process per active GPU; single-device/CPU/MPS paths use worker threads and a queue.
 
 ## Components
 
@@ -102,59 +98,30 @@ sequenceDiagram
 
 Key invariants:
 
-- A run record is written before training starts; at each checkpoint save `checkpoint.py` and
-  `export/torchscript.py` share the current timestamp as suffix so a checkpoint and its `.pt` can be
-  matched; checkpoint metadata also records the stable run suffix.
-- `DatasetScan.scan()` validates headers before decoding frames; normalisation is computed from
-  paired training frames only (test frames do not enter statistics).
-- In distributed mode only rank 0 moves files, builds the cache, writes checkpoints, previews, logs
-  and metrics; all ranks scan read-only after a barrier.
+- A run record is written before training starts; at each checkpoint save `checkpoint.py` and `export/torchscript.py` share the current timestamp as suffix so a checkpoint and its `.pt` can be matched; checkpoint metadata also records the stable run suffix.
+- `DatasetScan.scan()` validates headers before decoding frames; normalisation is computed from paired training frames only (test frames do not enter statistics).
+- In distributed mode only rank 0 moves files, builds the cache, writes checkpoints, previews, logs and metrics; all ranks scan read-only after a barrier.
 
 ## Training worker and UI queue
 
-- On CUDA hosts with two or more available GPUs, `exocat train` (outside `torchrun`) builds a pure
-  `Scheduler` over trainable datasets and enabled GPUs, then `ScheduledRunner` spawns one
-  `python -m exocat.training.worker` process per active job with `CUDA_VISIBLE_DEVICES=<physical
-  gpu>`. Worker stdout carries line-delimited JSON event/result messages back to the parent; stdin
-  carries the soft-stop command. Each worker calls `train_dataset`/`resume_dataset` and writes its
-  own dataset `output/`.
-- On CPU/MPS or single-GPU hosts, and in `torchrun` mode, `train` keeps the existing sequential
-  in-process path.
-- The TUI uses the same `ScheduledRunner` path in a daemon thread when multiple CUDA GPUs are
-  available outside `torchrun`; otherwise it runs a daemon thread calling `loop.train_dataset()` /
-  `loop.resume_dataset()` sequentially on the local device.
-- Thread `emit` callbacks push `("event", event)` onto a `queue.Queue`; scheduled runner
-  `JobStarted` events assign dataset rows to per-GPU progress blocks. The Textual app drains the queue
-  from a `set_interval(0.1, ...)` timer at most ten times per second, updates the multi-job
-  `TrainingState` (GPU blocks, active/queue dataset rows), and refreshes the current canvas. A
-  separate sentinel carries training completion, inspect results, verify/predict logs and errors.
-- The plain reporter is a synchronous subscriber: `PlainReporter.__call__(event)` writes fixed-column
-  lines or one JSON object per line.
+- On CUDA hosts with two or more available GPUs, `exocat train` (outside `torchrun`) builds a pure `Scheduler` over trainable datasets and enabled GPUs, then `ScheduledRunner` spawns one `python -m exocat.training.worker` process per active job with `CUDA_VISIBLE_DEVICES=<physical gpu>`. Worker stdout carries line-delimited JSON event/result messages back to the parent; stdin carries the soft-stop command. Each worker calls `train_dataset`/`resume_dataset` and writes its own dataset `output/`.
+- On CPU/MPS or single-GPU hosts, and in `torchrun` mode, `train` keeps the existing sequential in-process path.
+- The TUI uses the same `ScheduledRunner` path in a daemon thread when multiple CUDA GPUs are available outside `torchrun`; otherwise it runs a daemon thread calling `loop.train_dataset()` / `loop.resume_dataset()` sequentially on the local device.
+- Thread `emit` callbacks push `("event", event)` onto a `queue.Queue`; scheduled runner `JobStarted` events assign dataset rows to per-GPU progress blocks. The Textual app drains the queue from a `set_interval(0.1, ...)` timer at most ten times per second, updates the multi-job `TrainingState` (GPU blocks, active/queue dataset rows), and refreshes the current canvas. A separate sentinel carries training completion, inspect results, verify/predict logs and errors.
+- The plain reporter is a synchronous subscriber: `PlainReporter.__call__(event)` writes fixed-column lines or one JSON object per line.
 
 ## Export environment boundary
 
-Export and verification run in a separate uv project [`envs/export-torch2.7.1`](../../envs/export-torch2.7.1/pyproject.toml)
-pinned to `torch==2.7.1`, `safetensors==0.8.0`, `numpy>=2.5.5`. The main CLI invokes
-`uv run --project envs/export-torch2.7.1 --frozen python -m exocat.export.torchscript ...` with
-`PYTHONPATH` pointing at `src/`. The subprocess receives paths only and returns a single JSON line on
-stdout. The export process does not import OpenImageIO; verification inputs (real crops + full frame)
-are extracted by the main environment and passed as an `.npz`.
+Export and verification run in a separate uv project [`envs/export-torch2.7.1`](../../envs/export-torch2.7.1/pyproject.toml) pinned to `torch==2.7.1`, `safetensors==0.8.0`, `numpy>=2.5.5`. The main CLI invokes `uv run --project envs/export-torch2.7.1 --frozen python -m exocat.export.torchscript ...` with `PYTHONPATH` pointing at `src/`. The subprocess receives paths only and returns a single JSON line on stdout. The export process does not import OpenImageIO; verification inputs (real crops + full frame) are extracted by the main environment and passed as an `.npz`.
 
 ## Packaging and runtime view
 
-- `pyproject.toml` uses hatchling, package `src/exocat`, entry point `exocat = exocat.cli:main`,
-  requires Python `>=3.13,<3.14`.
-- Launchers provision `uv` in `runtime/uv`, Python 3.13 in `runtime/python`, the main environment in
-  `runtime/main`, the export environment in `runtime/export`, and a uv cache in `runtime/cache`; `_work/` is
-  created in the tool folder. Nothing is written to system Python or user cache directories.
-- The release zip ships sources, locks, launchers, README, LICENSE, NOTICE, the `vgg/` folder and
-  the export project; tests and documentation are repository-only.
+- `pyproject.toml` uses hatchling, package `src/exocat`, entry point `exocat = exocat.cli:main`, requires Python `>=3.13,<3.14`.
+- Launchers provision `uv` in `runtime/uv`, Python 3.13 in `runtime/python`, the main environment in `runtime/main`, the export environment in `runtime/export`, and a uv cache in `runtime/cache`; `_work/` is created in the tool folder. Nothing is written to system Python or user cache directories.
+- The release zip ships sources, locks, launchers, README, LICENSE, NOTICE, the `vgg/` folder, the English and Russian user guides under `docs/guide/` and the export project; tests and technical documentation are repository-only.
 
 ## Trust boundaries
 
-- EXR files are untrusted input: they are opened through OpenImageIO, validated for shape/channels,
-  and are not executed. Names are matched with a strict regex before any file move.
-- The `.pt` is executable TorchScript: verification loads it in the pinned export environment and
-  compares it against the eager model on real crops before it is considered valid.
-- The export subprocess is launched with an explicit environment; no shell string interpolation is
-  used for arguments (`subprocess.run(list)`).
+- EXR files are untrusted input: they are opened through OpenImageIO, validated for shape/channels, and are not executed. Names are matched with a strict regex before any file move.
+- The `.pt` is executable TorchScript: verification loads it in the pinned export environment and compares it against the eager model on real crops before it is considered valid.
+- The export subprocess is launched with an explicit environment; no shell string interpolation is used for arguments (`subprocess.run(list)`).

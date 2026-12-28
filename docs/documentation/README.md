@@ -1,8 +1,6 @@
 # ExoCat Documentation
 
-Entry point and coverage map for ExoCat technical documentation. The project is a standalone console
-tool that reads EXR pairs from `_work/`, trains a U-Net, and exports a verified TorchScript `.pt`
-artifact.
+Entry point and coverage map for ExoCat technical documentation. The project is a standalone console tool that reads EXR pairs from `_work/`, trains a U-Net, and exports a verified TorchScript `.pt` artifact.
 
 ## Document map
 
@@ -52,5 +50,4 @@ artifact.
 
 ## Engineering notes
 
-Technical implementation notes and reference measurements are in
-[`docs/log/20261226.md`](../log/20261226.md) and [`docs/log/20261227.md`](../log/20261227.md).
+Technical implementation notes and reference measurements are in [`docs/log/20261226.md`](../log/20261226.md) and [`docs/log/20261227.md`](../log/20261227.md).

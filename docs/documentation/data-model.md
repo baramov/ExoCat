@@ -1,7 +1,6 @@
 # Data Model
 
-All paths are relative to the tool root (the directory that contains `_work/`, `src/`, `envs/`).
-The only writable dataset root is `_work/`.
+All paths are relative to the tool root (the directory that contains `_work/`, `src/`, `envs/`). The only writable dataset root is `_work/`.
 
 ## Directory layout
 
@@ -29,27 +28,15 @@ _work/<dataset>/
     frames/<sha1>.npy
 ```
 
-`<ts>` is `YYYYMMDD_HHMMSS` captured when the artifact is created: the run record/log/metrics use
-the run start timestamp (with `_2`, `_3`, ... appended on collision, see `RunRecord.next_suffix`),
-each checkpoint and its exported `.pt` share the current save timestamp, `contact_sheets_<ts>/` and
-`previews_<ts>/` use the timestamp when the first previews of a session are written, and
-`predict_<ts>/` uses the call time. The stable run suffix is stored in checkpoint metadata as
-`run_suffix`.
+`<ts>` is `YYYYMMDD_HHMMSS` captured when the artifact is created: the run record/log/metrics use the run start timestamp (with `_2`, `_3`, ... appended on collision, see `RunRecord.next_suffix`), each checkpoint and its exported `.pt` share the current save timestamp, `contact_sheets_<ts>/` and `previews_<ts>/` use the timestamp when the first previews of a session are written, and `predict_<ts>/` uses the call time. The stable run suffix is stored in checkpoint metadata as `run_suffix`.
 
 ## File-name markers and pairing
 
-`parse_shot_filename()` in [`contract.py`](../../src/exocat/contract.py) accepts
-`<any prefix>_in_<digits>.exr`, `..._gt_...`, `..._test_...` (case-insensitive `.exr`; prefix must
-be non-empty). Pairing is by integer frame number; prefixes are free. Unknown EXR names are ignored
-with a warning. Byte-identical duplicates on one side are skipped with a warning; conflicting files
-for the same frame are a dataset error. Unpaired `_in_`/`_gt` frames are skipped with warnings.
+`parse_shot_filename()` in [`contract.py`](../../src/exocat/contract.py) accepts `<any prefix>_in_<digits>.exr`, `..._gt_...`, `..._test_...` (case-insensitive `.exr`; prefix must be non-empty). Pairing is by integer frame number; prefixes are free. Unknown EXR names are ignored with a warning. Byte-identical duplicates on one side are skipped with a warning; conflicting files for the same frame are a dataset error. Unpaired `_in_`/`_gt` frames are skipped with warnings.
 
-`prepare_input()` in [`shots.py`](../../src/exocat/data/shots.py) moves every EXR file from the
-dataset folder root into `input/`. Collisions are checked before moving anything; on collision the
-dataset fails with an error and no file is moved or overwritten.
+`prepare_input()` in [`shots.py`](../../src/exocat/data/shots.py) moves every EXR file from the dataset folder root into `input/`. Collisions are checked before moving anything; on collision the dataset fails with an error and no file is moved or overwritten.
 
-`input/` is created only when there is at least one root EXR to move. `inspect` and `predict` use
-`prepare=False` and do not move files.
+`input/` is created only when there is at least one root EXR to move. `inspect` and `predict` use `prepare=False` and do not move files.
 
 ## Dataset scan invariants
 
@@ -67,36 +54,26 @@ Implemented in `DatasetScan.scan()` in [`dataset.py`](../../src/exocat/data/data
 | Corrupt files | Unreadable/corrupt EXR info or decode is a dataset error naming the file. |
 | Empty dataset | A folder without EXR files and without `input/` is skipped by the CLI/TUI with a warning. |
 
-Channel order in tensors is the file channel order of the first paired file of each side. The
-canonical order is determined by the first pair (`pairing.pairs[0]`); all training files on that side
-must match it exactly. Test frames are reordered by name to the input channel order.
+Channel order in tensors is the file channel order of the first paired file of each side. The canonical order is determined by the first pair (`pairing.pairs[0]`); all training files on that side must match it exactly. Test frames are reordered by name to the input channel order.
 
 ## Channel classes
 
-`classify_channel()` in [`contract.py`](../../src/exocat/contract.py): `R`, `G`, `B` are `colour`;
-`A` is `matte`; all other names are `data`. `Settings.channel_classes` overrides individual names;
-values must be `colour`, `matte` or `data`. Classes affect loss domains, soft-Dice selection,
-perceptual colour-channel selection and exposure augmentation.
+`classify_channel()` in [`contract.py`](../../src/exocat/contract.py): `R`, `G`, `B` are `colour`; `A` is `matte`; all other names are `data`. `Settings.channel_classes` overrides individual names; values must be `colour`, `matte` or `data`. Classes affect loss domains, soft-Dice selection, perceptual colour-channel selection and exposure augmentation.
 
 ## Normalisation (`norm`)
 
-Computed per channel over all paired training frames from `_in` and `_gt` separately by
-`NormAccumulator` in [`stats.py`](../../src/exocat/data/stats.py):
+Computed per channel over all paired training frames from `_in` and `_gt` separately by `NormAccumulator` in [`stats.py`](../../src/exocat/data/stats.py):
 
-- `p99.5` is the 99.5th percentile of absolute values; values are sampled deterministically when a
-  channel exceeds the sample budget (`max_samples=1_000_000`, per-frame stride then uniform thinning).
+- `p99.5` is the 99.5th percentile of absolute values; values are sampled deterministically when a channel exceeds the sample budget (`max_samples=1_000_000`, per-frame stride then uniform thinning).
 - If `p99.5 <= 4`, `norm = 1`.
 - If the channel is constant (`min == max` over all frames), `norm = 1` and a warning is emitted.
-- Otherwise `norm = nice_round(1 / p99.5)`, where `nice_round` picks the nearest of
-  `{1, 2, 5} × 10^k` by linear mantissa distance.
+- Otherwise `norm = nice_round(1 / p99.5)`, where `nice_round` picks the nearest of `{1, 2, 5} × 10^k` by linear mantissa distance.
 - Test frames are excluded from statistics.
-- Values are written to the run record and baked into the wrapper buffers: input is multiplied by
-  `norm_in`, output is divided by `norm_out`.
+- Values are written to the run record and baked into the wrapper buffers: input is multiplied by `norm_in`, output is divided by `norm_out`.
 
 ## Run record
 
-`RunRecord` in [`config.py`](../../src/exocat/config.py), saved atomically as
-`output/<dataset>_<ts>.json` before training starts and updated at epochs/checkpoints/finish:
+`RunRecord` in [`config.py`](../../src/exocat/config.py), saved atomically as `output/<dataset>_<ts>.json` before training starts and updated at epochs/checkpoints/finish:
 
 ```json
 {
@@ -126,12 +103,7 @@ Computed per channel over all paired training frames from `_in` and `_gt` separa
 }
 ```
 
-Status values: `running`, `completed`, `stopped`, `failed`. Effective settings store the resolved
-`model_size` (`S`/`M`/`L`), resolved `batch_size` (integer), resolved `device` kind and the probed
-values. The top-level `gpu` field stores the effective physical CUDA GPU index (`null` for CPU/MPS);
-`settings.gpu` keeps the per-dataset preference (`auto` or explicit index). `extra` fields (`probe`,
-`last_metrics`, `latest_model`, `previews_folder`, `contact_sheets_folder`, `elapsed_seconds`,
-`error`) are passed through by `RunRecord.from_dict`.
+Status values: `running`, `completed`, `stopped`, `failed`. Effective settings store the resolved `model_size` (`S`/`M`/`L`), resolved `batch_size` (integer), resolved `device` kind and the probed values. The top-level `gpu` field stores the effective physical CUDA GPU index (`null` for CPU/MPS); `settings.gpu` keeps the per-dataset preference (`auto` or explicit index). `extra` fields (`probe`, `last_metrics`, `latest_model`, `previews_folder`, `contact_sheets_folder`, `elapsed_seconds`, `error`) are passed through by `RunRecord.from_dict`.
 
 ## Settings
 
@@ -160,9 +132,7 @@ values. The top-level `gpu` field stores the effective physical CUDA GPU index (
 | `residual` | `true` | bool; residual learning is used when input and output channel sets match |
 | `channel_classes` | `{}` | map channel name → `colour`/`matte`/`data` |
 
-`validate_resume_change()` locks every field except `epochs`, `checkpoint_interval` and `gpu`, and
-requires the new epoch count to be strictly greater than the checkpoint's epoch. Old settings files
-and run records without `gpu` load with `gpu="auto"` / `gpu=null`.
+`validate_resume_change()` locks every field except `epochs`, `checkpoint_interval` and `gpu`, and requires the new epoch count to be strictly greater than the checkpoint's epoch. Old settings files and run records without `gpu` load with `gpu="auto"` / `gpu=null`.
 
 ## Global GPU configuration
 
@@ -172,57 +142,32 @@ and run records without `gpu` load with `gpu="auto"` / `gpu=null`.
 { "enabled_gpus": [0, 1] }
 ```
 
-`load_enabled_gpus()` defaults to all available CUDA indices when the file is missing or corrupt,
-intersects saved indices with currently available indices, and enables all available indices when
-the intersection is empty. `save_enabled_gpus()` writes atomically and rejects a selection that
-disables every available GPU.
+`load_enabled_gpus()` defaults to all available CUDA indices when the file is missing or corrupt, intersects saved indices with currently available indices, and enables all available indices when the intersection is empty. `save_enabled_gpus()` writes atomically and rejects a selection that disables every available GPU.
 
 ## Checkpoint and export metadata
 
-`training/checkpoint.py` writes two atomic files per checkpoint; only the latest checkpoint pair for
-a run suffix is kept (older pairs are pruned after a newer checkpoint is exported):
+`training/checkpoint.py` writes two atomic files per checkpoint; only the latest checkpoint pair for a run suffix is kept (older pairs are pruned after a newer checkpoint is exported):
 
-- `checkpoint_epoch_<5d>_<ts>.safetensors`: flat tensor map with prefixes `model.` (all model and
-  buffer tensors), `ema.` (when EMA is enabled), and `optimizer.<index>.<field>` (AdamW state).
-- `checkpoint_epoch_<5d>_<ts>.json`: `schema`, `run_suffix`, `epoch`, `step`, `seed`, `settings`, `model`
-  (`ModelSpec`: `size`, `cin`, `cout`, `norm_in`, `norm_out`, `residual`, `residual_map`),
-  `channels`, `norm`, `ema` (`enabled`, `decay`, `started`, `updates`), `export_prefix`
-  (`model.` or `ema.`), `scaler` state, `amp` (`enabled`, `dtype`, `device_type`), `optimizer`
-  param groups and parameter names, `versions`, `created`.
+- `checkpoint_epoch_<5d>_<ts>.safetensors`: flat tensor map with prefixes `model.` (all model and buffer tensors), `ema.` (when EMA is enabled), and `optimizer.<index>.<field>` (AdamW state).
+- `checkpoint_epoch_<5d>_<ts>.json`: `schema`, `run_suffix`, `epoch`, `step`, `seed`, `settings`, `model` (`ModelSpec`: `size`, `cin`, `cout`, `norm_in`, `norm_out`, `residual`, `residual_map`), `channels`, `norm`, `ema` (`enabled`, `decay`, `started`, `updates`), `export_prefix` (`model.` or `ema.`), `scaler` state, `amp` (`enabled`, `dtype`, `device_type`), `optimizer` param groups and parameter names, `versions`, `created`.
 
-Export reads `model` and `export_prefix` from this JSON; verification and `predict` match the final
-`model_epoch_<5d>_<ts>.pt` back to the checkpoint with the same epoch and suffix.
+Export reads `model` and `export_prefix` from this JSON; verification and `predict` match the final `model_epoch_<5d>_<ts>.pt` back to the checkpoint with the same epoch and suffix.
 
 ## Metrics CSV
 
-`metrics_<ts>.csv`, columns in order: `epoch,step,loss,psnr,baseline_psnr,delta,l1,l2,dice,perceptual,lr,elapsed_s`.
-Rows are written when validation metrics are evaluated: epoch 1, the last epoch, and every
-`metrics_interval` epochs (default 10). `psnr` and `baseline_psnr` are mean per-channel PSNR with
-peak 1 in normalised linear output space, using MSE floored at `1e-12`.
+`metrics_<ts>.csv`, columns in order: `epoch,step,loss,psnr,baseline_psnr,delta,l1,l2,dice,perceptual,lr,elapsed_s`. Rows are written when validation metrics are evaluated: epoch 1, the last epoch, and every `metrics_interval` epochs (default 10). `psnr` and `baseline_psnr` are mean per-channel PSNR with peak 1 in normalised linear output space, using MSE floored at `1e-12`.
 
 ## Cache manifest
 
-`_cache/manifest.json` stores `version: 1` and `entries` keyed by source file name: `size`,
-`mtime_ns`, `cache` (relative `.npy` path), `shape`, `dtype`. A cache is valid only when the source
-file set and every size/mtime match exactly; any change invalidates it. Frames are stored as
-float32 HWC `.npy`; a corrupt `.npy` is re-decoded on read.
+`_cache/manifest.json` stores `version: 1` and `entries` keyed by source file name: `size`, `mtime_ns`, `cache` (relative `.npy` path), `shape`, `dtype`. A cache is valid only when the source file set and every size/mtime match exactly; any change invalidates it. Frames are stored as float32 HWC `.npy`; a corrupt `.npy` is re-decoded on read.
 
 ## Events
 
-`events.py` defines typed dataclasses serialised with `to_json()` as one line:
-`time`, `level`, `tag`, `type`, `message` plus event-specific fields. Worker/scheduled training
-events (`run_started`, `progress`, `epoch_finished`, `checkpoint_saved`, `preview_saved`,
-`run_finished`) carry an optional `gpu` physical index; `job_started` announces a scheduled dataset
-and its GPU. `event_from_dict()` reconstructs events in the parent process. Log lines use fixed columns:
-8-cell time, two spaces, 9-cell tag, one space, message; continuation lines leave time and tag blank
-(20 cells) and keep the message column. Channel blocks wrap names with a 4-cell label field
-(`in  `, `out `) and a 5-cell hanging indent.
+`events.py` defines typed dataclasses serialised with `to_json()` as one line: `time`, `level`, `tag`, `type`, `message` plus event-specific fields. Worker/scheduled training events (`run_started`, `progress`, `epoch_finished`, `checkpoint_saved`, `preview_saved`, `run_finished`) carry an optional `gpu` physical index; `job_started` announces a scheduled dataset and its GPU. `event_from_dict()` reconstructs events in the parent process. Log lines use fixed columns: 8-cell time, two spaces, 9-cell tag, one space, message; continuation lines leave time and tag blank (20 cells) and keep the message column. Channel blocks wrap names with a 4-cell label field (`in  `, `out `) and a 5-cell hanging indent.
 
 ## Invariants across artifacts
 
 - A `.pt` is only valid next to a checkpoint JSON/safetensors with the same epoch and save timestamp.
-- `model_epoch_*` names are zero-padded; the highest epoch for a run (recorded as `latest_model` in
-  the run record) is the final model.
-- Every run owns its start suffix; a resume keeps the run record suffix, output folder, log and
-  metrics CSV, while new checkpoints/models/preview folders use their own current timestamps.
+- `model_epoch_*` names are zero-padded; the highest epoch for a run (recorded as `latest_model` in the run record) is the final model.
+- Every run owns its start suffix; a resume keeps the run record suffix, output folder, log and metrics CSV, while new checkpoints/models/preview folders use their own current timestamps.
 - `_temporary/` holds only transient verification crop files and is removed after subprocess use.
