@@ -9,7 +9,7 @@
 ```
 # User Guide
 
-ExoCat is a standalone console application for training a U-Net neural network on pairs of EXR frames and exporting the finished model in TorchScript format (`.pt`), compatible with the `CatFileCreator` node in Nuke 17.0+ (libtorch 2.7.1+).
+ExoCat is a standalone console application for training a U-Net neural network on pairs of EXR frames and exporting the finished model in TorchScript format (`.pt`), compatible with the `CatFileCreator` node in Nuke 17.0+.
 
 ---
 
@@ -17,7 +17,7 @@ ExoCat is a standalone console application for training a U-Net neural network o
 
 ### 1.1. Extracting
 
-Extract the `exocat-1.0.0.zip` archive into any convenient folder. The archive root contains launchers for macOS, Linux and Windows, as well as `README.md`, `LICENSE`, `NOTICE` and the user guides in `docs/guide/`.
+Extract `exocat-1.0.0.zip` into any folder. The archive root contains the launchers for macOS, Linux and Windows, `README.md`, `LICENSE`, `NOTICE`, and the user guides under `docs/guide/`.
 
 ### 1.2. Launch
 
@@ -27,23 +27,23 @@ Choose the launcher for your operating system:
 - **Linux:** `run-linux.sh`
 - **Windows:** `run-windows.bat`
 
-Internet access is required on the first launch. The launcher shows the install location, estimated download size, required disk space and free disk space and asks for confirmation (`Install now? [Y/N]`), then downloads and installs Python and dependencies into the `runtime/` folder inside the extracted directory and creates the `_work/` folder. If there is not enough free disk space, the launcher reports what is required and exits without installing. Subsequent launches do not require internet and are faster (the program only checks the installed environments).
+Internet access is required on the first launch. If the runtime environment is missing or incomplete, the launcher shows the install location, estimated download size, required disk space and free disk space, then asks for confirmation: `Install now? [Y/N]`. Press `y`/`Y` or `н` (Russian layout) to install, `n`/`N` or `т` to cancel; `Enter` accepts `Y`. If there is not enough free disk space, the launcher reports the required space and exits without installing.
 
-After dependencies are installed, the launcher opens the interactive user interface (**TUI**) in a terminal window.
+With confirmation, the launcher downloads `uv` into `runtime/uv`, installs Python 3.13 into `runtime/python`, syncs the main and export environments into `runtime/main` and `runtime/export`, clears the download cache, and creates `_work/`. Later launches verify the installed environments and start without downloading.
 
-When launched without a terminal window (for example, from a background script, task scheduler or render farm), specify a command and arguments (see section 6); without them the program prints a short command hint and exits without waiting for input.
+After installation, the launcher starts ExoCat. Without arguments in an interactive terminal, ExoCat opens the interactive terminal interface (**TUI**). Without a terminal, specify a CLI command; without a command, ExoCat prints a short hint and exits.
 
 ### 1.3. Launcher flags
 
-Flags are placed before arguments:
+Flags are placed before ExoCat arguments:
 
 | Flag | Action |
 |---|---|
-| `--setup` | Prepare or repair the environments and `_work/` without asking, then exit. |
-| `--yes` | Same as answering `Y`: install or repair the environments if needed and start ExoCat without asking; works without a terminal. |
-| `--check` | Only check the environments and that `_work/` exists, without changing anything. |
-| `--offline` | Forbid network access; report a clear error if components are missing. |
-| `--help` | Show launcher usage. |
+| `--setup` | Prepare or repair the environments and `_work/` without asking for confirmation, then exit. The free-space check still applies. |
+| `--yes` | Install or repair when needed without prompting, then launch ExoCat. Works in non-interactive sessions. |
+| `--check` | Verify `uv`, both environments and `_work/` without changing files. Exits non-zero on failure. |
+| `--offline` | Pass `--offline` to uv commands; missing components fail with an offline message and no download is attempted. No prompt is shown. |
+| `--help`, `-h` | Show launcher usage. |
 
 Examples:
 
@@ -55,22 +55,22 @@ Examples:
 
 ### 1.4. Unblocking launch on macOS
 
-macOS may block the first launch of `run-macos.command` or report that you do not have permission to execute it.
+macOS can block the first launch of `run-macos.command` with Gatekeeper or report that the file is not executable.
 
-- **If the system blocks the file (Gatekeeper):** right-click `run-macos.command` → **Open**, or allow it in **System Settings → Privacy & Security → Open Anyway**. You can remove the quarantine from the entire folder in Terminal with:
+- If Gatekeeper blocks the file, right-click `run-macos.command` and choose **Open**, or allow it in **System Settings → Privacy & Security → Open Anyway**. To remove the quarantine attribute from the extracted folder, run:
 
   ```sh
-  xattr -dr com.apple.quarantine /path/to/folder/exocat-1.0.0
+  xattr -dr com.apple.quarantine /path/to/exocat-1.0.0
   ```
 
-- **If the file does not launch because it lacks execute permission** (this can happen after transferring files through cloud storage or messengers), open Terminal in the `exocat-1.0.0` folder, restore execute permission and launch the launcher:
+- If execute permission was lost (for example after copying through cloud storage), open Terminal in the `exocat-1.0.0` folder and run:
 
   ```sh
   chmod +x run-macos.command
   ./run-macos.command
   ```
 
-  Or run the launcher without changing permissions through the shell:
+  Or start it through the shell without changing permissions:
 
   ```sh
   bash run-macos.command
@@ -78,28 +78,24 @@ macOS may block the first launch of `run-macos.command` or report that you do no
 
 ### 1.5. Updating
 
-To update ExoCat to a new version, extract the new archive over the current program folder, replacing files.
-
-- All your datasets, settings and finished models in `_work/` remain untouched.
-- The previously downloaded Python and libraries in `runtime/` are also preserved — on the next launch the launcher itself updates only the changed components.
+To update, extract the new archive over the current program folder, replacing existing files. Datasets, settings and models in `_work/` remain untouched. Python and libraries in `runtime/` are kept; on the next launch the launcher detects lock-file changes, asks for confirmation and syncs the environments.
 
 ---
 
 ## 2. Quick start
 
-1. Create folders for one or more datasets inside `_work/`, for example `_work/shot01/`, `_work/shot02/`, etc.
-2. Copy EXR files into each folder following the naming template:
-   - `<prefix>_in_<frame>.exr` — source (input) frames;
-   - `<prefix>_gt_<frame>.exr` — reference frames (the result the model learns); the frame number must match the source frame number;
-   - `<prefix>_test_<frame>.exr` — *(optional)* test frames without a reference pair (the frame number can be arbitrary) for visual quality checks during training.
-3. Launch the program through your OS launcher (`run-macos.command`, `run-linux.sh` or `run-windows.bat`) without arguments — the interactive user interface opens.
-4. In the main menu, select `Inspect` with `↑` / `↓` and press `Enter` — the program checks the files and shows which frame pairs and channels it found.
-5. Return to the main menu, select `Train` and press `Enter` — the training setup screen (**SETUP**) opens.
-6. Adjust parameters if necessary and press `Enter` to start.
-7. Training starts: on a host with several CUDA GPUs, one model runs on each enabled GPU simultaneously and the remaining datasets wait in the queue; on a single GPU, `cpu` or `mps`, datasets train one after another in alphabetical order.
-8. When training finishes, the **DONE** screen opens with a results summary and paths to the finished model files (`.pt`).
+1. Create one or more dataset folders inside `_work/`, for example `_work/shot01/` and `_work/shot02/`.
+2. Copy EXR files into each dataset folder:
+   - `<prefix>_in_<frame>.exr` — input frames;
+   - `<prefix>_gt_<frame>.exr` — ground-truth frames; the frame number must match an input frame;
+   - `<prefix>_test_<frame>.exr` — optional test frames for previews; the frame number is independent of training frames.
+3. Run the launcher for your operating system without arguments. The TUI opens.
+4. In the main menu select `Inspect` and press `Enter` to check files, pairs and channels. `Esc` returns to the main menu.
+5. Select `Train`, press `Enter`, adjust settings if needed and press `Enter` again to start training.
+6. During training, datasets are dispatched to enabled CUDA GPUs or run sequentially on a single GPU, CPU or MPS host (see section 7.7).
+7. When training finishes, the **DONE** screen shows the results and paths to the exported `.pt` files.
 
-**Note:** on the first training launch, the program moves the source EXR files from the root of `_work/<dataset>/` into the `_work/<dataset>/input/` service subfolder so they are not mixed with results.
+On the first training run, ExoCat moves EXR files from the root of `_work/<dataset>/` into `_work/<dataset>/input/`.
 
 ---
 
@@ -107,66 +103,62 @@ To update ExoCat to a new version, extract the new archive over the current prog
 
 ### 3.1. File format
 
-- Only **OpenEXR** (16-bit half or 32-bit float) in the linear ACEScg colour space is supported.
-- Colour conversions and hard clipping (clamping) are not performed: pixel values are read and written as-is, including negative values and values greater than 1.
-- Test frames (`_test_`) may have a different resolution from training frames, but must contain all input channels (`_in_`); other channels in test files are ignored.
+- Only **OpenEXR** with half (16-bit) or float (32-bit) channels is supported. Mixed half/float files across a dataset are allowed; mixed channel formats inside one file are rejected.
+- Frames are treated as scene-linear **ACEScg**. ExoCat performs no colour conversion and no clamping: pixel values are read and written as-is, including negative values and values greater than 1.
+- Generated EXR files (test previews and `predict` results) are written as 32-bit float. Contact sheets and PNG previews are 8-bit RGB.
+- Test frames (`_test_`) may have a different resolution from training frames, but must contain every input channel (`_in_`); extra channels are ignored.
 
 ### 3.2. File names and pairing
 
-File name template: `<any_prefix>_<in|gt|test>_<frame_number>.exr` (the `.exr` extension is case-insensitive). The prefix can be arbitrary; training pairs are matched by the frame number between `_in_` and `_gt_`.
+File name template: `<any_prefix>_<in|gt|test>_<frame_number>.exr`. The prefix must be non-empty; markers and the `.exr` extension are case-insensitive. Training pairs are matched by frame number between `_in_` and `_gt_`.
 
 - Unpaired `_in_` or `_gt_` frames are skipped with a warning.
-- If one side (`_in_` or `_gt_`) has several files with the same frame number, the program compares their contents. Identical files (byte for byte) are skipped with a warning; differing files with the same frame number cause an error.
+- If one side has several files for the same frame, byte-identical duplicates are skipped with a warning; conflicting files for the same frame cause an error.
 - EXR files without `_in_`, `_gt_` or `_test_` markers are ignored with a warning.
+- Non-EXR files are not moved or read.
 
 ### 3.3. Channels and their classes
 
-- The model's input channels are all channels from `_in_` files; output channels are all channels from `_gt_` files.
-- The set and order of channels must match across all files of the same group (`_in_` or `_gt_`), otherwise the program stops and names the problematic files.
-- By default, the program determines the type (class) of each channel: `R`, `G`, `B` are colour (`colour`), `A` is matte (`matte`), and the remaining channels (for example depth, motion vectors, normals) are technical data (`data`).
-- If needed, the class of any channel can be overridden in settings (`channel_classes`) or via the CLI flag `--channel-class NAME=CLASS`.
+- The model input channels are all channels of the `_in_` files; output channels are all channels of the `_gt_` files. Nothing is dropped.
+- Channel names and their order must match across all training files of the same side (`_in_` or `_gt_`), otherwise the dataset fails and names the conflicting files.
+- Default channel classes: `R`, `G`, `B` are `colour`; `A` is `matte`; all other names are `data`.
+- Override classes in `channel_classes` in `settings.json` or with the repeatable CLI flag `--channel-class NAME=CLASS`.
 
 ### 3.4. Dataset checks before launch
 
-| Situation | Program reaction |
+| Situation | Program behaviour |
 |---|---|
-| No EXR files in the dataset root or in `input/` | Dataset is skipped with a warning. |
-| Name collision when moving files into `input/` | Error; existing files are not overwritten. |
-| Different frame resolutions within the training set | Error naming the files. |
-| Frame size smaller than the selected `crop_size` | Error. |
+| No EXR files in the dataset root or `input/` | Dataset is skipped with a warning. |
+| Name collision when moving files into `input/` | Error; nothing is moved or overwritten. |
+| Different channel sets or order within a side | Error naming the files. |
+| Different resolution within training frames | Error naming the files. |
+| Training frame smaller than `crop_size` | Error naming the frame and crop size. |
 | Corrupt or unreadable EXR file | Error naming the file. |
-| A required input channel is missing from a test frame | Error naming the file and channel. |
-| No test frames in the dataset (`_test_`) | Warning; preview generation on test frames is disabled. |
-| Channel is completely uniform (constant) | Normalisation scale is set to `1`, a warning is printed. |
+| Missing input channel in a test frame | Error naming the file and channel. |
+| No test frames (`_test_`) | Warning; test previews are disabled. |
+| Constant channel | Normalisation scale is set to `1` and a warning is printed. |
 
 ### 3.5. Automatic normalisation
 
-For stable training on HDR images, ExoCat calculates a scale factor for each channel over all training frames based on the 99.5th percentile of absolute pixel values (`p99.5`):
+For each channel, ExoCat computes a scale from the 99.5th percentile of absolute values (`p99.5`) over all paired training frames, separately for `_in_` and `_gt_`. Test frames do not enter the statistics.
 
-- if `p99.5 <= 4.0`, the coefficient is `norm = 1`;
-- if the channel is constant, `norm = 1` and a warning is printed;
-- otherwise `norm` is chosen by rounding `1 / p99.5` to the nearest convenient number of the form `{1, 2, 5} × 10^k`.
+- If `p99.5 <= 4.0`, `norm = 1`.
+- If the channel is constant, `norm = 1` and a warning is printed.
+- Otherwise `norm` is `1 / p99.5` rounded to the nearest `{1, 2, 5} × 10^k`.
 
-The calculated coefficients are saved in the run record and built into the final `.pt` model, which scales the input itself and returns the result to the original range. Manual normalisation is not required when using the model.
+Very large channels are subsampled deterministically to at most 1,000,000 values per channel. The coefficients are stored in the run record and built into the exported `.pt` model: the model scales its input and converts its output back to the original range.
 
 ### 3.6. Dataset folder structure
 
-Before training starts, `_work/` contains only dataset folders with your EXR files:
+Before training, keep source EXR files in `_work/<dataset>/`.
+
+After training starts, ExoCat creates:
 
 ```
 _work/<dataset>/
-  <prefix>_in_<frame>.exr
-  <prefix>_gt_<frame>.exr
-  <prefix>_test_<frame>.exr
-```
-
-On the first training launch, the program itself creates service folders and files inside the dataset folder:
-
-```
-_work/<dataset>/
-  settings.json                           # saved dataset settings
+  settings.json                           # persisted dataset settings
   input/                                  # source EXR files are moved here
-  output/                                 # all training and export results
+  output/                                 # training, preview and predict results
     <dataset>_<ts>.json                   # run record
     checkpoint_epoch_<5d>_<ts>.safetensors
     checkpoint_epoch_<5d>_<ts>.json
@@ -177,192 +169,187 @@ _work/<dataset>/
     previews_<ts>/<stem>.png
     previews_<ts>/<stem>.exr
     predict_<ts>/<prefix>_out_<frame>.exr
-  _cache/                                 # created when the cache is enabled
+  _cache/                                 # created when cache is enabled
 ```
 
-The `<ts>` label is the creation date and time in `YYYYMMDD_HHMMSS` format:
+`<ts>` is `YYYYMMDD_HHMMSS`:
 
-- the run record, log and metrics table receive the training start time (if it matches, a `_2`, `_3`, etc. suffix is appended);
-- each checkpoint and its corresponding `.pt` model file receive the time of their own save;
-- the `previews_<ts>/` and `contact_sheets_<ts>/` folders receive the time when the first preview is created, and `predict_<ts>/` receives the time when the prediction command is launched;
-- when resuming training (`resume`), writing continues into the original run record, log and metrics files, while new checkpoints and `.pt` models are saved with current timestamps.
+- run record, log and metrics CSV use the run start time (`_2`, `_3`, … on collision);
+- each checkpoint and its exported `.pt` use the save time;
+- `previews_<ts>/` and `contact_sheets_<ts>/` use the time of the first preview in the session;
+- `predict_<ts>/` uses the predict call time (repeated calls create `_2`, `_3`, … without overwriting earlier results);
+- `resume` keeps the original run record, log and metrics CSV; new checkpoints, `.pt` files and preview folders use new timestamps.
+
+The only checkpoint pair kept for a run is the latest one; older `.pt` files, contact sheets and previews remain in `output/`.
 
 ---
 
 ## 4. Settings
 
-Settings are configured **individually for each dataset** and are automatically saved to `_work/<dataset>/settings.json` on any change in the interface or when training is launched from the command line (`resume` updates only `epochs`, `checkpoint_interval` and `gpu` in this file).
+Settings are stored per dataset in `_work/<dataset>/settings.json`. The TUI loads them in this order when **SETUP** opens: `settings.json`, then the newest run record, then defaults. Every edit on SETUP is saved immediately. Training and resume also write the settings used for the run. `--rebuild-cache` forces a cache rebuild.
 
-When the **SETUP** screen opens, parameters are loaded from `settings.json`; if it does not exist yet, from the latest run record; and for a new dataset, default values are filled in. To reset the selected dataset's settings to defaults, press `Ctrl + R`.
-
-Command-line flags on `train` override the corresponding parameters of the datasets trained in that run and are saved as their current settings.
+CLI flags on `train` override the corresponding settings for the datasets trained by that command and are saved as their current settings. RESUME allows changing only `epochs`, `checkpoint_interval` and `gpu`.
 
 | Setting | CLI flag | Default | Description |
 |---|---|---|---|
 | `epochs` | `--epochs N` | `500` | Total number of training epochs. |
-| `checkpoint_interval` | `--checkpoint-interval N` | `50` | Interval (in epochs) for saving a checkpoint, `.pt` model, contact sheets and previews. |
-| `metrics_interval` | `--metrics-interval N` | `10` | Interval (in epochs) for calculating quality metrics and writing CSV rows; metrics are always calculated on the first and last epoch. |
-| `model_size` | `--model-size auto\|S\|M\|L` | `auto` | U-Net size. In `auto` mode it is selected automatically based on available memory and the number of pairs in the dataset. |
-| `batch_size` | `--batch-size auto\|1..32` | `auto` | Minibatch size. In `auto` mode the largest size that fits in memory is chosen (no larger than the number of pairs in the dataset). |
-| `crop_size` | `--crop-size N` | `256` | Side length of the square training crop. In the TUI it switches in steps: `32, 64, 128, 256, 512, 1024`. |
-| `loss_domain` | `--loss-domain symlog\|linear` | `symlog` | Scale for calculating the loss function and metrics for colour and technical channels. |
-| `symlog_b` | `--symlog-b B` | `0.18` | Transition point of `symlog` logarithmic compression (see below). |
-| `perceptual_loss` | `--perceptual-loss` / `--no-perceptual-loss` | `false` | Use perceptual loss (VGG16) for better texture detail. The program expects the weights in the `vgg/` folder; if the file is missing, the TUI switch does not turn on, and command-line mode prints a warning and trains without perceptual loss. |
-| `perceptual_weights` | `--perceptual-weights PATH` | empty | Path to a VGG16 weights file. By default `vgg/vgg16-397923af.pth` in the program folder is used. |
-| `ema` | `--ema` / `--no-ema` | `false` | Exponential moving average (EMA) of weights to smooth training noise. |
-| `resolution_stages` | `--resolution-stages` / `--no-resolution-stages` | `true` | Coarse-to-fine training: 30% of steps at 1/4 resolution, 30% at 1/2 and 40% at full resolution. |
-| `cache` | `--cache` / `--no-cache` | `false` | Cache decoded EXR frames on disk in `_cache/` to speed up repeated reads. |
-| `augmentations` | `--augmentations` / `--no-augmentations` | `true` | Random augmentations during training (flips, 90° rotations, exposure shifts). |
-| `seed` | `--seed N` | `1337` | Initial random number generator seed for reproducible crops. |
-| `device` | `--device auto\|cpu\|mps\|cuda` | `auto` | Computing device (`cuda` — NVIDIA, `mps` — Apple Silicon, `cpu` — processor). |
-| `gpu` | `--gpu auto\|N` | `auto` | CUDA GPU number (`auto` — choose automatically, or `0`, `1`, …). Ignored on `cpu` and `mps`. |
-| `quality_threshold` | `--quality-threshold DB` | not set | Minimum target PSNR threshold (in dB). A warning is printed if quality is lower (training is not interrupted). |
-| `residual` | `--residual` / `--no-residual` | `true` | Residual learning between input and output when the `_in_` and `_gt_` channel sets match. |
-| `channel_classes` | `--channel-class NAME=CLASS` | `{}` | Manual channel class assignment (`colour`, `matte` or `data`). |
+| `checkpoint_interval` | `--checkpoint-interval N` | `50` | Epoch interval for saving a checkpoint, `.pt`, contact sheets and previews. |
+| `metrics_interval` | `--metrics-interval N` | `10` | Epoch interval for validation metrics and CSV rows; metrics are also evaluated on the first and last epoch. |
+| `model_size` | `--model-size auto\|S\|M\|L` | `auto` | U-Net size. In `auto` mode it is chosen from available memory and the number of pairs. |
+| `batch_size` | `--batch-size auto\|1..32` | `auto` | Mini-batch size. In `auto` mode the largest fitting batch is chosen (no larger than the number of pairs). |
+| `crop_size` | `--crop-size N` | `256` | Square training crop size. In SETUP it switches through `32, 64, 128, 256, 512, 1024`. |
+| `loss_domain` | `--loss-domain symlog\|linear` | `symlog` | Domain for loss and metrics on `colour` and `data` channels. |
+| `symlog_b` | `--symlog-b B` | `0.18` | Transition point of the `symlog` compression. |
+| `perceptual_loss` | `--perceptual-loss` / `--no-perceptual-loss` | `false` | Use VGG16 perceptual loss. Requires weights in `vgg/vgg16-397923af.pth` or an explicit path. |
+| `perceptual_weights` | `--perceptual-weights PATH` | empty | Path to VGG16 weights; empty uses `vgg/vgg16-397923af.pth` in the working folder. |
+| `ema` | `--ema` / `--no-ema` | `false` | Exponential moving average of weights. |
+| `resolution_stages` | `--resolution-stages` / `--no-resolution-stages` | `true` | Coarse-to-fine training: 30% of steps at 1/4, 30% at 1/2 and 40% at full resolution. |
+| `cache` | `--cache` / `--no-cache` | `false` | Cache decoded EXR frames in `_cache/`. |
+| `augmentations` | `--augmentations` / `--no-augmentations` | `true` | Random flips, 90° rotations and exposure shifts during training. |
+| `seed` | `--seed N` | `1337` | Random seed for crop and augmentation plans. |
+| `device` | `--device auto\|cpu\|mps\|cuda` | `auto` | Compute device: CUDA, MPS or CPU. |
+| `gpu` | `--gpu auto\|N` | `auto` | CUDA GPU index or `auto`; ignored on `cpu` and `mps`. |
+| `quality_threshold` | `--quality-threshold DB` | not set | Minimum target PSNR in dB; prints a warning if the metric is lower. Does not stop training. |
+| `residual` | `--residual` / `--no-residual` | `true` | Residual learning when `_in_` and `_gt_` have the same channel set. |
+| `channel_classes` | `--channel-class NAME=CLASS` | `{}` | Per-channel class override: `colour`, `matte` or `data`. |
 
-### 4.1. How the `symlog b` parameter works
+The **SETUP** screen exposes 15 fields: `epochs`, `model_size`, `perceptual_loss`, `checkpoint_interval` (`checkpoint every`), `batch_size`, `ema`, `crop_size`, `loss_domain`, `resolution_stages`, `seed`, `symlog_b`, `cache`, `augmentations`, `device`, `gpu`. The remaining settings can be set through CLI flags or `settings.json` (loaded when SETUP opens).
 
-The function `symlog(x) = sign(x) * log1p(|x| / b)` helps the network learn equally well in shadows and midtones as well as on bright HDR highlights:
+### 4.1. How `symlog b` works
 
-- at small values (`|x| << b`) the scale is nearly linear (`x / b`);
-- at large values (`|x| >> b`) logarithmic compression kicks in (`log(|x| / b)`) so that very bright pixels do not overwhelm gradients in the shadows;
-- the `b` parameter sets the transition point (by default `0.18` — the 18% grey level in linear space);
-- increasing `b` expands the linear range; decreasing it compresses bright areas more strongly;
-- the transform is used only when calculating the loss for `colour` and `data` channels and is not built into the model itself. For mattes (`matte`), linear scale is always used.
+`symlog(x) = sign(x) * log1p(|x| / b)`.
 
-### 4.2. Effective settings and resuming training (`resume`)
+- For small values (`|x| << b`) the scale is nearly linear (`x / b`).
+- For large values (`|x| >> b`) logarithmic compression limits very bright pixels.
+- `b` sets the transition point; the default `0.18` corresponds to 18% grey in linear space.
+- `symlog` applies to loss and metrics on `colour` and `data` channels and is not built into the model. `matte` channels always use the linear domain.
 
-- The run record stores the values actually applied, including the results of automatic selection of `model_size`, `batch_size`, `device` and the CUDA GPU actually used.
-- When resuming training (`resume`), only the total number of epochs (`epochs`, which must be strictly greater than the current checkpoint epoch), the save interval (`checkpoint_interval`) and the GPU (`gpu`) may be changed. Other parameters are locked to preserve compatibility with already trained weights.
-- To change model size, crop, loss function or other training parameters, launch a new training run (`train`) — the program creates a separate series of results with a new timestamp.
+### 4.2. Effective settings and resume
+
+- The run record stores effective values, including the resolved `model_size`, `batch_size`, `device` and the physical CUDA GPU used.
+- On resume only `epochs` (strictly greater than the checkpoint epoch), `checkpoint_interval` and `gpu` may change. Other settings are locked to preserve compatibility with the trained weights.
+- To change model size, crop, loss or other training settings, start a new training run with `train`; it creates a new run record with a new timestamp.
+- When resuming with added frames, the normalisation coefficients saved in the run record are kept, and the channel set and order must match the original run.
 
 ---
 
 ## 5. TUI
 
-Launched by running the launcher without arguments in an interactive terminal. All controls are keyboard-only (mouse is not used).
+Run the launcher without arguments in an interactive terminal. The TUI is keyboard-only.
 
-### 5.1. Hotkeys
+### 5.1. Keys and hotkeys
 
 | Key | Action |
 |---|---|
-| `Ctrl + C` | Softly stop all active models and save their checkpoints and `.pt` (exit code 130); pressing again exits immediately. Outside training — exit the program. |
-| `Tab` | Switch focus between panels (on the SETUP screen — between the dataset list and the settings form). |
-| `Ctrl + A` | On dataset picker screens — select or deselect all available datasets. |
-| `Ctrl + D` | On the SETUP screen — copy the selected dataset's settings to all other datasets in the list. |
-| `Ctrl + R` | On the SETUP screen — reset the selected dataset's settings to defaults. On the DONE screen — open the resume training screen (`RESUME`) for the selected run. |
-| `↑` / `↓` | Select a main-menu item, dataset or file in a list; on the TRAINING screen — scroll GPU blocks when they do not fit on screen. |
-| `←` / `→` | Select a parameter in the settings form. |
-| `Enter` | Open a main-menu item, confirm an action or start training. |
-| `Esc` | Return to the previous screen or cancel an action. |
-| `Q` | Quit the program (all settings changes are already saved to disk). |
+| `Ctrl+C` | During training: soft-stop all active models, save checkpoints and `.pt`, then show DONE without exiting. Outside training: ignored. In the CLI, the second `Ctrl+C` terminates immediately with code 130. |
+| `Tab` | On SETUP: switch focus between the dataset list and the settings form. |
+| `Ctrl+A` | On dataset pickers: select or deselect all available datasets (multi-select modes). |
+| `Ctrl+D` | On SETUP: copy the selected dataset settings to all other datasets in the list. |
+| `Ctrl+R` | On SETUP: reset the selected dataset to defaults. On DONE: open RESUME for the selected dataset. |
+| `↑` / `↓` | Select a menu item, dataset, field or file; on TRAIN: scroll GPU blocks when they do not fit. |
+| `←` / `→` | Select a field in SETUP/RESUME; change values or cycle options. |
+| `Space`, `+`, `-` | Cycle/toggle a setting on SETUP; change `gpu` on RESUME; toggle a GPU on SELECT GPU; toggle a dataset in pickers. |
+| `Enter` | Open an item, confirm, start training, open a preview file or submit resume. |
+| `Esc` | Cancel, go back or save and close SELECT GPU. |
+| `q` | Quit on non-training screens. Ignored during training. |
 
 ### 5.2. Main screen
 
-Displays the logo, program version, menu (`Inspect`, `Train`, `Resume`, `Predict`, `Verify`, `Select GPU`, `Previews`, `Quit`) and a status line (for example: `idle · mps · torch 2.16 · 2 datasets in _work`). The active item is marked with `▸` and an accent-coloured label. Select an item with `↑` / `↓` and open it with `Enter`. The footer of every screen lists all controls available there.
+The main screen shows the logo, program version, the menu (`Inspect`, `Train`, `Resume`, `Predict`, `Verify`, `Select GPU`, `Previews`, `Quit`) and a status line such as `idle · mps · torch 2.16 · 2 datasets in _work`. Select an item with `↑` / `↓` and open it with `Enter`. Each screen's footer lists the controls available there.
 
-### 5.3. SETUP screen (run setup)
+### 5.3. SETUP screen
 
-Opened via the main-menu `Train` item.
+Open `Train` in the main menu. The screen is titled `SETUP`.
 
-- **Dataset list:** shows a table of datasets (`▸` — currently selected, `*` — settings differ from defaults) and their status (`empty`, `new exr`, `ready`, `done`, `failed`).
-- The `↑` / `↓` arrows **always** switch the selected dataset — even when focus is in the settings form.
-- The `Tab` key moves focus between the dataset list and the **SETTINGS** parameter panel.
-- **Controls in the settings form:**
-  - `←` / `→` — select a parameter (the active field is highlighted in square brackets `[...]`);
-  - `Space` or `+` — increase the value or enable an option;
-  - `-` — decrease the value or disable an option;
-  - digits (and the `.` point for `symlog b`) — direct numeric input (`Backspace` erases a character);
-  - `Enter` — start training;
-  - `Esc` — return to the main screen without starting.
-- `Ctrl + D` copies the current dataset's parameters to all other datasets in the list.
-- `Ctrl + R` resets the current dataset's parameters to defaults.
-- The `crop size` parameter switches only through fixed values (`32, 64, 128, 256, 512, 1024`); direct numeric input is disabled for it.
-- The `perceptual loss` field is shown greyed out and skipped by `←` / `→` when `vgg/vgg16-397923af.pth` is missing; if the option was on and the file is removed, it switches off automatically.
-- The `gpu` parameter chooses `auto` or an available CUDA GPU number with `Space` / `+` / `-`; with a single CUDA GPU it is fixed to `auto`, shown greyed out and skipped by `←` / `→`. On `cpu` and `mps` it is ignored and also shown greyed out as `auto`.
-- When the `augmentations` parameter is enabled, a note about the augmentation types appears below it: `horizontal flip · rotation 90° · exposure ±1 stop`.
-- Any changes are written instantly to `_work/<dataset>/settings.json`. During active training, settings editing is locked.
+- **Dataset list:** columns `NAME`, `STATUS`, `PAIRS`, `TEST`, `SIZE`, `EPOCHS`, `CKPT`, `MODEL`; `▸` marks the selected row, `*` marks settings that differ from defaults. Status values: `empty`, `new exr`, `ready`, `done`, `failed`.
+- `↑` / `↓` always switch the selected dataset, even when the form is focused. `Tab` moves focus between the list and the settings form.
+- In the form: `←` / `→` select a field; `Space` / `+` / `=` increase or enable; `-` / `_` decrease or disable; digits (and `.` for `symlog b`) edit numeric values; `Backspace` deletes a digit; `Enter` starts training; `Esc` returns to the main menu without starting.
+- `Ctrl+D` copies the selected dataset settings to all other rows; `Ctrl+R` resets the selected row to defaults.
+- `crop size` steps through `32, 64, 128, 256, 512, 1024`; direct numeric input is disabled for it.
+- `perceptual loss` is greyed out and skipped by `←` / `→` when the weights file is missing. If it was enabled and the file is removed, it switches off automatically.
+- `gpu` offers `auto` and all detected CUDA GPU indices. With one or no CUDA GPU it is fixed to `auto`, greyed out and skipped. On a host with two or more CUDA GPUs the field remains selectable even when `device` is `cpu` or `mps`, but its value is ignored on those devices.
+- When `augmentations` is on, a hint below the form shows the augmentation types (`horizontal flip · rotation 90° · exposure ±1 stop`).
+- Every edit is written immediately to `_work/<dataset>/settings.json`. Settings are locked while training is active.
 
-### 5.4. Dataset picker screen (Resume / Predict / Verify / Previews)
+### 5.4. Dataset picker
 
-Opened via the main-menu `Resume`, `Predict`, `Verify` and `Previews` items. Shows all datasets in `_work/` with `✓` (selected) and `○` (not selected) marks. Unavailable datasets are also shown in the list with a short reason next to them (for example, the dataset has not been trained yet, has no checkpoint, no exported model or no previews).
+Opened by `Resume`, `Predict`, `Verify` and `Previews`. All datasets in `_work/` are shown; unavailable datasets display a reason (`no run record`, `no checkpoint`, `no final model`, `no previews`).
 
-- `↑` / `↓` — move through the list.
-- `Space` — toggle the current available dataset (for **Resume**, **Predict** and **Verify**).
-- `Ctrl + A` — select or deselect all available datasets (for **Resume**, **Predict** and **Verify**).
-- `Enter` — for **Resume** opens the **RESUME** screen; for **Predict** and **Verify** runs the selected datasets and opens one shared log; for **Previews** opens the **PREVIEWS** screen for the highlighted available dataset.
-- `Esc` — return to the previous screen.
-- **Previews** selects a single dataset: move with `↑` / `↓` and press `Enter`.
+- `↑` / `↓` move; `Enter` continues.
+- For `Resume`, `Predict` and `Verify`: `Space` toggles the highlighted available dataset, `Ctrl+A` selects or deselects all available datasets, `Enter` runs the operation.
+- For `Previews`: single selection; `Enter` opens the previews screen for the highlighted available dataset.
+- `Esc` goes back.
 
-### 5.5. RESUME screen (resuming training)
+### 5.5. RESUME screen
 
-Opened via the main-menu `Resume` item (after dataset selection) or `Ctrl + R` on the **DONE** screen.
+Opened from `Resume` or by `Ctrl+R` on DONE. Only `epochs`, `checkpoint every` and `gpu` are editable; the other values are shown in the locked summary.
 
-- Only the `epochs` field (with the previous value shown next to it as `(was N)`), `checkpoint interval` and `gpu` can be edited.
-- `↑` / `↓` — switch between the three fields; `←` / `→` — change epochs or interval by one or cycle the GPU (`auto` / number); digits — direct numeric input for epochs and interval.
-- When several datasets are selected, each defaults to the values from its own run record (the field displays `from run record`). Editing a field applies the common value to all selected datasets.
-- Locked parameters are shown below in the line `locked by the run record: ...` (or `locked settings stay per run record: ...` for several datasets) and remain individual for each run.
-- `Enter` — continue training, `Esc` — cancel.
+- `↑` / `↓` switch fields; `←` / `→` change epochs/interval by one or cycle GPU; `Space` / `+` / `-` also cycle GPU; digits and `Backspace` edit epochs and interval.
+- Previous changed values are shown as `(was N)`.
+- With several selected datasets, each field defaults to that run record's value. If values differ, the field shows `per dataset`; if they match, it shows `from run record`. Editing a field applies the common value to all selected datasets.
+- `Enter` continues training; `Esc` cancels.
 
-### 5.6. SELECT GPU screen (GPU selection)
+### 5.6. SELECT GPU screen
 
-Opened via the main-menu `Select GPU` item. Shows the available CUDA GPUs, including a single-GPU host; on a machine without CUDA GPUs the program reports that GPU selection is unavailable. The screen lists each GPU's number, name, memory and state (`enabled` / `disabled`). `↑` / `↓` select a row, `Space` toggles the state (the last enabled GPU cannot be disabled), and `Enter` or `Esc` save the selection and return to the previous screen. The selected set is saved and is not reset after a restart.
+Opened by `Select GPU`. Lists CUDA GPU index, name, memory and state (`enabled` / `disabled`). On a host without CUDA GPUs the screen shows `no CUDA GPUs detected — selection unavailable`.
 
-### 5.7. INSPECT screen (dataset check)
+- `↑` / `↓` select; `Space` toggles (the last enabled GPU cannot be disabled); `Enter` or `Esc` saves the enabled list to `_work/.exocat.json` and returns.
+- Saved indices are intersected with currently available GPUs when loaded; if the intersection is empty, all available GPUs are enabled.
 
-Opened via the main-menu `Inspect` item. Shows a summary of all folders in `_work/`: readiness status, number of `_in_`/`_gt_` pairs, number of test frames, resolution, EXR bit depth, list of input and output channels (long lists are shortened, for example `R G B A +8`). Warnings and calculated normalisation coefficients are shown at the bottom.
+### 5.7. INSPECT screen
 
-- `↑` / `↓` — scroll the table (when there are more than 6 datasets).
-- `Esc` — return to the main screen.
-- The full channel list, brightness ranges and normalisation coefficients without shortening are shown by the `inspect` command. Run it in a separate terminal window through the launcher for your OS, for example `./run-macos.command inspect`.
+Opened by `Inspect`. Shows a compact table of all datasets in `_work/`: status, pair count, test count, resolution, dtype and shortened channel lists. Warnings and normalisation notes appear below the table.
 
-### 5.8. TRAINING screen (training progress)
+- `↑` / `↓` scroll the table when there are more than six datasets.
+- `Esc` returns to the main menu.
+- The `inspect` command prints the full channel lists, value ranges and normalisation coefficients.
 
-The event log is not shown on this screen; instead the screen is split into two panels:
+### 5.8. TRAIN screen
 
-- **Left:** vertically stacked progress blocks for all GPUs (a single device block on `cpu`, `mps` or a single-GPU host). Each block shows GPU number and name, assigned dataset or `idle`, epoch bar and percent progress, step number and remaining time (ETA), loss with a trend sparkline, PSNR (baseline and `delta` gain), speed, resolution stage, memory used, batch and crop size. When blocks do not fit vertically, a scroll window is used (the GPU range is shown in the title); scroll with `↑` / `↓`.
-- **Right:** an `ACTIVE` section with active datasets (their GPU, status and percent progress) and below it a `QUEUE` section with remaining datasets; a counters line at the bottom shows done, failed, skipped and queued datasets.
+The screen is titled `TRAIN` and has no log pane. It is split into two panels:
 
-PSNR, baseline and delta values are updated every `metrics_interval` epochs; loss and speed are updated on every step.
+- **Left:** vertically stacked progress blocks for enabled GPUs, or one device block for CPU/MPS/single-GPU hosts. Each block shows GPU/device, assigned dataset or `idle`, epoch bar and percentage, step/ETA/memory, loss sparkline, PSNR/baseline/delta, speed, stage, batch and crop. When blocks do not fit vertically, the title shows the GPU range and `↑` / `↓` scrolls.
+- **Right:** `ACTIVE` datasets, `QUEUE` datasets and counters for done, failed, skipped and queued datasets.
 
-Controls: `Ctrl + C` — soft stop all active models with checkpoint saving; the results screen opens and the program stays open. A second `Ctrl + C` exits immediately. Use `Q` to quit.
+PSNR, baseline and delta are recalculated every `metrics_interval` epochs (and on the first and last epoch); between evaluations the last values are shown. Loss and speed update every step.
 
-### 5.9. DONE screen (training results)
+`Ctrl+C` soft-stops all active models and switches to DONE; the TUI stays open. `q` is ignored during training. Use `Ctrl+C` to stop and `q` on DONE to exit.
 
-Shows aggregated results for each dataset: status (`✓` — success, `✗` — error, `!` — skipped or stopped), final PSNR, baseline PSNR, `delta` gain, epochs completed and elapsed time. All models are listed: successful, failed, stopped by `Ctrl + C`, and not started because the queue was cleared (`skipped: not started (stopped)`). When a row is selected with `↑` / `↓`, the full path to the final `.pt` file is shown at the bottom.
+### 5.9. DONE screen
 
-- `Ctrl + R` — continue training the selected model (`RESUME`).
-- `Esc` — go back.
-- `Q` — exit the program.
+Shows aggregated results per dataset: status (`✓` done, `✗` failed, `!` skipped or stopped), PSNR, baseline, delta, epochs and elapsed time for completed datasets, plus notes such as `stopped` and `skipped: not started (stopped)`. Selecting a row with `↑` / `↓` shows the model path (relative to the current directory when possible) and a resume hint.
 
-### 5.10. PREVIEWS screen (viewing results)
+- `Ctrl+R` opens RESUME for the selected dataset when a checkpoint and model exist.
+- `Esc` returns to the main menu; `q` quits.
 
-Opened via the main-menu `Previews` item and dataset selection. Shows the list of generated images in the `previews_<ts>/` folder (`input | output` composite in PNG and the final EXR file) and `contact_sheets_<ts>/` folder (`input | gt | output` table by training epoch). Select a file with `↑` / `↓`, open with the default viewer application with `Enter`, return with `Esc`.
+### 5.10. PREVIEWS screen
+
+Opened by `Previews` and a dataset selection. Lists files in the run's `previews_<ts>/` folder (`input | output` PNG and the model-output EXR) and `contact_sheets_<ts>/` folder (`input | gt | output` images by epoch). `↑` / `↓` select, `Enter` opens the file with the system viewer (`open`, `xdg-open` or `os.startfile`), `Esc` goes back, `q` quits.
 
 ### 5.11. Auxiliary screens and launch flags
 
-- **ERROR** — detailed error description and a fix hint; exit with `Esc`.
-- **VERIFY / PREDICT** — shared log and results of model verification or test rendering for the selected datasets; exit with `Esc`.
-- Interface launch flags: `--no-color` (disable colours), `--ascii` (use only basic ASCII characters for borders and logo), `--no-tui` (run in plain text log mode without pseudographics), `--json` (output events as one JSON line per event).
+- **ERROR:** error message and hint; `Esc` returns, `q` quits.
+- **PREDICT / VERIFY log:** shared scrollable log for the selected datasets; `↑` / `↓` scroll, `Esc` closes, `q` quits.
+- Interface flags: `--no-color` disables colours; `--ascii` uses ASCII glyphs and logo; `--no-tui` disables the TUI (without a command, prints a hint); `--json` prints events as one JSON object per line.
 
 ---
 
 ## 6. CLI commands
 
-For automation and farm launches, ExoCat can be invoked directly with arguments through your system launcher (for example, `./run-linux.sh train --only shot01`). On macOS and Windows, use the corresponding launchers. All commands operate on datasets inside the `_work/` folder of the program's current directory.
+Run ExoCat through the launcher with arguments, for example `./run-linux.sh train --only shot01`. All commands operate on datasets inside `_work/` of the current working directory.
 
 | Command | Purpose |
 |---|---|
-| `doctor` | Check the environment, available devices, OpenImageIO/OCIO and the presence of datasets. |
-| `inspect` | Check all datasets without moving files; print the full channel list, value ranges, normalisation coefficients and warnings. |
-| `train` | Train all ready datasets in `_work/` in alphabetical order: on a host with several CUDA GPUs, one model per GPU with a queue; on a single GPU, `cpu` or `mps`, sequentially. |
-| `train --only <dataset>` | Train only one specified dataset. |
-| `resume <dataset>` | Continue training the latest run of the dataset from the last saved checkpoint. |
-| `resume --all` | Continue all datasets that have a run record and checkpoint; unavailable datasets are skipped. |
-| `predict <dataset>` | Run the final `.pt` model on test frames (or `_in_` input frames if there are no test frames) and save the result as EXR. |
-| `verify <dataset>` | Run full verification of the final `.pt` model. |
+| `doctor` | Check the environment, devices, OpenImageIO/OCIO, export pin and dataset count. |
+| `inspect` | Check all datasets without moving files; print full channels, ranges, normalisation coefficients and warnings. |
+| `train` | Train all non-empty datasets in `_work/` in alphabetical order. |
+| `train --only <dataset>` | Train one dataset. |
+| `resume <dataset>` | Continue the newest run of the dataset from its latest checkpoint. |
+| `resume --all` | Continue every dataset with a run record and checkpoint; unavailable datasets are skipped. |
+| `predict <dataset>` | Run the final `.pt` on test frames (or input frames if no test frames exist) and write EXR results. |
+| `verify <dataset>` | Run all verification gates on the final `.pt`. |
 
-Common flags for all commands: `--no-tui`, `--json`, `--no-color`, `--ascii`, `--version`.
+Global flags accepted before or after a subcommand: `--no-tui`, `--json`, `--no-color`, `--ascii`. `--version` is accepted before the subcommand and prints `exocat 1.0.0`.
 
 ### 6.1. Usage examples
 
@@ -380,19 +367,21 @@ Common flags for all commands: `--no-tui`, `--json`, `--no-color`, `--ascii`, `-
 ./run-linux.sh verify shot01
 ```
 
-The `resume` command accepts only `--epochs`, `--checkpoint-interval`, `--gpu auto|N`, `--rebuild-cache`, `--all` and common output formatting flags. `resume --all` continues every dataset with a run record and checkpoint: without flags it uses each dataset's `epochs`, `checkpoint_interval` and `gpu` from its run record; explicit flags apply to all selected datasets. On a host with several CUDA GPUs the same queue as `train` is used.
+`resume` accepts only `--epochs`, `--checkpoint-interval`, `--gpu auto|N`, `--rebuild-cache`, `--all` and the common output flags. Without flags, `resume --all` uses each run record's `checkpoint_interval` and `gpu` and sets `epochs` to `max(record epochs, current checkpoint epoch + 1)`. Explicit flags apply to every selected dataset. On a multi-GPU host the same GPU queue as `train` is used.
 
 ### 6.2. Exit codes
 
 - `0` — success.
-- `1` — error in data, settings, export or `verify` check (in batch training, returned if at least one dataset finished with an error; the remaining datasets continue training).
-- `130` — soft stop on the first `Ctrl + C` press (active checkpoints and `.pt` are saved, the queue is cleared, and datasets not started are marked skipped). A second `Ctrl + C` press terminates the program immediately with the same code.
-- `2` — command-line argument syntax error.
+- `1` — data, configuration, export or `verify` failure; for batch training it is returned if at least one dataset failed, while other datasets continue.
+- `130` — soft stop by `Ctrl+C` (active checkpoints and `.pt` are saved, pending datasets are marked skipped). A second `Ctrl+C` terminates the CLI immediately with the same code.
+- `2` — command-line argument error.
 
-### 6.3. Text and JSON output
+### 6.3. Plain and JSON output
 
-- In normal mode with `--no-tui` (or without an interactive terminal), structured log lines with time and event tag are printed to the terminal.
-- The `--json` flag switches output to machine-readable format (one JSON object per line for each event and epoch progress), for example for integration with render farm managers.
+- Commands print structured log lines with time and event tag by default and when stdout is not a terminal.
+- `--json` prints one JSON object per event, including epoch progress, for render-farm integration.
+- `PlainReporter` suppresses progress events in plain mode; JSON mode includes them.
+- ANSI colour is used only when stdout is a terminal and `--no-color` is not set.
 
 ---
 
@@ -400,121 +389,122 @@ The `resume` command accepts only `--epochs`, `--checkpoint-interval`, `--gpu au
 
 ### 7.1. Model and auto-selection
 
-ExoCat trains a U-Net neural network in one of three sizes: `S` (fastest and most memory-efficient), `M` (balanced) and `L` (maximum quality and highest memory requirements).
+ExoCat trains a U-Net in one of three sizes: `S`, `M` or `L`. `S` has 4 levels (32/64/128/256 channels), `M` has 5 levels (48/96/192/384/768), and `L` has 6 levels (64/128/256/512/1024/2048).
 
-- **Automatic selection of size and batch (`auto`):** the program evaluates available memory and the number of pairs in the dataset. `L` is selected if a batch of ≥ 8 fits; otherwise `M` if a batch of ≥ 4 fits; otherwise `S`. Then the maximum `batch_size` (from 1 to 32) with about 15% free memory headroom is chosen; in `auto` mode the batch size does not exceed the number of pairs in the dataset. For example, with 7 pairs `auto` selects `M` and batch 7; size `L` can be chosen manually if needed.
-- **Out-of-memory protection (OOM):** if memory runs out during training, the program automatically halves `batch_size` (down to 1) and restarts the current epoch with a warning. An error occurs only if memory is insufficient even for batch size 1.
-- **Resolution stages (`resolution_stages`):** the first 30% of steps train on frames downscaled by 4×, the next 30% by 2×, and the final 40% at full resolution.
-- **Augmentations:** random horizontal and vertical flips, 90° rotations (probability 0.5) and random exposure shift within ±1 stop (colour channels only, synchronised between input and target).
-- **Mixed precision:** enabled automatically on supported devices. On numerical instability, the program disables it and continues training in full precision.
+- **Auto size and batch:** ExoCat evaluates available memory and the number of pairs. `L` is chosen if a batch of at least 8 fits, otherwise `M` if a batch of at least 4 fits, otherwise `S`. The largest batch from 1 to 32 is then chosen with a 15% memory reserve; in `auto` mode the batch is no larger than the number of pairs. For example, with 7 pairs, `L` cannot be selected because it needs at least 8; `M` is selected if a batch of at least 4 fits in memory.
+- **OOM recovery:** if memory runs out during training, `batch_size` is halved (minimum 1) and the current epoch restarts with a warning. Training fails if batch size 1 does not fit.
+- **Resolution stages (`resolution_stages`):** the first 30% of steps use 1/4 resolution, the next 30% use 1/2, and the final 40% use full resolution.
+- **Augmentations:** random horizontal and vertical flips and 90° rotations (each with probability 0.5), plus a random exposure factor in `[0.5, 2]` with probability 0.5 on `colour` channels only; applied identically to input and ground truth.
+- **Mixed precision:** enabled automatically on supported devices (MPS and CUDA; CPU uses fp32). A non-finite loss or gradient disables mixed precision and retries the step in fp32; persistent non-finite values fail the dataset.
 
-### 7.2. Loss function
+### 7.2. Losses and EMA
 
-- The base error is measured by the **L1** metric in the selected scale (`symlog` by default or `linear`).
-- For matte channels (`matte`), linear scale is always used together with an additional mask-shape loss.
-- **Perceptual loss (VGG16):** when enabled, adds a texture similarity estimate (weight `0.1`, applied to colour channels only). Put the downloaded `vgg16-397923af.pth` file into the `vgg/` folder in the program folder (see section 10 for details). VGG16 weights are not included in the final `.pt`.
-- **EMA (Exponential Moving Average):** when enabled, maintains a smoothed copy of the weights (coefficient `0.999`, activated after the first 10% of steps), which is used when exporting the final `.pt` model.
+- The base loss is L1 in the selected domain (`symlog` by default or `linear`). `matte` channels always use the linear domain and additionally use a soft-Dice loss. The default L2 weight is 0.
+- **Perceptual loss (VGG16):** optional; adds VGG16 feature L1 loss with weight `0.1` on `colour` channels only. The weights file `vgg16-397923af.pth` is not included and is not downloaded automatically; put it into `vgg/` in the program folder or pass `--perceptual-weights PATH`. Missing weights disable perceptual loss with a warning, and the TUI switch cannot be enabled. VGG16 weights are not embedded in the `.pt`.
+- **EMA:** optional exponential moving average with coefficient `0.999`; it starts after the first 10% of steps and is used for export and previews once started.
 
-### 7.3. Quality metrics and previews
+### 7.3. Metrics and previews
 
-- Quality is evaluated by **PSNR** (in dB) on control crops from different dataset frames. The calculation is performed every `metrics_interval` epochs (10 by default), and also on the first and last epoch; between calculations the interface shows the last obtained values.
-- **Baseline PSNR** shows the quality of “doing nothing” (comparing source `_in_` with reference `_gt_` for matching channels), while `delta` is the quality gain from the trained network.
-- **Contact sheets (`contact_sheets`):** `input | gt | output` composites on training crops for monitoring convergence.
-- **Previews (`previews`):** model run on full test frames, saving both a tone-mapped PNG (via OCIO ACES `sRGB - Display` if the `$OCIO` variable is set, or the built-in `symlog + sRGB` curve) and the original linear EXR.
-- Metrics are written to the CSV table `metrics_<ts>.csv` when calculated; other results are saved on every checkpoint interval.
+- PSNR is evaluated on up to eight deterministic control crops from distinct dataset frames. Metrics are calculated on the first and last epoch and every `metrics_interval` epochs (default 10); between calculations the interface shows the last values.
+- **Baseline PSNR** compares the input `_in_` with the target `_gt_` for matching channels (and 0 for missing output channels) in normalised linear space; `delta` is the quality gain of the network over the baseline.
+- **Contact sheets:** `input | gt | output` composites on training crops, saved as PNG at checkpoint epochs (up to 4 rows).
+- **Test previews:** model output on full test frames, saved as an `input | output` PNG plus a scene-linear float32 EXR of the model output. The PNG uses an OCIO ACES view when OpenColorIO is available and a suitable display/view exists in `$OCIO` or `ocio://default`; otherwise it uses a fixed symlog+sRGB view. The chosen view label is stored in the run record.
+- Metrics rows are appended to `metrics_<ts>.csv` when metrics are evaluated; checkpoints, `.pt`, contact sheets and previews are saved at checkpoint intervals and at the end.
 
-### 7.4. Checkpoints, resuming and stopping
+### 7.4. Checkpoints, resume and soft stop
 
-- Checkpoints are saved every `checkpoint_interval` epochs, at the end of training and on soft stop (`Ctrl + C`).
-- To save disk space, only the **latest** checkpoint of a run is kept (the previous `.safetensors` + `.json` pair is deleted after the new one is successfully exported), but all exported `model_epoch_*.pt` models, contact sheets and previews are kept for every interval.
-- When a checkpoint is saved, the program immediately exports and verifies the corresponding `model_epoch_<5d>_<ts>.pt` file.
-- The dataset's final model is the `.pt` file with the highest epoch number from the latest run.
-- The `resume` command continues training from the latest checkpoint, restoring weights and training state, and appends new results to the existing log and metrics table.
-- Soft stop: `Ctrl + C`; the checkpoint and `.pt` are saved.
+- Checkpoints are saved every `checkpoint_interval` epochs, at the final epoch and on soft stop (without duplicating a checkpoint already saved for that epoch).
+- When a checkpoint is saved, ExoCat exports `model_epoch_<5d>_<ts>.pt` and runs a light check that the scripted model loads and matches the eager model on one deterministic random crop.
+- Only the latest checkpoint pair (`.safetensors` + `.json`) of a run is kept; all exported `.pt` files, contact sheets and previews remain.
+- The final model is the newest recorded exported `.pt` of the latest run (highest epoch).
+- `resume` restores model, EMA, optimizer, scaler and step, rebuilds the schedule for the new total steps, appends to the existing log and metrics CSV, and keeps the original run record suffix.
+- Soft stop in the CLI (`Ctrl+C`) saves a checkpoint and `.pt`, marks the run `stopped` and exits with code 130. In the TUI it switches to DONE; the TUI stays open.
 
-#### Adding new frames and continuing training
+### 7.5. Adding frames and resuming
 
-You can add new frames to a dataset and continue an existing training run with the `resume` command or through the **RESUME** screen without creating a new run. New frames must be compatible with the already trained model:
+To add frames to an existing run, stop training first and put new EXR files into `_work/<dataset>/input/` or the dataset root. On `resume`, root files are moved into `input/`.
 
-- stop any active training first: files added while the program is running are not picked up by the current run;
-- put new EXR files into `_work/<dataset>/input/` or the root of `_work/<dataset>/`; on resume, files from the root are moved into `input/`;
-- the set and order of channels on each side (`_in_` and `_gt_`) must match the existing dataset files;
-- new training frames must have the same resolution as the other training frames in the dataset;
-- new test frames `_test_` may have a different resolution but must contain all input channels;
-- file names and frame pairs must follow the usual `_in_` / `_gt_` / `_test_` naming rules.
+- Channel set and order on each side must match the existing files.
+- New training frames must have the same resolution as the existing training frames.
+- New test frames may have a different resolution but must contain all input channels.
+- File naming follows the normal `_in_` / `_gt_` / `_test_` rules.
 
-New frames participate in training starting from the next epoch after resuming; already completed epochs are not recalculated. Normalisation coefficients for channels saved in the run record remain unchanged. With `cache` enabled, the cache updates automatically because the file set changed.
+New frames participate from the next epoch after resume; completed epochs are not recalculated. Normalisation coefficients saved in the run record remain unchanged. Adding or reordering channels makes resume fail with `dataset channels changed since the run started`; restore the previous channel set and order, or start a new training run. With `cache` enabled, the cache rebuilds automatically because the file set changed.
 
-If you add new channels or change the order of existing ones, resume fails with `dataset channels changed since the run started`. Remove or fix the new files, restore the previous channel set and order, and repeat resume. If you need new channels, start a new training run (`train`).
+### 7.6. Frame cache
 
-### 7.5. Frame caching (`cache`)
+With `cache` enabled, decoded EXR frames are stored as float32 in `_work/<dataset>/_cache/` to speed up repeated reads. Before building, ExoCat prints the estimated disk requirement. If source files change, the cache is rebuilt automatically; `--rebuild-cache` forces a rebuild.
 
-- When `cache` is enabled, decoded EXR frames are saved to disk in `_work/<dataset>/_cache/`, which accelerates training when frames are re-read.
-- Before building the cache, the program estimates and prints the required disk space.
-- If source files in `input/` change, the cache is updated automatically; use the `--rebuild-cache` flag to force a rebuild.
+### 7.7. Training on multiple GPUs
 
-### 7.6. Training on multiple GPUs
-
-- If the host has several CUDA GPUs and more than one is enabled in the `Select GPU` menu, the program trains one model on each enabled GPU at the same time. Remaining datasets wait in an alphabetical queue and start on a GPU as soon as it frees.
-- For a dataset with `gpu = auto`, any free enabled GPU is used. When a specific `gpu` number is set, the dataset waits for that GPU even if another one is free.
-- If a dataset requests a GPU that is disabled in the `Select GPU` menu or missing on the host, the dataset fails with a clear error and is not moved to another GPU.
-- On soft stop (`Ctrl + C`), all active models save checkpoints and `.pt`, and datasets still in the queue receive the `not started` status.
-- `resume --all` and resuming several datasets in the TUI on a host with several CUDA GPUs use the same GPU queue as training.
-- On a host with one CUDA GPU, and on `cpu` and `mps`, datasets train sequentially one at a time. Empty datasets are skipped and do not occupy a queue slot.
+- When two or more CUDA GPUs are available, training uses a scheduler that dispatches one model per enabled GPU. Remaining datasets wait in an alphabetical FIFO queue and start when a GPU slot is free.
+- With `gpu = auto`, any free enabled GPU is used. With an explicit GPU index, the dataset waits for that GPU even if another one is free.
+- If a dataset requests a disabled or missing GPU, it fails with a clear error and is not moved to another GPU.
+- On soft stop, active models save checkpoints and `.pt`; queued datasets become `not started` (shown on DONE as `skipped: not started (stopped)`).
+- `resume --all` and multi-dataset TUI resume use the same queue when available.
+- Hosts with fewer than two available CUDA GPUs (single GPU, CPU or MPS) train datasets sequentially. Empty datasets are skipped and do not occupy a slot.
 
 ---
 
-## 8. Export and model verification
+## 8. Export and verification
 
-### 8.1. What you get
+### 8.1. Output `.pt`
 
-- A ready TorchScript model (`.pt`) is exported, compatible with TorchScript environments based on libtorch 2.7.1 or newer (including the `CatFileCreator` node in Nuke 17.0+).
-- The model accepts a frame of arbitrary size with the same number of input channels it was trained with, and returns output channels in the order defined during training.
+- ExoCat exports a TorchScript model (`.pt`) compatible with the `CatFileCreator` node in Nuke 17.0+. Conversion to `.cat` is done outside ExoCat.
+- The model accepts a frame of arbitrary size with the trained number of input channels and returns the trained output channels in order.
 - Input normalisation and output denormalisation are built into the model; values are not clamped.
-- If residual learning was used during training, it is also built into the model.
+- Residual learning, when used during training, is built into the model.
 
-### 8.2. Automatic check on export
+### 8.2. Export light check
 
-When saving a checkpoint, ExoCat automatically verifies that the exported `.pt` model loads and produces the same result as the training model. If the check fails, `.pt` is not saved and training reports an error.
+When saving a checkpoint, ExoCat scripts the model in the isolated export environment (`envs/export-torch2.7.1`, `torch==2.7.1`), saves the `.pt`, loads it, and compares its output with the eager model on one deterministic random crop of the training crop size.
+
+The check requires matching shape and dtype, finite output, and `max|delta| <= 1e-4`. If the check fails, the `.pt` is not replaced and training reports an error. Full verification is a separate `verify` command.
 
 ### 8.3. `verify` command
 
-Runs an extended verification of the final `.pt` model on real dataset crops and a full dataset frame:
+Verifies the final `.pt` of the newest run against the matching checkpoint JSON/safetensors (same epoch and save timestamp) on real dataset crops and one full frame:
 
-- coincidence of results from the original and exported models;
-- operation on CPU and GPU, including half precision, and matching data type;
-- handling of non-standard and large resolutions, including 2K and 4K, with time and peak memory measurements;
-- matching input and output channel counts.
+- **Parity:** at least 20 real crops plus one full frame, eager vs scripted fp32 on CPU, `max|delta| <= 1e-4`.
+- **Device/dtype matrix:** CPU fp32; MPS or CUDA fp32 and fp16 when an accelerator is available, with output dtype matching input dtype; fp16 deviation from fp32 is reported separately. GPU rows are skipped with a reason when no accelerator exists.
+- **Size matrix:** odd `37x53`, frame-multiple pair, `1x1`, `2x3`, `3x5`, 2K `2048x1080` and 4K `3840x2160`, with time and peak memory.
+- **Contract:** batch 1 yields exact `Cin`/`Cout`; wrong channel count is rejected.
+
+`verify` exits with code 0 only when all non-skipped gates pass. Old `.pt` files whose checkpoint pair was pruned cannot be verified with `verify`.
 
 ### 8.4. `predict` command
 
-Loads the final `.pt` model of the latest run, processes all test frames `_test_` (or all input `_in_` frames if there are no test frames) and saves the result as 32-bit linear OpenEXR in `output/predict_<ts>/<prefix>_out_<frame>.exr`. This lets you evaluate the model on full frames before using it in your workflow.
+Loads the final `.pt` of the newest run in the main environment, runs it on every test frame `_test_` (or every `_in_` frame if there are no test frames), and writes scene-linear float32 EXR files with the output channel names to `output/predict_<ts>/<prefix>_out_<frame>.exr`. Repeated calls create `_2`, `_3`, … folders without overwriting earlier results.
+
+Before inference, `predict` scans the dataset without moving files, which computes normalisation statistics and decodes the dataset frames.
 
 ---
 
 ## 9. Troubleshooting
 
-| Message or symptom | Cause and solution |
+| Message or symptom | Cause and action |
 |---|---|
-| `offline mode: uv is not installed in runtime/uv` | Launch the launcher once with internet access and without the `--offline` flag to install the environment for the first time. |
-| `check failed: main environment does not match uv.lock` | Launch the launcher with the `--setup` flag to synchronise libraries. |
-| `no EXR files` / dataset skipped | Check that `_work/<dataset>/` contains files with `_in_` and `_gt_` markers in their names. |
-| `input/... already exists...` | Name conflict between files in the dataset root and files already moved into the `input/` subfolder. Delete or rename the duplicate. |
-| `channel set differs` | All files in one group (`_in_` or `_gt_`) must have the same set of channels in exactly the same order. |
-| `resolution differs` | All training frames within one dataset must have the same width and height. |
-| `... smaller than crop size ...` | Frame dimensions are smaller than the selected `crop_size`. Reduce `crop_size` in settings or use larger frames. |
-| `perceptual loss disabled: weights not found ...` | `vgg16-397923af.pth` was not found in the `vgg/` folder in the program folder. Put it there to enable perceptual loss; training continues without it. |
-| `out of memory even with batch size 1` | Not enough memory. Reduce `crop_size` (for example, from `512` to `256`) or choose a smaller model size (`S` or `M`). |
-| `GPU N is disabled or unavailable in the global GPU selection` | The GPU is disabled in the `Select GPU` menu or missing. Enable it there or choose `auto` or another enabled GPU in the `gpu` setting. |
-| `verify` fails or runs slowly on resolution tests | Verifying a full 4K frame requires a large amount of memory (see section 10). |
-| Model export error | Launch the launcher with `--setup` and check status with the `doctor` command via the launcher. |
-| The program takes a long time on `inspect` with a large dataset | When scanning, ExoCat reads EXR frames to calculate normalisation statistics. Wait for completion or run `inspect` via the launcher from the command line to monitor progress. |
+| `offline mode: uv is not installed in runtime/uv` | Run the launcher once without `--offline` to download uv into `runtime/uv`. |
+| `check failed: main environment does not match uv.lock` | Run the launcher with `--setup` to sync the environments. |
+| `no EXR files` / dataset skipped | Put `<prefix>_in_<frame>.exr` and `<prefix>_gt_<frame>.exr` into `_work/<dataset>/`. |
+| `input/... already exists...` | A root file collides with a file already in `input/`; rename or remove one. |
+| `channel set differs` | All files on one side must have the same channels in the same order. |
+| `resolution differs` | All training frames in one dataset must have the same width and height. |
+| `... smaller than crop size ...` | Reduce `crop_size` or use larger training frames. |
+| `perceptual loss disabled: weights not found ...` | Put `vgg16-397923af.pth` into `vgg/` or pass `--perceptual-weights PATH`; training continues without perceptual loss. |
+| `out of memory even with batch size 1` | Reduce `crop_size` or choose a smaller model size (`S` or `M`). |
+| `GPU N is disabled or unavailable in the global GPU selection` | Enable the GPU in `Select GPU` or choose `auto` or another enabled GPU in SETUP/`--gpu`. |
+| `verify` fails or runs slowly on size tests | Full-frame inference uses substantial memory; see [limitations.md](../documentation/limitations.md). |
+| Export error | Run the launcher with `--setup` and check `exocat doctor` and the export environment. |
+| `inspect` is slow on a large dataset | Scanning decodes EXR frames to compute normalisation statistics; wait for completion or run `inspect` through the launcher. |
 
 ---
 
 ## 10. Limitations and notes
 
-- **Weights for Perceptual Loss:** VGG16 weights are not included in the package and are not downloaded by the program automatically — download `vgg16-397923af.pth` yourself in compliance with the ImageNet licence and put it into the `vgg/` folder in the program folder (the folder is already included). The file is available to all datasets; in the TUI perceptual loss is toggled with space in SETUP. When the file is missing, the field is shown greyed out and skipped by `←` / `→`, and a previously enabled option switches off automatically; command-line mode prints a warning and trains without perceptual loss. A custom path, if needed, can be set with `--perceptual-weights PATH` or the `perceptual_weights` field in dataset settings.
-- **`resume` limitations:** when resuming training, only the epoch count (`epochs`), checkpoint save interval (`checkpoint_interval`) and GPU (`gpu`) can be changed.
-- **Reproducibility:** bit-exact repeatability of results is guaranteed only when training on CPU. On GPU (`cuda` and `mps`), minor differences between runs are possible due to parallel computation; crop and augmentation selection for each epoch is tied to `seed` and `epoch`.
-- **Compatibility:** macOS (Apple Silicon), Linux and Windows. Exported `.pt` files are verified on PyTorch 2.7.1+.
+- **Perceptual loss weights:** VGG16 weights are not included and are not downloaded automatically. Download `vgg16-397923af.pth` yourself and follow its terms of use (see `NOTICE`), then put it into `vgg/` in the program folder or pass `--perceptual-weights PATH`. The file is shared by all datasets; in the TUI the switch is available only when the file exists. When the file is missing, the field is greyed out and skipped, and a previously enabled option switches off automatically; CLI mode prints a warning and trains without perceptual loss.
+- **Resume limitations:** only `epochs` (greater than the checkpoint epoch), `checkpoint_interval` and `gpu` can change. Other training settings are locked; changing the channel set or order invalidates resume. Normalisation coefficients saved in the run record are retained.
+- **Reproducibility:** with the same seed and environment, CPU training is intended to be repeatable; on CUDA and MPS, small differences between runs are possible because of parallel execution. Per-epoch crop and augmentation plans depend on `seed` and `epoch`.
+- **Memory:** inference, test previews and `predict` run on full frames without internal tiling. Large frames can require substantial memory; use `verify` to measure the model on 2K/4K frames.
+- **Compatibility:** macOS (Apple Silicon), Linux and Windows. Exported `.pt` files are created and verified under PyTorch 2.7.1 and are compatible with `CatFileCreator` in Nuke 17.0+.
+- **Complete reference:** see [interfaces.md](../documentation/interfaces.md) for the full CLI, file and event contract.

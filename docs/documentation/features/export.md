@@ -7,16 +7,16 @@ Related code: [`export/torchscript.py`](../../../src/exocat/export/torchscript.p
 ## Export flow
 
 1. Training writes `checkpoint_epoch_<5d>_<ts>.safetensors` and `.json`; JSON contains `model` spec and `export_prefix` (`model.` or `ema.`).
-2. Main CLI calls `export_checkpoint(metadata, weights, out)` which runs in the export environment (`uv run --project envs/export-torch2.7.1 --frozen python -m exocat.export.torchscript export ...`). The subprocess environment sets `PYTHONPATH` to `src/` and points `UV_PROJECT_ENVIRONMENT` at `runtime/export` when present.
-3. The subprocess builds `ModelSpec.build()`, loads weights with the prefix, calls `.eval()`, scripts with `torch.jit.script`, saves atomically to `model_epoch_<5d>_<ts>.pt`.
-4. **Light check** in the same subprocess: load the saved file, run on one deterministic random crop of `crop_size`, compare shape, dtype, finiteness and `max|delta| <= 1e-4` against eager output. Any mismatch raises and the `.pt` is not replaced.
+2. The main process calls `export_checkpoint(metadata, weights, out)` which runs in the export environment (`uv run --project envs/export-torch2.7.1 --frozen python -m exocat.export.torchscript export ...`). The subprocess environment sets `PYTHONPATH` to `src/` and points `UV_PROJECT_ENVIRONMENT` at `runtime/export` when present.
+3. The subprocess builds `ModelSpec.build()`, loads weights with the prefix, calls `.eval()`, scripts with `torch.jit.script`, saves to a temporary file and atomically replaces `model_epoch_<5d>_<ts>.pt`.
+4. **Light check** in the same subprocess: load the saved temporary file, run on one deterministic random crop of `crop_size`, compare shape, dtype, finiteness and `max|delta| <= 1e-4` against eager output. Any mismatch raises and the `.pt` is not replaced.
 5. Output JSON on stdout: `ok`, `max_delta`, `torch`, `size`, `cin`, `cout`, `crop`, `params`, `out`.
 
-There is no manifest, channel sidecar or Nuke-specific script snippet: the deliverable is only the `.pt`.
+There is no manifest, channel sidecar or Nuke-specific script snippet: the deliverable is only the `.pt`. The `.pt` is compatible with the `CatFileCreator` node in Nuke 17.0+; conversion to `.cat` happens outside ExoCat.
 
 ## Verification gates (`exocat verify <dataset>`)
 
-Main environment finds the newest run record, its final `.pt` (recorded in the run record), and the matching checkpoint JSON/safetensors (same epoch and save timestamp). It scans the dataset without moving files, extracts 20 real crops of the training crop size plus one full input frame into a temporary `.npz` under `_temporary/`, then runs the verification command in the export environment. The temporary directory is removed after the call.
+The main environment finds the newest run record, its final `.pt` (recorded in the run record), and the matching checkpoint JSON/safetensors (same epoch and save timestamp). It scans the dataset without moving files, extracts 20 real crops of the training crop size plus one full input frame into a temporary `.npz` under `_temporary/`, then runs the verification command in the export environment. The temporary directory is removed after the call (removal is best-effort if the directory is not empty).
 
 | Gate | Details | Pass condition |
 |---|---|---|
@@ -27,8 +27,10 @@ Main environment finds the newest run record, its final `.pt` (recorded in the r
 
 When no GPU/MPS device exists, GPU rows are marked skipped and do not fail the gate. The full gate JSON is printed by the subprocess and summarized through `verify` log events; exit code is 0 only if all non-skipped gates pass. `--skip-size-matrix` exists only in the internal export subprocess; the product CLI always runs the full matrix.
 
+`verify` requires the matching checkpoint pair next to the `.pt`; because only the latest checkpoint pair is kept, old `.pt` files whose checkpoint was pruned cannot be verified. `predict` and Nuke load the `.pt` without checkpoint metadata.
+
 ## Predict
 
 `exocat predict <dataset>` loads the final `.pt` of the newest run into the main environment (using `torch.jit.load` or the internal serialization loader when torch 2.16 does not expose the public attribute), runs it on every test frame (or every `_in_` frame if no test frames exist), checks batch/output channel/spatial dims, and writes scene-linear float32 EXR results with the output channel names into `output/predict_<ts>/` named `<prefix>_out_<frame>.exr`. Repeated calls create `_2`, `_3` folders without overwriting previous results.
 
-Full-frame inference memory and timing reference for S/M/L models at 2K and 4K are in [limitations.md](../limitations.md); internal tiling is deferred to a later version.
+Before inference, `predict` scans the dataset without moving files; the scan decodes frames to compute normalisation statistics, so it is not instant on very large datasets. See [limitations.md](../limitations.md) for full-frame memory considerations.
