@@ -178,3 +178,167 @@ def test_no_test_frames_returns_no_previews(tmp_path):
         device=torch.device("cpu"),
     )
     assert result == []
+
+
+def test_detect_view_transform_falls_back_without_ocio(monkeypatch):
+    monkeypatch.setattr(oiio, "supportsOpenColorIO", False)
+    vt = preview.detect_view_transform()
+    assert vt.kind == "symlog_srgb"
+
+
+def test_detect_view_transform_handles_config_enumeration_branches(monkeypatch):
+    monkeypatch.setattr(preview.os, "environ", {"OCIO": "ocio://default"})
+    monkeypatch.setattr(oiio, "supportsOpenColorIO", True)
+    calls = []
+
+    class Config:
+        def getDisplayNames(self):
+            return ["sRGB", "Other"]
+
+        def getViewNames(self, display):
+            return ["ACES 1.0 SDR-video", "ACES 1.0 HDR-video"]
+
+    def make_config(name):
+        calls.append(name)
+        return Config()
+
+    monkeypatch.setattr(oiio, "ColorConfig", make_config)
+    vt = preview.detect_view_transform()
+    assert calls == ["ocio://default"]
+    assert vt.kind == "ocio"
+    assert vt.label == "ocio:sRGB:ACES 1.0 SDR-video"
+
+
+def test_detect_view_transform_handles_empty_configs_and_fallbacks(monkeypatch):
+    monkeypatch.setattr(preview.os, "environ", {"OCIO": "ocio://default"})
+    monkeypatch.setattr(oiio, "supportsOpenColorIO", True)
+
+    class EmptyConfig:
+        def getDisplayNames(self):
+            return []
+
+        def getViewNames(self, display):
+            return []
+
+    monkeypatch.setattr(oiio, "ColorConfig", lambda name: EmptyConfig())
+    assert preview.detect_view_transform().kind == "symlog_srgb"
+
+    class NoViewsConfig:
+        def getDisplayNames(self):
+            return ["sRGB"]
+
+        def getViewNames(self, display):
+            return []
+
+    monkeypatch.setattr(oiio, "ColorConfig", lambda name: NoViewsConfig())
+    assert preview.detect_view_transform().kind == "symlog_srgb"
+
+    class GenericViewConfig:
+        def getDisplayNames(self):
+            return ["sRGB"]
+
+        def getViewNames(self, display):
+            return ["View"]
+
+    monkeypatch.setattr(oiio, "ColorConfig", lambda name: GenericViewConfig())
+    vt = preview.detect_view_transform()
+    assert vt.kind == "ocio"
+    assert vt.view == "View"
+
+    class ViewerConfig:
+        def getDisplayNames(self):
+            return ["sRGB"]
+
+        def getViewNames(self, display):
+            return ["ACES HDR only"]
+
+    monkeypatch.setattr(oiio, "ColorConfig", lambda name: ViewerConfig())
+    vt = preview.detect_view_transform()
+    assert vt.kind == "ocio"
+    assert vt.view == "ACES HDR only"
+
+    def broken_config(name):
+        raise RuntimeError("broken config")
+
+    monkeypatch.setattr(oiio, "ColorConfig", broken_config)
+    assert preview.detect_view_transform().kind == "symlog_srgb"
+
+
+def test_channels_to_rgb_handles_zero_and_two_channels():
+    empty = np.zeros((2, 2, 0), dtype=np.float32)
+    assert np.allclose(preview.channels_to_rgb(empty, []), 0.0)
+    two = np.stack([np.full((2, 2), 0.5, np.float32), np.full((2, 2), 0.75, np.float32)], axis=-1)
+    rgb = preview.channels_to_rgb(two, ["Y", "depth"])
+    assert np.allclose(rgb[..., 0], 0.5)
+    assert np.allclose(rgb[..., 1], 0.75)
+    assert np.allclose(rgb[..., 2], 0.0)
+
+
+def test_apply_ocio_reports_buffer_and_display_errors(monkeypatch):
+    class FakeSpec:
+        def __init__(self, *args, **kwargs):
+            self.channelnames = None
+
+    class FakeBuf:
+        mode = "ok"
+
+        def __init__(self, spec=None):
+            self._pixels = np.zeros((2, 2, 3), dtype=np.uint8)
+
+        def set_pixels(self, roi, array):
+            return FakeBuf.mode != "set"
+
+        def geterror(self):
+            return f"error-{FakeBuf.mode}"
+
+        def get_pixels(self, fmt):
+            if FakeBuf.mode == "get":
+                return None
+            return self._pixels
+
+    class Algo:
+        @staticmethod
+        def ociodisplay(dst, src, **kwargs):
+            return FakeBuf.mode != "display"
+
+    monkeypatch.setattr(oiio, "ImageSpec", FakeSpec)
+    monkeypatch.setattr(oiio, "ImageBuf", FakeBuf)
+    monkeypatch.setattr(oiio, "ROI", lambda *args: args)
+    monkeypatch.setattr(oiio, "ImageBufAlgo", Algo)
+    vt = preview.ViewTransform(
+        kind="ocio", label="x", colorconfig="cfg", display="sRGB", view="View"
+    )
+    rgb = np.zeros((2, 2, 3), dtype=np.float32)
+    for mode, message in [
+        ("set", "error-set"),
+        ("display", "error-display"),
+        ("get", "error-get"),
+    ]:
+        FakeBuf.mode = mode
+        with pytest.raises(RuntimeError, match=message):
+            preview._apply_ocio(rgb, vt)
+    FakeBuf.mode = "ok"
+    out = preview._apply_ocio(rgb, vt)
+    assert out.shape == (2, 2, 3)
+    assert out.dtype == np.uint8
+
+
+def test_generate_contact_sheet_handles_empty_crops(tmp_path):
+    out = tmp_path / "out"
+    model = torch.nn.Linear(1, 1)
+
+    path = preview.generate_contact_sheet(
+        dataset=None,
+        loader=None,
+        model=model,
+        epoch=3,
+        output_dir=out,
+        suffix="run",
+        view=preview.ViewTransform(kind="symlog_srgb"),
+        device=torch.device("cpu"),
+        crops=[],
+    )
+    assert path.is_file()
+    assert path.parent.name == "contact_sheets_run"
+    assert path.name == "epoch_00003.png"
+    assert model.training is True

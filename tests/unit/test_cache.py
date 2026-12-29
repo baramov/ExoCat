@@ -110,3 +110,55 @@ def test_progress_callback_reports_counts(tmp_path):
     seen = []
     fc.prepare(files, on_progress=lambda done, total: seen.append((done, total)))
     assert seen == [(1, 3), (2, 3), (3, 3)]
+
+
+def test_manifest_invalid_shapes_and_missing_entries_are_rejected(tmp_path):
+    from exocat.data.cache import FrameCache
+
+    cache = FrameCache(tmp_path)
+    assert cache.load_manifest() is None
+    cache.cache_dir.mkdir(parents=True)
+    cache.manifest_path.write_text("[]")
+    assert cache.load_manifest() is None
+    cache.manifest_path.write_text('{"version": 1}')
+    assert cache.load_manifest() is None
+    cache.manifest_path.write_text('{"entries": {}}')
+    assert cache.load_manifest() == {"entries": {}}
+
+
+def test_save_manifest_without_loaded_manifest_does_nothing(tmp_path):
+    from exocat.data.cache import FrameCache
+
+    cache = FrameCache(tmp_path)
+    cache.save_manifest()
+    assert not cache.cache_dir.exists()
+
+
+def test_cache_validity_and_get_frame_rebuild_manifest(tmp_path):
+    import numpy as np
+
+    from exocat.data.cache import FrameCache
+
+    source = tmp_path / "frame.exr"
+    source.write_bytes(b"data")
+    files = [source]
+    cache = FrameCache(tmp_path)
+
+    def decoder(path):
+        return np.full((2, 3, 1), 7.0, dtype=np.float32)
+
+    assert cache.prepare(files, decoder=decoder) == 1
+    assert cache.prepare(files, decoder=decoder) == 0
+    assert cache.is_valid(files)
+    cached_file = cache.cache_dir / cache.load_manifest()["entries"]["frame.exr"]["cache"]
+    cached_file.unlink()
+    assert not cache.is_valid(files)
+    source.unlink()
+    assert not cache.is_valid(files)
+
+    source.write_bytes(b"data2")
+    fresh = FrameCache(tmp_path / "fresh")
+    (tmp_path / "fresh").mkdir()
+    read = fresh.get_frame(source, decoder=decoder)
+    assert np.allclose(read, 7.0)
+    assert fresh.load_manifest()["entries"]["frame.exr"]["shape"] == [2, 3, 1]

@@ -224,3 +224,105 @@ def test_final_model_path_uses_record_latest_model(tmp_path):
     found = checkpoint.final_model_path(tmp_path, "run1")
     assert found is not None
     assert found.name == model_name
+
+
+def test_atomic_writers_clean_temporary_files_when_replace_fails(tmp_path, monkeypatch):
+    def fail_replace(src, dst):
+        raise OSError("replace failed")
+
+    monkeypatch.setattr(checkpoint.os, "replace", fail_replace)
+    with pytest.raises(OSError, match="replace failed"):
+        checkpoint._atomic_write_json(tmp_path / "data.json", {"a": 1})
+    assert [p for p in tmp_path.iterdir() if "tmp" in p.name] == []
+    with pytest.raises(OSError, match="replace failed"):
+        checkpoint._atomic_save_tensors(tmp_path / "weights.safetensors", {"a": torch.zeros(1)})
+    assert [p for p in tmp_path.iterdir() if "tmp" in p.name] == []
+
+
+def test_device_type_and_missing_module_state(tmp_path):
+    assert checkpoint._device_type("cuda") == "cuda"
+    assert checkpoint._device_type("cuda:1") == "cuda"
+    assert checkpoint._device_type("mps") == "mps"
+    assert checkpoint._device_type("cpu") == "cpu"
+    spec = make_spec()
+    assert checkpoint._load_module_state(spec, {}, "model.", "cpu") is None
+    optimizer = checkpoint._restore_optimizer(spec.build(), {"optimizer": {}}, {}, "cpu")
+    assert isinstance(optimizer, torch.optim.AdamW)
+
+
+def test_restore_checkpoint_rejects_missing_model_weights(tmp_path):
+    from safetensors.torch import save_file
+
+    spec = make_spec()
+    json_path = tmp_path / "checkpoint_epoch_00001_s1.json"
+    json_path.write_text(
+        json.dumps(
+            {
+                "model": spec.to_dict(),
+                "settings": Settings().to_dict(),
+                "epoch": 1,
+                "step": 1,
+                "ema": {"enabled": False},
+                "amp": {"enabled": False},
+            }
+        )
+    )
+    save_file({"ema.weight": torch.zeros(1)}, str(json_path.with_suffix(".safetensors")))
+    with pytest.raises(Exception) as info:
+        checkpoint.restore_checkpoint(json_path, device="cpu")
+    assert "has no model weights" in str(info.value)
+
+
+def test_prune_and_latest_ignore_malformed_or_incomplete_files(tmp_path):
+    checkpoint.prune_checkpoints(tmp_path / "missing", "s1", keep_epoch=1)
+    (tmp_path / "checkpoint_epoch_bad_s1.json").write_text("{}")
+    (tmp_path / "checkpoint_epoch_00010_s1.json").write_text("{}")
+    (tmp_path / "checkpoint_epoch_00020_s1.json").write_text("{}")
+    (tmp_path / "checkpoint_epoch_00020_s1.safetensors").write_text("x")
+    checkpoint.prune_checkpoints(tmp_path, "s1", keep_epoch=20)
+    assert not (tmp_path / "checkpoint_epoch_00010_s1.json").exists()
+    assert (tmp_path / "checkpoint_epoch_bad_s1.json").exists()
+    found = checkpoint.latest_checkpoint(tmp_path, "s1")
+    assert found is not None
+    assert found[0].name == "checkpoint_epoch_00020_s1.json"
+
+
+def test_final_model_path_skips_corrupt_records_and_missing_targets(tmp_path):
+    assert checkpoint.final_model_path(tmp_path / "missing", "s1") is None
+    (tmp_path / "shot01_run.json").write_text("{broken")
+    (tmp_path / "shot01_other.json").write_text(json.dumps({"suffix": "other"}))
+    (tmp_path / "shot01_run2.json").write_text(
+        json.dumps({"suffix": "run2", "latest_model": "missing.pt"})
+    )
+    assert checkpoint.final_model_path(tmp_path, "run2") is None
+    (tmp_path / "model_epoch_00001_run2.pt").write_text("x")
+    assert checkpoint.final_model_path(tmp_path, "run2").name == "model_epoch_00001_run2.pt"
+
+
+def test_load_weights_from_checkpoint_validates_prefix_and_returns_spec(tmp_path):
+    from safetensors.torch import save_file
+
+    spec = make_spec()
+    model = spec.build()
+    weights = tmp_path / "weights.safetensors"
+    save_file(
+        {f"model.{key}": value.contiguous() for key, value in model.state_dict().items()},
+        str(weights),
+    )
+    metadata = tmp_path / "checkpoint.json"
+    metadata.write_text(json.dumps({"model": spec.to_dict(), "export_prefix": "model."}))
+    loaded, loaded_spec, returned_metadata = checkpoint.load_weights_from_checkpoint(
+        metadata, weights
+    )
+    assert loaded_spec == spec
+    assert returned_metadata["export_prefix"] == "model."
+    with torch.no_grad():
+        x = torch.randn(1, 3, 8, 8)
+        assert torch.equal(loaded(x), model.eval()(x))
+
+    metadata.write_text(json.dumps({"model": spec.to_dict(), "export_prefix": "missing."}))
+    with pytest.raises(Exception) as info:
+        checkpoint.load_weights_from_checkpoint(metadata, weights)
+    assert "no weights with prefix 'missing.'" in str(info.value)
+    loaded_ema, _, _ = checkpoint.load_weights_from_checkpoint(metadata, weights, prefix="model.")
+    assert loaded_ema is not None

@@ -36,7 +36,7 @@ Entry point and coverage map for ExoCat technical documentation. The project is 
 | UI plain/theme/logo | `ui/{plain,theme,logo}.py` | [features/ui.md](features/ui.md) |
 | TUI | `ui/tui/{app,screens,controller,workers,widgets}.py` | [features/ui.md](features/ui.md) |
 | Launchers/distribution | `run-macos.command`, `run-linux.sh`, `run-windows.bat`, `vgg/`, `envs/export-torch2.7.1/` | [operations.md](operations.md) |
-| Tests | `tests/`, `tests_nuke/` | [testing.md](testing.md) |
+| Tests | `tests/`, including local-only `tests/nuke/` | [testing.md](testing.md) |
 | CI | `.github/workflows/ci.yml` | [testing.md](testing.md#ci) |
 
 ## Decision records

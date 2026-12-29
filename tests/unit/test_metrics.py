@@ -139,3 +139,66 @@ def test_evaluate_metrics_identity_residual_matches_baseline(tmp_path):
     assert result["psnr"] == pytest.approx(result["baseline_psnr"], abs=1e-3)
     assert result["delta"] == pytest.approx(0.0, abs=1e-3)
     assert result["loss"] > 0
+
+
+def test_choose_metric_crops_empty_and_zero_size_edge():
+    assert metrics.choose_metric_crops(0, 64, 64, 16, seed=1) == []
+    crops = metrics.choose_metric_crops(2, 4, 4, 16, seed=1, count=2)
+    assert all(crop.x == 0 and crop.y == 0 for crop in crops)
+
+
+def test_metric_evaluator_empty_crops_returns_zero_metrics():
+    dataset = type("Dataset", (), {"channels_out": ["R"], "norm_out": {"R": 1.0}})()
+    evaluator = metrics.MetricEvaluator(
+        dataset=dataset, loader=None, crops=[], device=torch.device("cpu")
+    )
+    assert evaluator.count == 0
+    assert evaluator.x is None
+    values = evaluator.evaluate(model=torch.nn.Identity(), criterion=None)
+    assert values == {
+        "loss": 0.0,
+        "psnr": 0.0,
+        "baseline_psnr": 0.0,
+        "delta": 0.0,
+        "l1": 0.0,
+        "l2": 0.0,
+        "dice": 0.0,
+        "perceptual": 0.0,
+    }
+
+
+def test_metric_evaluator_evaluate_restores_training_mode():
+    class Model:
+        training = True
+
+        def eval(self):
+            self.training = False
+            return self
+
+        def train(self):
+            self.training = True
+            return self
+
+        def forward_norm(self, x):
+            return x
+
+    class Criterion:
+        def compute(self, pred, target):
+            return torch.tensor(0.5), {
+                "l1": 0.2,
+                "l2": 0.0,
+                "dice": 0.1,
+                "perceptual": 0.0,
+            }
+
+    evaluator = metrics.MetricEvaluator.__new__(metrics.MetricEvaluator)
+    evaluator.count = 1
+    evaluator.x = torch.zeros(1, 1, 2, 2)
+    evaluator.target_norm = torch.zeros(1, 1, 2, 2)
+    evaluator.baseline_psnr = 10.0
+    model = Model()
+    values = evaluator.evaluate(model=model, criterion=Criterion())
+    assert model.training is True
+    assert values["loss"] == pytest.approx(0.5)
+    assert values["baseline_psnr"] == 10.0
+    assert values["delta"] == pytest.approx(values["psnr"] - 10.0)

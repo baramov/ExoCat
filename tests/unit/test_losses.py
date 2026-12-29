@@ -200,3 +200,133 @@ def test_loss_computer_includes_perceptual_weight():
     total, parts = loss.compute(pred, target)
     assert parts["perceptual"] > 0
     assert total.item() == pytest.approx(parts["l1"] + parts["perceptual"] * 0.1, rel=1e-5)
+
+
+def fake_torchvision(monkeypatch):
+    import torchvision
+
+    features = torch.nn.Sequential(
+        torch.nn.Conv2d(3, 64, 3, padding=1),
+        *[torch.nn.Identity() for _ in range(22)],
+    )
+
+    class FakeVgg:
+        pass
+
+    model = FakeVgg()
+    model.features = features
+    monkeypatch.setattr(torchvision.models, "vgg16", lambda weights=None: model)
+    return features
+
+
+def test_load_weights_payload_reads_zip_checkpoint(tmp_path):
+    path = tmp_path / "weights.pth"
+    torch.save({"features.0.weight": torch.zeros(64, 3, 3, 3)}, path)
+    assert zipfile.is_zipfile(path)
+    loaded = losses._load_weights_payload(str(path))
+    assert "features.0.weight" in loaded
+
+
+def test_load_vgg16_features_accepts_state_wrapper_and_module_prefix(tmp_path, monkeypatch):
+    fake_torchvision(monkeypatch)
+    path = tmp_path / "vgg.pth"
+    torch.save(
+        {
+            "state_dict": {
+                "module.features.0.weight": torch.zeros(64, 3, 3, 3),
+                "module.features.0.bias": torch.zeros(64),
+            }
+        },
+        path,
+    )
+    module = losses.load_vgg16_features(str(path))
+    assert isinstance(module, losses._VGGFeatures)
+    outputs = module(torch.randn(1, 3, 8, 8))
+    assert len(outputs) == 4
+    assert outputs[0].shape == (1, 64, 8, 8)
+
+
+def test_load_vgg16_features_accepts_clean_keys_without_prefix(tmp_path, monkeypatch):
+    fake_torchvision(monkeypatch)
+    path = tmp_path / "vgg.pth"
+    torch.save(
+        {
+            "0.weight": torch.zeros(64, 3, 3, 3),
+            "0.bias": torch.zeros(64),
+        },
+        path,
+    )
+    assert isinstance(losses.load_vgg16_features(str(path)), losses._VGGFeatures)
+
+
+def test_load_vgg16_features_rejects_invalid_payloads(tmp_path, monkeypatch):
+    fake_torchvision(monkeypatch)
+    not_dict = tmp_path / "tensor.pth"
+    torch.save(torch.zeros(1), not_dict)
+    with pytest.raises(Exception) as info:
+        losses.load_vgg16_features(str(not_dict))
+    assert "does not contain a state dict" in str(info.value)
+
+    garbage = tmp_path / "garbage.pth"
+    garbage.write_bytes(b"not a checkpoint")
+    with pytest.raises(Exception) as info:
+        losses.load_vgg16_features(str(garbage))
+    assert "cannot load VGG16 weights" in str(info.value)
+
+    missing = tmp_path / "missing.pth"
+    torch.save({"features.1.weight": torch.zeros(1)}, missing)
+    with pytest.raises(Exception) as info:
+        losses.load_vgg16_features(str(missing))
+    assert "no features.0 weights" in str(info.value)
+
+    wrong_shape = tmp_path / "wrong.pth"
+    torch.save(
+        {
+            "features.0.weight": torch.zeros(32, 3, 3, 3),
+            "features.0.bias": torch.zeros(64),
+        },
+        wrong_shape,
+    )
+    with pytest.raises(Exception) as info:
+        losses.load_vgg16_features(str(wrong_shape))
+    assert "unexpected conv1_1 shape" in str(info.value)
+
+
+def test_perceptual_loss_accepts_tensor_feature_output():
+    class TensorFeatures(torch.nn.Module):
+        def forward(self, x):
+            return x
+
+    module = losses.PerceptualLoss(weights_path="", device="cpu", features=TensorFeatures())
+    value = module(torch.rand(1, 3, 4, 4), torch.rand(1, 3, 4, 4))
+    assert value.item() >= 0
+
+
+def test_loss_computer_compute_loss_matches_compute_with_matte_and_perceptual(monkeypatch):
+    perceptual = losses.PerceptualLoss(weights_path="", device="cpu", features=FakeFeatures())
+    loss = losses.LossComputer(
+        domain="linear",
+        symlog_b=0.18,
+        matte_mask_out=[False, True],
+        colour_mask_out=[True, False],
+        perceptual=perceptual,
+    )
+    pred = torch.tensor([[[[1.0]], [[0.0]]]])
+    target = torch.tensor([[[[0.0]], [[1.0]]]])
+    total_loss = loss.compute_loss(pred, target)
+    total, parts = loss.compute(pred, target)
+    assert total_loss.item() == pytest.approx(total.item(), rel=1e-6)
+    assert parts["perceptual"] > 0
+
+    monkeypatch.setattr(losses, "L2_WEIGHT", 0.5)
+    with_l2 = loss.compute_loss(pred, target)
+    assert with_l2.item() > total_loss.item()
+
+
+def test_loss_computer_without_matte_has_zero_dice():
+    loss = losses.LossComputer(domain="linear", symlog_b=0.18, matte_mask_out=[False, False])
+    pred = torch.zeros(1, 2, 2, 2)
+    target = torch.ones(1, 2, 2, 2)
+    total, parts = loss.compute(pred, target)
+    assert parts["dice"] == 0.0
+    assert total.item() == pytest.approx(1.0)

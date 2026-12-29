@@ -3,6 +3,7 @@ import os
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -349,3 +350,137 @@ def test_runner_job_started_event_and_plain_event_serialization():
         isinstance(event, WarningEvent) and event.dataset == "a" and event.message == "hello"
         for event in events
     )
+
+
+def test_job_gpu_preference_handles_errors_and_non_cuda(monkeypatch):
+    from exocat.training import auto
+
+    def bad_device(requested):
+        raise ConfigError("no device")
+
+    monkeypatch.setattr(auto, "resolve_device", bad_device)
+    assert cli_job_gpu(Settings(gpu=1)) == "auto"
+    monkeypatch.setattr(auto, "resolve_device", lambda requested: "cpu")
+    assert cli_job_gpu(Settings(gpu=1)) == "auto"
+    monkeypatch.setattr(auto, "resolve_device", lambda requested: "cuda")
+    assert cli_job_gpu(Settings(gpu=2)) == 2
+
+
+def cli_job_gpu(settings):
+    from exocat.training.runner import job_gpu_preference
+
+    return job_gpu_preference(settings)
+
+
+def test_worker_handle_stop_and_terminate_suppress_io_errors():
+    job = WorkerJob("a", Path("/tmp/a"))
+    written = []
+
+    class Stdin:
+        def write(self, text):
+            written.append(text)
+
+        def flush(self):
+            written.append("flush")
+
+    process = SimpleNamespace(stdin=Stdin(), terminate=lambda: written.append("terminate"))
+    from exocat.training.runner import WorkerHandle
+
+    handle = WorkerHandle(job, 0, process)
+    handle.send_stop()
+    assert written == ["stop\n", "flush"]
+    handle.terminate()
+    assert written[-1] == "terminate"
+
+    class Broken:
+        def write(self, text):
+            raise OSError("closed")
+
+        def flush(self):
+            raise OSError("closed")
+
+        def terminate(self):
+            raise OSError("gone")
+
+    handle_broken = WorkerHandle(
+        job, 0, SimpleNamespace(stdin=Broken(), terminate=Broken().terminate)
+    )
+    handle_broken.send_stop()
+    handle_broken.terminate()
+    handle_none = WorkerHandle(job, 0, None)
+    handle_none.send_stop()
+    handle_none.terminate()
+    handle_no_stdin = WorkerHandle(job, 0, SimpleNamespace(stdin=None, terminate=lambda: None))
+    handle_no_stdin.send_stop()
+
+
+def test_spawn_worker_reads_protocol_lines_and_registers_process(monkeypatch):
+    import queue as queue_module
+
+    from exocat.training import runner as runner_module
+
+    job = WorkerJob("a", Path("/tmp/a"))
+    from exocat.events import LogEvent
+
+    event_payload = LogEvent(message="hello").to_dict()
+    messages = [
+        "",
+        "not json",
+        json.dumps({"kind": "event", "event": event_payload}),
+        json.dumps({"kind": "result", "result": result_to_dict(TrainResult("a", "done"))}),
+    ]
+
+    class Stdout:
+        def __iter__(self):
+            return iter(messages)
+
+    closed = []
+    stdin = SimpleNamespace(close=lambda: closed.append(True))
+    process = SimpleNamespace(stdout=Stdout(), stdin=stdin, wait=lambda: 0)
+    monkeypatch.setattr(runner_module.subprocess, "Popen", lambda *a, **k: process)
+    registry = []
+    out_queue = queue_module.Queue()
+    runner = ScheduledRunner(
+        [job], [0], emit=lambda event: None, process_registry=registry, spawn_worker=lambda *a: None
+    )
+    handle = runner._spawn_worker(job, None, out_queue)
+    wait_until(lambda: out_queue.qsize() >= 3)
+    assert registry == [process]
+    assert handle.process is process
+    first = out_queue.get_nowait()
+    second = out_queue.get_nowait()
+    third = out_queue.get_nowait()
+    assert first == ("a", {"kind": "event", "event": event_payload})
+    assert second[1]["kind"] == "result"
+    assert third == ("a", {"kind": "_exit", "code": 0})
+
+
+def test_handle_message_ignores_invalid_events_and_unknown_kinds():
+    events = []
+    job = WorkerJob("a", Path("/tmp/a"))
+    runner, _events = make_runner([job], [0], [], emit_events=events)
+    runner._handle_message("a", {"kind": "event", "event": {"type": "unknown_type"}})
+    runner._handle_message("a", {"kind": "event", "event": "not-a-dict"})
+    runner._handle_message("a", {"kind": "result", "result": "not-a-dict"})
+    runner._handle_message("a", {"kind": "other"})
+    assert events == []
+
+
+def test_handle_exit_removes_registry_entry_and_closes_stdin():
+    closed = []
+
+    class Stdin:
+        def close(self):
+            closed.append(True)
+
+    process = SimpleNamespace(stdin=Stdin())
+    job = WorkerJob("a", Path("/tmp/a"))
+    runner, events = make_runner([job], [0], [])
+    from exocat.training.runner import WorkerHandle
+
+    runner._state.handles["a"] = WorkerHandle(job, 0, process)
+    runner.process_registry = [process]
+    runner._handle_message("a", {"kind": "_exit", "code": 0})
+    assert runner.process_registry == []
+    assert closed == [True]
+    assert runner._state.results["a"].status == "failed"

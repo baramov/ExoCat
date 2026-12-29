@@ -96,3 +96,38 @@ def test_device_label_shows_physical_gpu_for_cuda():
     assert gpu.device_label("cuda:2", 1) == "cuda:2"
     assert gpu.device_label("mps", 1) == "mps"
     assert gpu.device_label("cpu", None) == "cpu"
+
+
+def test_detect_cuda_gpus_handles_query_errors_and_bad_properties(monkeypatch):
+    import torch
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "device_count", lambda: 1)
+    monkeypatch.setattr(
+        torch.cuda,
+        "get_device_name",
+        lambda index: (_ for _ in ()).throw(RuntimeError("query failed")),
+    )
+    infos = gpu.detect_cuda_gpus()
+    assert len(infos) == 1
+    assert infos[0].name == "CUDA GPU"
+    assert infos[0].memory_gb == 0.0
+
+    monkeypatch.setattr(
+        torch.cuda,
+        "is_available",
+        lambda: (_ for _ in ()).throw(RuntimeError("driver error")),
+    )
+    assert gpu.detect_cuda_gpus() == []
+
+
+def test_load_global_config_returns_saved_enabled_list(tmp_path):
+    assert gpu.load_global_config(tmp_path).enabled_gpus == []
+    gpu.save_enabled_gpus(tmp_path, [1], [0, 1])
+    assert gpu.load_global_config(tmp_path).enabled_gpus == [1]
+
+
+def test_read_raw_enabled_rejects_missing_and_non_list_entries(tmp_path):
+    assert gpu._read_raw_enabled(tmp_path) is None
+    (tmp_path / ".exocat.json").write_text('{"enabled_gpus": [true]}')
+    assert gpu._read_raw_enabled(tmp_path) is None

@@ -77,3 +77,22 @@ def test_inspect_notes_many_output_channels(tmp_path):
     entry = inspect_datasets(work)[0]
     assert entry.channels_out == out_channels
     assert "12 output channels, full list in the log" in entry.notes
+
+
+def test_inspect_notes_keep_custom_warning_and_more_than_six_output_channels():
+    from types import SimpleNamespace
+
+    from exocat.data.dataset import _inspect_notes
+
+    scan = SimpleNamespace(
+        warnings=["no test frames: previews disabled", "custom warning", "custom warning"],
+        norm_in={"R": 2.0, "G": 1.0},
+        norm_out={"A": 0.5},
+        channels_out=["a", "b", "c", "d", "e", "f", "g"],
+    )
+    notes = _inspect_notes(scan)
+    assert "no test frames, previews disabled" in notes
+    assert "custom warning" in notes
+    assert "norm in R 2" in notes
+    assert "norm out A 0.5" in notes
+    assert "7 output channels, full list in the log" in notes

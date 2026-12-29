@@ -186,3 +186,66 @@ def test_large_model_forward_shape():
     with torch.no_grad():
         out = net(torch.randn(1, 2, 32, 32))
     assert out.shape == (1, 2, 32, 32)
+
+
+def test_model_spec_validate_rejects_bad_lengths_and_maps():
+    with pytest.raises(ValueError, match="norm_in length"):
+        ModelSpec("S", 3, 3, [1.0, 1.0], [1.0, 1.0, 1.0], False, []).validate()
+    with pytest.raises(ValueError, match="norm_out length"):
+        ModelSpec("S", 3, 3, [1.0, 1.0, 1.0], [1.0, 1.0], False, []).validate()
+    with pytest.raises(ValueError, match="residual_map length"):
+        ModelSpec("S", 3, 3, [1.0] * 3, [1.0] * 3, True, [0, 1]).validate()
+    with pytest.raises(ValueError, match="out-of-range"):
+        ModelSpec("S", 3, 3, [1.0] * 3, [1.0] * 3, True, [0, 1, 5]).validate()
+    with pytest.raises(ValueError, match="out-of-range"):
+        ModelSpec("S", 3, 3, [1.0] * 3, [1.0] * 3, True, [-1, 1, 2]).validate()
+    spec = ModelSpec.from_dict(
+        {
+            "size": "S",
+            "cin": 3,
+            "cout": 3,
+            "norm_in": [1, 1, 1],
+            "norm_out": [1, 1, 1],
+            "residual": False,
+        }
+    )
+    assert spec.residual_map == []
+
+
+class StubUnet(torch.nn.Module):
+    def __init__(self, cin, cout):
+        super().__init__()
+        self.cin = cin
+        self.cout = cout
+
+    def forward(self, x):
+        return torch.zeros(x.shape[0], self.cout, x.shape[2], x.shape[3], dtype=x.dtype)
+
+
+@pytest.mark.parametrize(
+    ("size", "module_name", "residual", "residual_map", "norm_out"),
+    [
+        ("M", "UNetM", True, [1, 0, 1], [2.0, 2.0, 2.0]),
+        ("L", "UNetL", False, [], [2.0, 2.0, 2.0]),
+    ],
+)
+def test_wrapper_m_and_l_validate_inputs_pad_and_apply_residual(
+    monkeypatch, size, module_name, residual, residual_map, norm_out
+):
+    from exocat.models import wrapper
+
+    monkeypatch.setattr(wrapper, module_name, StubUnet)
+    spec = ModelSpec(size, 3, 3, [1.0] * 3, norm_out, residual, residual_map)
+    model = create_model(spec).eval()
+    expected_multiple = 32 if size == "M" else 64
+    assert model.frame_multiple == expected_multiple
+    with pytest.raises(ValueError, match="4D"):
+        model(torch.randn(3, 4, 4))
+    with pytest.raises(ValueError, match="channel count mismatch"):
+        model(torch.randn(1, 2, expected_multiple, expected_multiple))
+    x = torch.ones(1, 3, 5, 7)
+    with torch.no_grad():
+        y = model(x)
+    assert y.shape == (1, 3, 5, 7)
+    expected = x[:, residual_map, :, :] / 2.0 if residual else torch.zeros_like(x)
+    assert torch.allclose(y, expected)

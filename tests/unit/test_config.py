@@ -219,3 +219,75 @@ def test_dataset_settings_roundtrip_and_corrupt_fallback(tmp_path):
     assert load_dataset_settings(tmp_path) is None
     (tmp_path / "settings.json").write_text('{"unknown": 1}', encoding="utf-8")
     assert load_dataset_settings(tmp_path) is None
+
+
+def test_quality_threshold_validation_and_none_parsing():
+    assert Settings(quality_threshold=1.5).validate().quality_threshold == 1.5
+    for bad in (0, -1.0, True, float("inf"), "3"):
+        with pytest.raises(ConfigError):
+            Settings(quality_threshold=bad).validate()
+    settings = Settings(quality_threshold=2.0)
+    for value in ("none", "off", ""):
+        updated = apply_cli_overrides(settings, {"quality_threshold": value})
+        assert updated.quality_threshold is None
+    assert apply_cli_overrides(settings, {"quality_threshold": None}).quality_threshold == 2.0
+    with pytest.raises(ConfigError):
+        apply_cli_overrides(Settings(), {"symlog_b": "abc"})
+
+
+def test_cli_override_parsers_cover_auto_batch_channel_classes_and_invalid_values():
+    updated = apply_cli_overrides(Settings(), {"batch_size": "auto"})
+    assert updated.batch_size == "auto"
+    updated = apply_cli_overrides(Settings(), {"batch_size": " 12 "})
+    assert updated.batch_size == 12
+    updated = apply_cli_overrides(Settings(), {"symlog_b": "0.25"})
+    assert updated.symlog_b == pytest.approx(0.25)
+    updated = apply_cli_overrides(Settings(), {"channel_classes": {"A": "matte"}})
+    assert updated.channel_classes == {"A": "matte"}
+    with pytest.raises(ConfigError, match="channel_classes must be a dict"):
+        apply_cli_overrides(Settings(), {"channel_classes": ["A=matte"]})
+    with pytest.raises(ConfigError, match="invalid value for device"):
+        apply_cli_overrides(Settings(), {"device": 123})
+    with pytest.raises(ConfigError, match="must be an integer"):
+        apply_cli_overrides(Settings(), {"epochs": "ten"})
+    with pytest.raises(ConfigError, match="must be a boolean"):
+        apply_cli_overrides(Settings(), {"ema": "maybe"})
+    with pytest.raises(ConfigError, match="must be a number"):
+        apply_cli_overrides(Settings(), {"quality_threshold": "many"})
+    with pytest.raises(ConfigError, match="must be a number"):
+        apply_cli_overrides(Settings(), {"symlog_b": True})
+    assert apply_cli_overrides(Settings(epochs=5), {"epochs": None}).epochs == 5
+    with pytest.raises(ConfigError, match="unknown settings"):
+        Settings.from_dict({"bogus": 1})
+
+
+def test_dataset_settings_rejects_non_dict_and_corrupt_record_returns_none(tmp_path):
+    from exocat.config import RunRecord, dataset_settings_path, newest_run_record, record_filename
+
+    path = dataset_settings_path(tmp_path)
+    path.write_text("[1, 2]")
+    assert load_dataset_settings(tmp_path) is None
+
+    output = tmp_path / "output"
+    output.mkdir()
+    record_path = output / record_filename("shot01", "20260101_000000_1")
+    record_path.write_text("{broken")
+    assert newest_run_record(output, "shot01") is None
+
+    valid = RunRecord.create(
+        dataset="shot01",
+        suffix="20260101_000000_1",
+        settings=Settings(epochs=1),
+        channels_in=["R"],
+        channels_out=["R"],
+        norm_in={"R": 1.0},
+        norm_out={"R": 1.0},
+        versions={"exocat": "1.0.0"},
+        device="cpu",
+        view_transform="symlog_srgb",
+        gpu=None,
+    )
+    valid.save(record_path)
+    found = newest_run_record(output, "shot01")
+    assert found is not None
+    assert found[0].suffix == "20260101_000000_1"

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -211,3 +213,123 @@ def test_invalid_settings_rejected_before_scan(tmp_path):
     root, _ = make_dataset(tmp_path, pairs=1)
     with pytest.raises(ConfigError):
         DatasetScan.scan("shot01", root, settings=Settings(crop_size=0))
+
+
+def test_matte_mask_in_and_scan_empty_errors(tmp_path):
+    root, _ = make_dataset(tmp_path)
+    scan = DatasetScan.scan(
+        "shot01", root, settings=Settings(crop_size=4, channel_classes={"R": "matte"})
+    )
+    assert scan.matte_mask_in == [True, False, False]
+    empty = tmp_path / "_work" / "empty_ds"
+    empty.mkdir(parents=True)
+    with pytest.raises(DatasetError, match="no EXR files found"):
+        DatasetScan.scan("empty_ds", empty, settings=settings())
+    in_only = tmp_path / "_work" / "in_only"
+    in_only.mkdir(parents=True)
+    write_frame(in_only / "plate_in_1001.exr", 1.0, ["R", "G", "B"])
+    with pytest.raises(DatasetError, match="no EXR pairs found"):
+        DatasetScan.scan("in_only", in_only, settings=settings())
+
+
+def test_scan_wraps_decode_errors_and_rejects_invalid_decoded_shapes(tmp_path):
+    from exocat.errors import DataError
+
+    root, _ = make_dataset(tmp_path, pairs=1, test=False)
+
+    def failing_source(path):
+        raise DataError("decode broke")
+
+    with pytest.raises(DatasetError, match="decode broke"):
+        DatasetScan.scan("shot01", root, settings=settings(), frame_source=failing_source)
+
+    root2, _ = make_dataset(tmp_path / "second", name="shot02", pairs=1, test=False)
+
+    def flat_source(path):
+        return np.zeros((8, 10), dtype=np.float32)
+
+    with pytest.raises(DatasetError, match="decoded frame has invalid shape"):
+        DatasetScan.scan("shot02", root2, settings=settings(), frame_source=flat_source)
+
+    root3, _ = make_dataset(tmp_path / "third", name="shot03", pairs=1, test=True)
+
+    def truncated_test_source(path):
+        if "test" in path.name:
+            return np.zeros((8, 10, 1), dtype=np.float32)
+        return exr.read_frame(path)
+
+    with pytest.raises(DatasetError, match="changed while scanning"):
+        DatasetScan.scan("shot03", root3, settings=settings(), frame_source=truncated_test_source)
+
+
+def test_scan_reports_output_channel_mismatch_naming_file(tmp_path):
+    root = tmp_path / "_work" / "bad_out"
+    root.mkdir(parents=True)
+    write_frame(root / "a_in_1001.exr", 1.0, ["R", "G", "B"])
+    write_frame(root / "a_gt_1001.exr", 1.0, ["R", "G", "B"])
+    write_frame(root / "b_in_1001.exr", 1.0, ["R", "G", "B"])
+    write_frame(root / "b_gt_1001.exr", 1.0, ["R", "G"])
+    with pytest.raises(DatasetError, match="b_gt_1001.exr"):
+        DatasetScan.scan("bad_out", root, settings=settings())
+
+
+def test_crop_loader_memory_cache_evicts_and_skips_oversized_frames(tmp_path, monkeypatch):
+    from exocat.data import dataset as dataset_module
+
+    monkeypatch.setattr(dataset_module, "FRAME_MEMORY_CACHE_BYTES", 16)
+    calls = []
+
+    class FakeCache:
+        def get_frame(self, path):
+            calls.append(path)
+            return np.zeros((2, 2, 1), dtype=np.float32)
+
+    scan = type("Scan", (), {"name": "shot01"})()
+    loader = CropLoader(scan, cache=FakeCache())
+    p1, p2 = Path("a.exr"), Path("b.exr")
+    first = loader._full_frame(p1)
+    assert loader._full_frame(p1) is first
+    assert calls == [p1]
+    loader._full_frame(p2)
+    assert calls == [p1, p2]
+    loader._full_frame(p1)
+    assert calls == [p1, p2, p1]
+
+    monkeypatch.setattr(dataset_module, "FRAME_MEMORY_CACHE_BYTES", 8)
+    loader_small = CropLoader(scan, cache=FakeCache())
+    calls.clear()
+    loader_small._full_frame(p1)
+    loader_small._full_frame(p1)
+    assert calls == [p1, p1]
+
+
+def test_crop_loader_channel_validation_and_input_frame_errors(tmp_path, monkeypatch):
+    root, _ = make_dataset(tmp_path, pairs=1, test=False)
+    scan = DatasetScan.scan("shot01", root, settings=settings())
+    loader = CropLoader(scan)
+    pair = scan.pairs[0]
+    with pytest.raises(DatasetError, match="expected 3"):
+        loader._canonical_input(pair.input_path, np.zeros((8, 10, 2), dtype=np.float32))
+    with pytest.raises(DatasetError, match="expected 4"):
+        loader._canonical_output(pair.gt_path, np.zeros((8, 10, 2), dtype=np.float32))
+    with pytest.raises(DatasetError, match="is not an input frame"):
+        loader.load_input_frame(Path("notaframe.exr"))
+
+    good_in = loader.load_input_frame(pair.input_path)
+    assert good_in.shape == (8, 10, 3)
+
+    from exocat.errors import DataError
+
+    def broken_read_crop(*args, **kwargs):
+        raise DataError("crop failed")
+
+    monkeypatch.setattr(exr, "read_crop", broken_read_crop)
+    with pytest.raises(DatasetError, match="crop failed"):
+        loader.load_pair(0, 0, 0, 4)
+
+    def broken_read_frame(*args, **kwargs):
+        raise DataError("frame failed")
+
+    monkeypatch.setattr(exr, "read_frame", broken_read_frame)
+    with pytest.raises(DatasetError, match="frame failed"):
+        loader.load_input_frame(pair.input_path)

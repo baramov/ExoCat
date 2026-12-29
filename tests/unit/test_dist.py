@@ -112,3 +112,113 @@ def test_wrap_ddp_is_noop_for_single_process():
     ctx = dist.DistContext(rank=0, world_size=1, local_rank=0, device="cpu")
     assert dist.wrap_model(model, ctx) is model
     assert dist.unwrap_model(model) is model
+
+
+def test_is_torchrun_env_rejects_invalid_world_size():
+    assert dist.is_torchrun_env({"WORLD_SIZE": "abc", "RANK": "0"}) is False
+    assert dist.is_torchrun_env({"WORLD_SIZE": "2"}) is False
+    assert dist.is_torchrun_env({"WORLD_SIZE": "2", "RANK": "0"}) is True
+
+
+def test_single_cuda_context_validates_gpu_arguments(monkeypatch):
+    import torch
+
+    from exocat.errors import ConfigError
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "device_count", lambda: 2)
+    with pytest.raises(ConfigError, match="physical gpu"):
+        dist.init_distributed("cuda", physical_gpu=-1)
+    with pytest.raises(ConfigError, match="physical gpu"):
+        dist.init_distributed("cuda", physical_gpu=True)
+    with pytest.raises(ConfigError, match="physical gpu"):
+        dist.init_distributed("cuda", physical_gpu="0")
+    with pytest.raises(ConfigError, match="gpu must be"):
+        dist.init_distributed("cuda", gpu=-1)
+    with pytest.raises(ConfigError, match="gpu must be"):
+        dist.init_distributed("cuda", gpu=True)
+    with pytest.raises(ConfigError, match="gpu must be"):
+        dist.init_distributed("cuda", gpu="0")
+
+    def broken_current():
+        raise RuntimeError("no device")
+
+    monkeypatch.setattr(torch.cuda, "current_device", broken_current)
+    ctx = dist.init_distributed("cuda", gpu="auto")
+    assert ctx.gpu == 0
+    assert ctx.device == "cuda"
+
+
+def test_init_distributed_torchrun_gloo_and_nccl_paths(monkeypatch):
+    import torch
+
+    monkeypatch.setenv("WORLD_SIZE", "2")
+    monkeypatch.setenv("RANK", "1")
+    monkeypatch.setenv("LOCAL_RANK", "1")
+    init_calls = []
+    monkeypatch.setattr(torch.distributed, "is_initialized", lambda: False)
+    monkeypatch.setattr(
+        torch.distributed,
+        "init_process_group",
+        lambda **kwargs: init_calls.append(kwargs),
+    )
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    ctx = dist.init_distributed("cpu")
+    assert ctx.rank == 1
+    assert ctx.world_size == 2
+    assert ctx.local_rank == 1
+    assert ctx.device == "cpu"
+    assert ctx.initialized is True
+    assert ctx.gpu is None
+    assert init_calls == [{"backend": "gloo", "rank": 1, "world_size": 2}]
+    assert dist.is_main(ctx) is False
+
+    init_calls.clear()
+    monkeypatch.setattr(torch.distributed, "is_initialized", lambda: True)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    ctx = dist.init_distributed("cuda")
+    assert ctx.device == "cuda:1"
+    assert ctx.gpu == 1
+    assert init_calls == []
+
+
+def test_barrier_cleanup_and_wrap_model_respect_distributed_state(monkeypatch):
+    import torch
+
+    calls = []
+    monkeypatch.setattr(torch.distributed, "is_initialized", lambda: True)
+    monkeypatch.setattr(torch.distributed, "barrier", lambda: calls.append("barrier"))
+    monkeypatch.setattr(torch.distributed, "destroy_process_group", lambda: calls.append("destroy"))
+    ctx = dist.DistContext(rank=0, world_size=2, local_rank=1, device="cuda:1", initialized=True)
+    dist.barrier(ctx)
+    dist.cleanup(ctx)
+    assert calls == ["barrier", "destroy"]
+    calls.clear()
+    monkeypatch.setattr(torch.distributed, "is_initialized", lambda: False)
+    dist.barrier(ctx)
+    dist.cleanup(ctx)
+    assert calls == []
+
+    class FakeDDP(torch.nn.Module):
+        def __init__(self, module, **kwargs):
+            super().__init__()
+            self.module = module
+            self.kwargs = kwargs
+
+    monkeypatch.setattr(torch.nn.parallel, "DistributedDataParallel", FakeDDP)
+    model = torch.nn.Linear(2, 2)
+    monkeypatch.setattr(torch.distributed, "is_initialized", lambda: True)
+    wrapped = dist.wrap_model(model, ctx)
+    assert isinstance(wrapped, FakeDDP)
+    assert wrapped.kwargs["device_ids"] == [1]
+    assert dist.unwrap_model(wrapped) is model
+    cpu_ctx = dist.DistContext(rank=0, world_size=2, device="cpu", initialized=True)
+    cpu_wrapped = dist.wrap_model(model, cpu_ctx)
+    assert "device_ids" not in cpu_wrapped.kwargs
+    uninitialized = dist.DistContext(rank=0, world_size=2, device="cpu", initialized=False)
+    assert dist.wrap_model(model, uninitialized) is model
+
+    class Plain:
+        pass
+
+    assert dist.unwrap_model(Plain()) is not None

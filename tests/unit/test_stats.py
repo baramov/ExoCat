@@ -84,3 +84,32 @@ def test_missing_norm_for_channel_defaults_to_one():
     arr = np.ones((2, 2, 2), dtype=np.float32)
     scaled = stats.apply_norm(arr, ["R", "G"], {"R": 0.5})
     assert scaled[0, 0].tolist() == [0.5, 1.0]
+
+
+def test_nice_round_rejects_non_positive_and_non_finite():
+    assert stats.nice_round(0.0) == 1.0
+    assert stats.nice_round(-2.0) == 1.0
+    assert stats.nice_round(float("nan")) == 1.0
+    assert stats.nice_round(float("inf")) == 1.0
+
+
+def test_accumulator_rejects_mismatched_frame_and_handles_empty_slices():
+    accumulator = stats.NormAccumulator(["R", "G"])
+    with pytest.raises(ValueError, match="does not match channels 2"):
+        accumulator.add_frame(np.zeros((4, 4, 3), dtype=np.float32))
+    with pytest.raises(ValueError, match="does not match channels 2"):
+        accumulator.add_frame(np.zeros((4, 4), dtype=np.float32))
+    empty = stats.NormAccumulator(["R"])
+    empty.add_frame(np.zeros((0, 4, 1), dtype=np.float32))
+    result = empty.result()
+    assert result.norms == {"R": 1.0}
+    assert result.percentiles == {"R": 0.0}
+    assert result.ranges == {"R": (0.0, 0.0)}
+    assert result.warnings == ["constant channel R: norm 1"]
+
+
+def test_result_caps_samples_to_max_samples():
+    frame = np.random.default_rng(1).normal(0, 50, size=(100, 100, 1)).astype(np.float32)
+    result = stats.compute_norms([frame], ["R"], max_samples=50)
+    assert result.percentiles["R"] > 0
+    assert result.norms["R"] > 0
