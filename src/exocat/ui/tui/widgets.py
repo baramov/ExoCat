@@ -185,7 +185,6 @@ class GpuProgressState:
 
 @dataclass
 class TrainingState:
-    version: str
     device: str
     gpus: list[GpuProgressState] = field(default_factory=list)
     datasets: list[TrainingDatasetRow] = field(default_factory=list)
@@ -917,7 +916,10 @@ def _gpu_block_full(gpu: GpuProgressState, width: int, ascii_mode: bool) -> list
     baseline_value = f"{gpu.baseline_psnr:.1f} dB"
     line5 = f"psnr   {psnr_value:<7}    baseline {baseline_value:<7}    {gpu.delta:+.1f}"
     speed_text = f"{gpu.speed:.1f} it/s"
-    stage_part = f"stg {gpu.stage}/{gpu.stage_count} {sep} {gpu.stage_label}"
+    if gpu.stage_count > 0:
+        stage_part = f"stg {gpu.stage}/{gpu.stage_count} {sep} {gpu.stage_label}"
+    else:
+        stage_part = gpu.stage_label
     line6 = f"speed  {speed_text:<11}{stage_part:<21}batch {gpu.batch}, crop {gpu.crop}"
     lines.extend([line2, line3, line4, line5, line6])
     return [fit_tail(line, width, ellipsis=ellipsis) for line in lines]
@@ -1081,7 +1083,7 @@ def render_training(
         + pad_cell(right_lines[index], right_width)
         for index in range(body_rows)
     ]
-    title = f"exocat {state.version} ─ TRAIN {sep} {state.device}"
+    title = f"exocat ─ TRAIN {sep} {state.device}"
     if len(gpus) > 1:
         title += f" {sep} {len(gpus)} GPUs"
     if scroll_info is not None:

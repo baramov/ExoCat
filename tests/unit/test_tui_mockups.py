@@ -100,7 +100,7 @@ INSPECT = [
     "╰─ ↑↓ scroll · esc back · q quit · exr half · ACEScg ──────────────────────────────────────╯",
 ]
 TRAINING_MULTI = [
-    "╭─ exocat 1.0.0 ─ TRAIN · cuda · 2 GPUs ───────────────────────────────────────────────────╮",
+    "╭─ exocat ─ TRAIN · cuda · 2 GPUs ─────────────────────────────────────────────────────────╮",
     "│ GPU 0 · NVIDIA RTX 4090                             shot02 │ ACTIVE             2 active │",
     "│ epoch  ███████████████░░░░░░░░░░       31000/50000  62%    │ ● shot02       GPU 0    62% │",
     "│ step   14880/24000   ETA 08:12         mem 6.1/16 GB       │ ● shot03       GPU 1    24% │",
@@ -364,7 +364,6 @@ def make_training_multi():
         crop=1024,
     )
     return w.TrainingState(
-        version="1.0.0",
         device="cuda",
         gpus=[gpu0, gpu1],
         datasets=[
@@ -388,7 +387,6 @@ def make_training4():
     ]
     rows.extend(w.TrainingDatasetRow(f"shot{i:02d}", "queued", "") for i in range(4, 8))
     return w.TrainingState(
-        version="1.0.0",
         device="cuda",
         gpus=gpus,
         datasets=rows,
@@ -403,7 +401,6 @@ def make_training_scroll():
         w.TrainingDatasetRow(f"shot0{i + 1}", "training", "62%", i, f"GPU {i}") for i in range(6)
     ]
     return w.TrainingState(
-        version="1.0.0",
         device="cuda",
         gpus=gpus,
         datasets=rows,
@@ -972,11 +969,26 @@ def test_training_four_gpus_uses_scroll_when_height_is_tight():
     assert sum(1 for line in all_lines if line.startswith("│ ──")) == 3
 
 
+def test_training_without_resolution_stages_shows_full_resolution_only():
+    gpu = make_gpu_progress(0, "shot01", stage_count=0, stage_label="full resolution")
+    state = w.TrainingState(
+        device="cuda",
+        gpus=[gpu],
+        datasets=[w.TrainingDatasetRow("shot01", "training", "62%", 0, "GPU 0")],
+        torch_version="2.16",
+        elapsed_seconds=760,
+    )
+    lines = w.render_training(state, width=92, height=18)
+    speed = next(line for line in lines if "speed" in line)
+    assert "full resolution" in speed
+    assert "stg" not in speed
+    assert "batch 8, crop 256" in speed
+
+
 def test_training_initial_zero_state_keeps_columns():
     gpu = w.GpuProgressState(label="mps", name="", gpu_index=None, amp="fp32")
     gpu.start_dataset("shot01")
     state = w.TrainingState(
-        version="1.0.0",
         device="mps",
         gpus=[gpu],
         datasets=[w.TrainingDatasetRow("shot01", "training", "0%", None, "mps")],

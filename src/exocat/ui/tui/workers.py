@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from exocat import __version__, gpu, vgg
+from exocat import gpu, vgg
 from exocat.config import (
     Settings,
     load_dataset_settings,
@@ -269,7 +269,6 @@ class SessionActionsMixin:
             rows[0].name if rows else "",
         )
         self.state.training = w.TrainingState(
-            version=__version__,
             device=self.state.device,
             gpus=blocks,
             datasets=datasets,
@@ -661,7 +660,6 @@ class SessionActionsMixin:
                 )
             )
         self.state.training = w.TrainingState(
-            version=__version__,
             device=device,
             gpus=blocks,
             datasets=datasets,

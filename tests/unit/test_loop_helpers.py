@@ -25,4 +25,4 @@ def test_stage_fractions_thirty_thirty_forty():
     assert loop.stage_for_step(59, 100, True) == (2, 2, "1/2 res")
     assert loop.stage_for_step(60, 100, True) == (3, 1, "full res")
     assert loop.stage_for_step(99, 100, True) == (3, 1, "full res")
-    assert loop.stage_for_step(0, 100, False) == (3, 1, "full res")
+    assert loop.stage_for_step(0, 100, False) == (0, 1, "full resolution")

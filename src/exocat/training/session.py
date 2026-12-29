@@ -110,7 +110,7 @@ def learning_rate_at(
 
 def stage_for_step(step: int, total_steps: int, resolution_stages: bool) -> tuple[int, int, str]:
     if not resolution_stages or total_steps <= 0:
-        return 3, 1, "full res"
+        return 0, 1, "full resolution"
     fraction = step / float(total_steps)
     if fraction < STAGE_FRACTIONS[0]:
         return 1, 4, "1/4 res"
@@ -232,7 +232,7 @@ class _Session:
     startup_logs: list[str] = field(default_factory=list)
     last_metrics: dict[str, float] = field(default_factory=dict)
     step_times: list[float] = field(default_factory=list)
-    epoch_stage: tuple[int, int, str] = (3, 1, "full res")
+    epoch_stage: tuple[int, int, str] = (0, 1, "full resolution")
     epoch_lr: float = BASE_LR
     preview_suffix: str | None = None
     last_checkpoint_epoch: int = -1
@@ -457,7 +457,7 @@ def _training_step(
         speed=speed,
         eta=remaining * avg_step,
         stage=stage,
-        stage_count=3,
+        stage_count=3 if session.settings.resolution_stages else 0,
         stage_label=label,
         batch=len(indices),
         crop=session.settings.crop_size,
@@ -667,7 +667,7 @@ def _finish_epoch(session: _Session, epoch: int, total_steps: int) -> None:
                 speed=speed,
                 eta=remaining * avg_step,
                 stage=stage,
-                stage_count=3,
+                stage_count=3 if session.settings.resolution_stages else 0,
                 stage_label=label,
                 batch=int(session.settings.batch_size),
                 crop=session.settings.crop_size,
