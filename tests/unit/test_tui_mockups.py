@@ -46,7 +46,7 @@ SETUP3 = [
     "│   crop size         256        loss domain       symlog     resolution stages on         │",
     "│   seed              1337       symlog b          0.18       cache             off        │",
     "│   augmentations     on         device            mps        gpu               auto       │",
-    "│     horizontal flip • rotation 90° • exposure ±1 stop                                    │",
+    "│     horizontal flip · rotation 90° · exposure ±1 stop                                    │",
     "│                                                                                          │",
     "╰─ ↑↓ dataset · tab settings · ctrl+d copy · ctrl+r reset · enter run · esc · q quit ──────╯",
 ]
@@ -67,7 +67,7 @@ SETUP20 = [
     "│   crop size         256        loss domain       symlog     resolution stages on         │",
     "│   seed              1337       symlog b          0.18       cache             off        │",
     "│   augmentations     on         device            mps        gpu               auto       │",
-    "│     horizontal flip • rotation 90° • exposure ±1 stop                                    │",
+    "│     horizontal flip · rotation 90° · exposure ±1 stop                                    │",
     "│                                                                                          │",
     "╰─ ↑↓ dataset · tab settings · ctrl+d copy · ctrl+r reset · enter run · esc · q quit ──────╯",
 ]

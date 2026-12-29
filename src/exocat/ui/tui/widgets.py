@@ -442,7 +442,7 @@ def _mark_selected_value(value: str, active: bool, max_len: int = 8) -> str:
 def _augmentation_hint(ascii_mode: bool) -> str:
     if ascii_mode:
         return "horizontal flip - rotation 90 deg - exposure +/-1 stop"
-    return "horizontal flip • rotation 90° • exposure ±1 stop"
+    return "horizontal flip · rotation 90° · exposure ±1 stop"
 
 
 def _setup_form(state: SetupState, g: dict[str, str]) -> list[str]:
