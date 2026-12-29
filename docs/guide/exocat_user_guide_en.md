@@ -183,13 +183,13 @@ Usually no changes are needed for a first run.
 | Setting | Default | What it does and when to change it |
 |---|---|---|
 | `loss domain` | `symlog` | Loss calculation for color and data channels: `symlog` compresses bright values, `linear` works in the linear domain. `matte` channels always use the linear domain. |
-| `symlog b` | `0.18` | Transition point of `symlog(x) = sign(x) * log1p(|x| / b)`. Smaller `b` compresses highlights more; the default suits most images. |
+| `symlog b` | `0.18` | Transition point of `symlog(x) = sign(x) * log1p(\|x\| / b)`. Smaller `b` compresses highlights more; the default suits most images. |
 | `resolution stages` | on | Starts at lower resolution and finishes at full: 30% of steps at 1/4, 30% at 1/2 and 40% at full resolution. |
 | `augmentations` | on | Random flips, 90° rotations and exposure changes on color channels during training. |
 | `seed` | `1337` | Seed for repeatable crop and augmentation choices. On CPU the same seed should give repeatable results. |
 | `cache` | off | Stores decoded frames in `_cache/` as float32 to speed up repeated reads. Uses disk space; `predict` does not use the cache. |
-| `EMA` | off | Exponential moving average of weights with coefficient `0.999`. Starts after the first 10% of steps; before that regular weights are exported, after that the smoothed weights. |
-| `perceptual loss` | off | Extra VGG16 feature loss (weight `0.1`, color channels only). Requires `vgg/vgg16-397923af.pth` or `--perceptual-weights`. Without the file the TUI switch is unavailable, and the CLI prints a warning and trains without perceptual loss. |
+| `EMA` | off | Exponential moving average of weights with coefficient `0.999`: averages weights over training steps and reduces training oscillations. Starts after the first 10% of steps; before that regular weights are exported, after that the smoothed weights (also used for previews). |
+| `perceptual loss` | off | Extra VGG16 feature loss (weight `0.1`, color channels only): helps preserve textures and fine detail. Requires `vgg/vgg16-397923af.pth` or `--perceptual-weights`; requires additional computation at each step. VGG weights are not embedded in `.pt`. Without the file the TUI switch is unavailable, and the CLI prints a warning and trains without perceptual loss. |
 
 Additional settings are available through the CLI or `settings.json`:
 
@@ -198,7 +198,7 @@ Additional settings are available through the CLI or `settings.json`:
 | `metrics_interval` | `10` | How often (in epochs) to evaluate metrics and write a CSV row; the first and last epochs are always evaluated. |
 | `perceptual_weights` | empty | Path to the VGG16 weights file; empty means `vgg/vgg16-397923af.pth` in the working folder. |
 | `quality_threshold` | not set | PSNR threshold in dB; warns when quality is below it, without stopping training. |
-| `residual` | on | Residual learning when input and output channel sets match. |
+| `residual` | on | Residual learning: the model predicts a correction to the normalized input, which is added to it, instead of the full output. Usually helps when the result is close to the input; works when input and output channel sets match. |
 | `channel_classes` | `{}` | Per-channel class overrides: `colour`, `matte` or `data`. |
 
 ### 7.3 Changing settings on resume
@@ -278,7 +278,7 @@ In the TUI choose `Verify`, select datasets and press `Enter`; from the CLI use 
 
 ## 11. Command line
 
-The command line is intended for automation and render farms. The TUI is more convenient for everyday work. Commands operate on datasets under `_work/` of the current folder (when started through a launcher, that is the program folder).
+The command line is intended for automation and render farms. In everyday work, the TUI is more convenient. Commands operate on datasets under `_work/` of the current folder (when started through a launcher, that is the program folder).
 
 Pass the command to the launcher after its flags, for example `./run-linux.sh train --only shot01` (use the launcher for your OS).
 
