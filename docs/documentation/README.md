@@ -15,7 +15,7 @@ Entry point and coverage map for ExoCat technical documentation. ExoCat is a sta
 | [features/export.md](features/export.md) | Export flow, light check, verify gates, predict. |
 | [features/ui.md](features/ui.md) | Terminal UI screens, responsive layout, setup/resume forms, keys, plain/JSON reporters. |
 | [operations.md](operations.md) | Release layout, launchers/flags, updating, Gatekeeper, troubleshooting, release packaging. |
-| [testing.md](testing.md) | Markers, test suites, fixtures, commands, CI, uncovered areas. |
+| [testing.md](testing.md) | Markers, test suites, fixtures, commands, uncovered areas. |
 | [security.md](security.md) | Trust boundaries, input handling, subprocess isolation, licensing, risks. |
 | [limitations.md](limitations.md) | Deferred features, platform and data limits, runtime and export constraints. |
 | [glossary.md](glossary.md) | Domain and project terms. |
@@ -36,4 +36,3 @@ Entry point and coverage map for ExoCat technical documentation. ExoCat is a sta
 | TUI | `ui/tui/{app,screens,controller,workers,widgets}.py` | [features/ui.md](features/ui.md) |
 | Launchers/distribution | `run-macos.command`, `run-linux.sh`, `run-windows.bat`, `vgg/`, `envs/export-torch2.7.1/` | [operations.md](operations.md) |
 | Tests | `tests/`, including local-only `tests/nuke/` | [testing.md](testing.md) |
-| CI | `.github/workflows/ci.yml` | [testing.md](testing.md#ci) |
