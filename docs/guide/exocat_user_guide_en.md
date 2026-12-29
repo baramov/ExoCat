@@ -11,7 +11,7 @@
 
 ## 1. What ExoCat is
 
-ExoCat is a standalone console application for training an image-to-image neural network on pairs of EXR frames. Its original purpose is external training and export outside Nuke, in an external-CopyCat scenario. ExoCat is not positioned as a replacement for CopyCat and does not create `.cat` files; its result is a TorchScript `.pt` model compatible with the `CatFileCreator` node in Nuke 17.0+.
+ExoCat is a standalone console application for training an image-to-image neural network on pairs of EXR frames. Its original purpose was simple training of a model compatible with CopyCat, without Nuke on a GPU farm, but ExoCat has grown into a real alternative to CopyCat with advanced features such as a queue and simultaneous work on multiple GPUs. It does not create `.cat` files, but its result is a TorchScript `.pt` model compatible with the `CatFileCreator` node in Nuke 17.0+.
 
 ExoCat can also be used as a universal trainer of `.pt` models for EXR pairs: the input and output channel sets are defined by your files rather than a fixed list. The program computes normalization, trains a U-Net and verifies the exported model. Nuke is not required to run ExoCat.
 
