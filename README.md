@@ -13,10 +13,10 @@ ExoCat is a standalone console application for training a U-Net neural network o
 
 ## Core Features
 
-- **Scene-linear EXR pipeline:** half or float ACEScg frames are read and written without color conversion or clamping.
-- **Automatic training setup:** model size and batch size are selected for available memory, resolution stages speed up convergence, and OOM recovery adjusts the batch automatically.
+- **Scene-linear EXR pipeline:** half or float ACEScg frames are read without color conversion or clamping; generated EXR outputs are float32.
+- **Automatic training setup:** model size and batch size are selected for available memory, resolution stages train coarse-to-fine, and OOM recovery adjusts the batch automatically.
 - **Resilient training:** checkpoints, resume, optional EMA and VGG16 perceptual loss, and a decoded-frame cache.
-- **Multi-GPU training:** one model per CUDA GPU with a FIFO queue; single GPU, CPU and MPS hosts train datasets sequentially.
+- **Multi-GPU training:** one model per enabled CUDA GPU with a FIFO queue on multi-GPU hosts; single GPU, CPU and MPS hosts train datasets sequentially.
 - **Verified export:** a TorchScript model with built-in normalization, verified automatically before saving.
 - **Terminal workflow:** keyboard-driven TUI, plus plain log and JSON output for scripts and render farms.
 - **Self-contained launchers:** the environment installs only into the extracted folder without cluttering the system.
