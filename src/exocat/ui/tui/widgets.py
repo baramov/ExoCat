@@ -152,10 +152,12 @@ class GpuProgressState:
     batch: int = 1
     crop: int = 256
     amp: str = "fp32"
+    has_progress: bool = True
 
     def start_dataset(self, dataset: str) -> None:
         self.assigned = dataset
         self.status = "training"
+        self.has_progress = False
         self.epoch = 0
         self.total_epochs = 1
         self.step = 0
@@ -170,9 +172,9 @@ class GpuProgressState:
         self.delta = 0.0
         self.speed = 0.0
         self.eta_seconds = None
-        self.stage = 3
-        self.stage_count = 3
-        self.stage_label = "full res"
+        self.stage = 0
+        self.stage_count = 0
+        self.stage_label = "full resolution"
         self.memory_used_gb = 0.0
         self.memory_total_gb = 0.0
         self.batch = 1
@@ -181,6 +183,7 @@ class GpuProgressState:
     def stop_dataset(self) -> None:
         self.assigned = ""
         self.status = "idle"
+        self.has_progress = False
 
 
 @dataclass
@@ -889,13 +892,13 @@ def _gpu_block_full(gpu: GpuProgressState, width: int, ascii_mode: bool) -> list
     ellipsis = _ellipsis(ascii_mode)
     bar_width = max(4, min(25, width - 33))
     lines = [_gpu_header_line(gpu, width, sep, ellipsis)]
-    if not gpu.assigned:
+    if not gpu.assigned or not gpu.has_progress:
         lines.extend(
             [
                 f"epoch  {_progress_bar(0.0, bar_width, ascii_mode):<{bar_width}}       -  -",
                 f"step   {'-':<14}ETA {'-':<14}mem -",
                 f"loss   {'-':<9}{' ' * 16}{'-':>13} -> -",
-                "psnr   -    baseline -    -",
+                f"psnr   {'-':<7}    baseline {'-':<7}    delta {'-':<5}",
                 f"speed  {'-':<11}{'stg -/- -':<21}batch -, crop -",
             ]
         )
@@ -914,7 +917,7 @@ def _gpu_block_full(gpu: GpuProgressState, width: int, ascii_mode: bool) -> list
     line4 = f"loss   {gpu.loss:.4f}   {spark}{gpu.loss_first:>13.4f} -> {gpu.loss_last:.4f}"
     psnr_value = f"{gpu.psnr:.1f} dB"
     baseline_value = f"{gpu.baseline_psnr:.1f} dB"
-    line5 = f"psnr   {psnr_value:<7}    baseline {baseline_value:<7}    {gpu.delta:+.1f}"
+    line5 = f"psnr   {psnr_value:<7}    baseline {baseline_value:<7}    delta {gpu.delta:+.1f}"
     speed_text = f"{gpu.speed:.1f} it/s"
     if gpu.stage_count > 0:
         stage_part = f"stg {gpu.stage}/{gpu.stage_count} {sep} {gpu.stage_label}"

@@ -105,14 +105,14 @@ TRAINING_MULTI = [
     "│ epoch  ███████████████░░░░░░░░░░       31000/50000  62%    │ ● shot02       GPU 0    62% │",
     "│ step   14880/24000   ETA 08:12         mem 6.1/16 GB       │ ● shot03       GPU 1    24% │",
     "│ loss   0.0183   ▁▁▂▂▃▃▄▄▅▅▆▆▇▇██       0.0312 -> 0.0183    │ QUEUE                     3 │",
-    "│ psnr   34.1 dB    baseline 22.7 dB    +11.4                │ ○ shot04                    │",
+    "│ psnr   34.1 dB    baseline 22.7 dB    delta +11.4          │ ○ shot04                    │",
     "│ speed  3.2 it/s   stg 2/3 · 1/2 res    batch 8, crop 256   │ ○ shot05                    │",
     "│ ────────────────────────────────────────────────────────── │ ○ shot06                    │",
     "│ GPU 1 · NVIDIA H200                                 shot03 │                             │",
     "│ epoch  ██████░░░░░░░░░░░░░░░░░░░       4800/20000  24%     │                             │",
     "│ step   5760/24000    ETA 01:45:20      mem 5.8/16 GB       │                             │",
     "│ loss   0.0241   ▁▂▂▃▃▄▄▅▅▆▆▇▇███       0.0400 -> 0.0241    │                             │",
-    "│ psnr   31.8 dB    baseline 22.4 dB    +9.4                 │                             │",
+    "│ psnr   31.8 dB    baseline 22.4 dB    delta +9.4           │                             │",
     "│ speed  12.9 it/s  stg 3/3 · full res   batch 8, crop 1024  │                             │",
     "│                                                            │                             │",
     "│                                                            │                             │",
@@ -985,30 +985,33 @@ def test_training_without_resolution_stages_shows_full_resolution_only():
     assert "batch 8, crop 256" in speed
 
 
-def test_training_initial_zero_state_keeps_columns():
+def test_training_waiting_state_uses_placeholders_and_keeps_columns():
     gpu = w.GpuProgressState(label="mps", name="", gpu_index=None, amp="fp32")
     gpu.start_dataset("shot01")
+    assert gpu.has_progress is False
     state = w.TrainingState(
         device="mps",
         gpus=[gpu],
-        datasets=[w.TrainingDatasetRow("shot01", "training", "0%", None, "mps")],
+        datasets=[w.TrainingDatasetRow("shot01", "training", "…", None, "mps")],
     )
     lines = w.render_training(state, width=92, height=18)
+    text = "\n".join(lines)
+    assert "0.0000" not in text and "0/1" not in text and "stg 3/3" not in text
     left = [line.split(" │ ")[0][2:] for line in lines if " │ " in line]
     epoch_line = next(line for line in left if line.startswith("epoch"))
     step_line = next(line for line in left if line.startswith("step"))
     loss_line = next(line for line in left if line.startswith("loss"))
     psnr_line = next(line for line in left if line.startswith("psnr"))
     speed_line = next(line for line in left if line.startswith("speed"))
-    assert epoch_line.index("0/1") == 39
-    assert epoch_line.index("0%") == 45
+    assert epoch_line.index("-  -") == 39
     assert step_line.index("ETA") == 21
     assert step_line.index("mem") == 39
-    assert loss_line.index("0.0000", 20) == 39
-    assert psnr_line.index("0.0 dB") == 7
+    assert loss_line.index("-") == 7
+    assert psnr_line.index("-") == 7
     assert psnr_line.index("baseline") == 18
-    assert psnr_line.index("0.0 dB", 20) == 27
-    assert psnr_line.index("+0.0") == 38
+    assert psnr_line.index("-", 20) == 27
+    assert psnr_line.index("delta") == 38
+    assert psnr_line.index("-", 40) == 44
     assert speed_line.index("stg") == 18
     assert speed_line.index("batch") == 39
 
@@ -1017,8 +1020,12 @@ def test_training_block_labels_align_after_speed_label_fix():
     lines = w.render_training(make_training_multi(), width=92, height=18)
     left = [line.split(" │ ")[0][2:] for line in lines if " │ " in line]
     loss_line = next(line for line in left if line.startswith("loss"))
+    psnr_line = next(line for line in left if line.startswith("psnr"))
     speed_line = next(line for line in left if line.startswith("speed"))
     step_line = next(line for line in left if line.startswith("step"))
+    assert psnr_line.index("baseline") == 18
+    assert psnr_line.index("delta") == 38
+    assert psnr_line.index("+11.4") == 44
     assert loss_line.index("0.0183") == 7
     assert speed_line.index("3.2") == 7
     assert step_line.index("14880") == 7

@@ -1085,7 +1085,7 @@ class SessionActionsMixin:
         for row in training.datasets:
             if row.name == event.dataset:
                 row.status = "training"
-                row.detail = "0%"
+                row.detail = "…"
                 row.gpu = event.gpu
                 row.gpu_label = label
                 break
@@ -1113,6 +1113,7 @@ class SessionActionsMixin:
         block.memory_total_gb = event.memory_total_gb
         block.batch = event.batch
         block.crop = event.crop
+        block.has_progress = True
 
     def _handle_progress_event(
         self,
