@@ -25,7 +25,7 @@ ExoCat is a standalone console application for training a U-Net neural network o
 
 ## Installation
 
-1. Download the latest version from the Releases page and extract it anywhere. 
+1. Download the latest version from the [Releases page](https://github.com/baramov/ExoCat/releases) and extract it anywhere. 
 
 2. Run the launcher for your operating system:
 
