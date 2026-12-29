@@ -100,7 +100,7 @@ INSPECT = [
     "╰─ ↑↓ scroll · esc back · q quit · exr half · ACEScg ──────────────────────────────────────╯",
 ]
 TRAINING_MULTI = [
-    "╭─ exocat ─ TRAIN · cuda · 2 GPUs ─────────────────────────────────────────────────────────╮",
+    "╭─ exocat ─ TRAINING · cuda · 2 GPUs ──────────────────────────────────────────────────────╮",
     "│ GPU 0 · NVIDIA RTX 4090                             shot02 │ ACTIVE             2 active │",
     "│ epoch  ███████████████░░░░░░░░░░       31000/50000  62%    │ ● shot02       GPU 0    62% │",
     "│ step   14880/24000   ETA 08:12         mem 6.1/16 GB       │ ● shot03       GPU 1    24% │",

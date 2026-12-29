@@ -31,5 +31,5 @@
 | Cache | Optional `_cache/manifest.json` + float32 `.npy` decoded frame store; invalidated by source file set, size and mtime. |
 | Scheduler / worker | Multi-GPU dispatch path on hosts with two or more available CUDA GPUs: FIFO queue over enabled GPUs and one child process per active job. |
 | `checkpoint every` | Visible label of the `checkpoint_interval` setting in the TUI SETUP and RESUME screens. |
-| `TRAIN` | Visible title of the training progress screen. |
+| `TRAINING` | Visible title of the training progress screen. |
 | Service folders | `runtime/` holds uv, Python and environments; `_work/` holds datasets; `_temporary/` holds transient verification and test files. |

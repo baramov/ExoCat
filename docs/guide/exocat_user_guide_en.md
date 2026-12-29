@@ -208,7 +208,7 @@ Example `INSPECT` screen:
 ```
 
 - **INSPECT** — compact summary per dataset: pairs, test frames, resolution, EXR type and channels. `↑`/`↓` scroll, `Esc` returns to the menu. Full value ranges, normalization and warnings are shown by the `inspect` command (section 11). Note that `inspect` does not check `crop size`.
-- **TRAIN** — GPU or device progress blocks on the left, active and queued datasets on the right. There is no log pane. `↑`/`↓` scroll GPU blocks; `Ctrl+C` safely stops training: active runs save a checkpoint and model, queued datasets become `not started (stopped)`, and `DONE` opens while the program stays open. `q` is ignored during training.
+- **TRAINING** — GPU or device progress blocks on the left, active and queued datasets on the right. There is no log pane. `↑`/`↓` scroll GPU blocks; `Ctrl+C` safely stops training: active runs save a checkpoint and model, queued datasets become `not started (stopped)`, and `DONE` opens while the program stays open. `q` is ignored during training.
 - **DONE** — results per dataset. `↑`/`↓` select a row; below the table the model path and a resume hint are shown. `Ctrl+R` opens `RESUME` when the selected dataset has a checkpoint. `Esc` returns to the main menu, `q` quits the program.
 - **PREVIEWS** — choose a dataset in a single-selection list, then browse contact sheets and test previews. `↑`/`↓` select a file, `Enter` opens it in the system viewer, `Esc` goes back.
 - **PREDICT / VERIFY** — select one or more available datasets (`Space` toggles, `Ctrl+A` toggles all), `Enter` starts the operation. Selected datasets run sequentially in one shared log; `↑`/`↓` scroll the log, `Esc` closes it.
@@ -267,7 +267,7 @@ On `RESUME`, only `epochs` (strictly greater than the checkpoint epoch), `checkp
 
 ### 8.1 Progress
 
-After `Enter` on `SETUP`, ExoCat validates non-empty datasets and starts training. The `TRAIN` screen shows GPU or device blocks on the left and active and queued datasets on the right. During training:
+After `Enter` on `SETUP`, ExoCat validates non-empty datasets and starts training. The `TRAINING` screen shows GPU or device blocks on the left and active and queued datasets on the right. During training:
 
 - loss and speed update continuously;
 - PSNR, baseline and delta update periodically;
@@ -275,10 +275,10 @@ After `Enter` on `SETUP`, ExoCat validates non-empty datasets and starts trainin
 
 With two or more available CUDA GPUs, one model runs on each enabled GPU and remaining datasets wait in a queue. If a dataset requests a disabled or missing GPU, it fails. With one GPU, CPU or MPS, datasets run one after another.
 
-Example `TRAIN` screen with two GPUs and three queued datasets:
+Example `TRAINING` screen with two GPUs and three queued datasets:
 
 ```text
-╭─ exocat ─ TRAIN · cuda · 2 GPUs ─────────────────────────────────────────────────────────╮
+╭─ exocat ─ TRAINING · cuda · 2 GPUs ──────────────────────────────────────────────────────╮
 │ GPU 0 · NVIDIA RTX 4090                             shot02 │ ACTIVE             2 active │
 │ epoch  ███████████████░░░░░░░░░░       31000/50000  62%    │ ● shot02       GPU 0    62% │
 │ step   14880/24000   ETA 08:12         mem 6.1/16 GB       │ ● shot03       GPU 1    24% │

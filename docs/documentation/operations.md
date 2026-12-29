@@ -74,7 +74,7 @@ No code signing or notarization is used. If a launcher downloaded through a brow
 ## Observability and artifacts
 
 - Command line: plain fixed-column events or JSON lines.
-- TUI: screens plus a shared scrollable log screen for predict and verify operations; TRAIN itself has no log pane.
+- TUI: screens plus a shared scrollable log screen for predict and verify operations; TRAINING itself has no log pane.
 - Global in `_work/.exocat.json`: enabled CUDA GPU list (written on GPU selection screen save).
 - Per dataset in `<dataset>/`: `settings.json` with current settings (updated immediately on TUI edits and on train/resume, including resume GPU changes).
 - Per run in `<dataset>/output/`: run record JSON, metrics CSV, training log, checkpoints, `.pt` files, contact sheets, previews, `predict` results.

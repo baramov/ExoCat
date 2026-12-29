@@ -1133,7 +1133,7 @@ def render_training(
         + pad_cell(right_lines[index], right_width)
         for index in range(body_rows)
     ]
-    title = f"exocat ─ TRAIN {sep} {state.device}"
+    title = f"exocat ─ TRAINING {sep} {state.device}"
     if len(gpus) > 1:
         title += f" {sep} {len(gpus)} GPUs"
     if scroll_info is not None:
