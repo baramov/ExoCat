@@ -105,14 +105,14 @@ TRAINING_MULTI = [
     "│ epoch  ███████████████░░░░░░░░░░       31000/50000  62%    │ ● shot02       GPU 0    62% │",
     "│ step   14880/24000   ETA 08:12         mem 6.1/16 GB       │ ● shot03       GPU 1    24% │",
     "│ loss   0.0183   ▁▁▂▂▃▃▄▄▅▅▆▆▇▇██       0.0312 -> 0.0183    │ QUEUE                     3 │",
-    "│ psnr   34.1 dB    baseline 22.7 dB    delta  +11.4         │ ○ shot04                    │",
+    "│ psnr   34.1 dB    baseline 22.7 dB     delta +11.4         │ ○ shot04                    │",
     "│ speed  3.2 it/s   stg 2/3 · 1/2 res    batch 8, crop 256   │ ○ shot05                    │",
     "│ ────────────────────────────────────────────────────────── │ ○ shot06                    │",
     "│ GPU 1 · NVIDIA H200                                 shot03 │                             │",
     "│ epoch  ██████░░░░░░░░░░░░░░░░░░░       4800/20000  24%     │                             │",
     "│ step   5760/24000    ETA 01:45:20      mem 5.8/16 GB       │                             │",
     "│ loss   0.0241   ▁▂▂▃▃▄▄▅▅▆▆▇▇███       0.0400 -> 0.0241    │                             │",
-    "│ psnr   31.8 dB    baseline 22.4 dB    delta  +9.4          │                             │",
+    "│ psnr   31.8 dB    baseline 22.4 dB     delta +9.4          │                             │",
     "│ speed  12.9 it/s  stg 3/3 · full res   batch 8, crop 1024  │                             │",
     "│                                                            │                             │",
     "│                                                            │                             │",
@@ -1010,7 +1010,7 @@ def test_training_waiting_state_uses_placeholders_and_keeps_columns():
     assert psnr_line.index("-") == 7
     assert psnr_line.index("baseline") == 18
     assert psnr_line.index("-", 20) == 27
-    assert psnr_line.index("delta") == 38
+    assert psnr_line.index("delta") == 39
     assert psnr_line.index("-", 40) == 45
     assert speed_line.index("-", 18) == 18
     assert "stg" not in speed_line
@@ -1025,7 +1025,7 @@ def test_training_block_labels_align_after_speed_label_fix():
     speed_line = next(line for line in left if line.startswith("speed"))
     step_line = next(line for line in left if line.startswith("step"))
     assert psnr_line.index("baseline") == 18
-    assert psnr_line.index("delta") == 38
+    assert psnr_line.index("delta") == 39
     assert psnr_line.index("+11.4") == 45
     assert loss_line.index("0.0183") == 7
     assert speed_line.index("3.2") == 7
