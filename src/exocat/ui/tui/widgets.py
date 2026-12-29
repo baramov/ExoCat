@@ -898,8 +898,8 @@ def _gpu_block_full(gpu: GpuProgressState, width: int, ascii_mode: bool) -> list
                 f"epoch  {_progress_bar(0.0, bar_width, ascii_mode):<{bar_width}}       -  -",
                 f"step   {'-':<14}ETA {'-':<14}mem -",
                 f"loss   {'-':<9}{' ' * 16}{'-':>13} -> -",
-                f"psnr   {'-':<7}    baseline {'-':<7}    delta {'-':<5}",
-                f"speed  {'-':<11}{'stg -/- -':<21}batch -, crop -",
+                f"psnr   {'-':<7}    baseline {'-':<7}    delta  {'-':<5}",
+                f"speed  {'-':<11}{'-':<21}batch -, crop -",
             ]
         )
         return [fit_tail(line, width, ellipsis=ellipsis) for line in lines]
@@ -917,7 +917,7 @@ def _gpu_block_full(gpu: GpuProgressState, width: int, ascii_mode: bool) -> list
     line4 = f"loss   {gpu.loss:.4f}   {spark}{gpu.loss_first:>13.4f} -> {gpu.loss_last:.4f}"
     psnr_value = f"{gpu.psnr:.1f} dB"
     baseline_value = f"{gpu.baseline_psnr:.1f} dB"
-    line5 = f"psnr   {psnr_value:<7}    baseline {baseline_value:<7}    delta {gpu.delta:+.1f}"
+    line5 = f"psnr   {psnr_value:<7}    baseline {baseline_value:<7}    delta  {gpu.delta:+.1f}"
     speed_text = f"{gpu.speed:.1f} it/s"
     if gpu.stage_count > 0:
         stage_part = f"stg {gpu.stage}/{gpu.stage_count} {sep} {gpu.stage_label}"
