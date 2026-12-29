@@ -34,6 +34,8 @@ class SetupRow:
     settings: Settings = field(default_factory=Settings)
     device: str = "mps"
     edited: bool = False
+    perceptual_available: bool = True
+    gpu_selectable: bool = True
 
 
 @dataclass
@@ -437,6 +439,12 @@ def _mark_selected_value(value: str, active: bool, max_len: int = 8) -> str:
     return f"[{inner}]"
 
 
+def _augmentation_hint(ascii_mode: bool) -> str:
+    if ascii_mode:
+        return "horizontal flip - rotation 90 deg - exposure +/-1 stop"
+    return "horizontal flip • rotation 90° • exposure ±1 stop"
+
+
 def _setup_form(state: SetupState, g: dict[str, str]) -> list[str]:
     if not state.rows:
         return ["SETTINGS", ""] + [""] * 5 + ["    "]
@@ -444,18 +452,24 @@ def _setup_form(state: SetupState, g: dict[str, str]) -> list[str]:
     s = row.settings
     device = row.device if s.device == "auto" else s.device
     sep = g["separator"]
-    plus_minus = "+/-" if state.ascii_mode else "±"
     active = state.field_index if state.form_focus else -1
 
-    def value(index: int, text: str) -> str:
-        return _mark_selected_value(text, index == active)
+    def value(index: int, text: str, *, selectable: bool = True) -> str:
+        return _mark_selected_value(text, selectable and index == active)
 
     lines = [f"SETTINGS {sep} {row.name}"]
     lines.append(
         _form_row(
             ("epochs", value(0, str(s.epochs))),
             ("model size", value(1, s.model_size)),
-            ("perceptual loss", value(2, _on_off(s.perceptual_loss))),
+            (
+                "perceptual loss",
+                value(
+                    2,
+                    _on_off(s.perceptual_loss),
+                    selectable=row.perceptual_available,
+                ),
+            ),
         )
     )
     lines.append(
@@ -479,15 +493,48 @@ def _setup_form(state: SetupState, g: dict[str, str]) -> list[str]:
             ("cache", value(11, _on_off(s.cache))),
         )
     )
+    gpu_value = str(s.gpu) if row.gpu_selectable else "auto"
     lines.append(
         _form_row(
             ("augmentations", value(12, _on_off(s.augmentations))),
             ("device", value(13, device)),
-            ("gpu", value(14, str(s.gpu))),
+            ("gpu", value(14, gpu_value, selectable=row.gpu_selectable)),
         )
     )
-    lines.append(f"    flip 0.5 {sep} rot90 0.5 {sep} exposure {plus_minus}1 stop 0.5")
+    if s.augmentations:
+        lines.append(f"    {_augmentation_hint(state.ascii_mode)}")
     return lines
+
+
+_FORM_VALUE_COLUMNS = {"left": 22, "middle": 51, "right": 80}
+
+
+def setup_muted_spans(state: SetupState, *, width: int = 92) -> dict[int, list[tuple[int, int]]]:
+    if not state.rows:
+        return {}
+    row = state.rows[min(state.selected, len(state.rows) - 1)]
+    inner_width = max(20, width - 4)
+    table = _setup_table(
+        state,
+        inner_width,
+        _g(state.ascii_mode),
+        _ellipsis(state.ascii_mode),
+    )
+    form_start = len(table) + 2
+    spans: dict[int, list[tuple[int, int]]] = {}
+    if not row.perceptual_available:
+        val = _on_off(row.settings.perceptual_loss)
+        start = _FORM_VALUE_COLUMNS["right"]
+        spans[form_start + 1] = [(start, start + len(val))]
+    if not row.gpu_selectable:
+        start = _FORM_VALUE_COLUMNS["right"]
+        spans.setdefault(form_start + 5, []).append((start, start + len("auto")))
+    if row.settings.augmentations:
+        hint = _augmentation_hint(state.ascii_mode)
+        prefix = "    "
+        start = 2 + len(prefix)
+        spans.setdefault(form_start + 6, []).append((start, start + cell_len(hint)))
+    return spans
 
 
 def _form_row(
@@ -1289,14 +1336,20 @@ def _style_for_role(role: str | None) -> Style:
     return Style(color=PALETTE.get(role, PALETTE["text"]))
 
 
-def style_lines(lines: list[str]) -> list[Text]:
+def style_lines(
+    lines: list[str],
+    muted_spans: dict[int, list[tuple[int, int]]] | None = None,
+) -> list[Text]:
     styled: list[Text] = []
-    for line in lines:
+    for line_index, line in enumerate(lines):
         text = Text(no_wrap=True, overflow="ignore")
         current: str | None = None
         buffer = ""
+        spans = (muted_spans or {}).get(line_index, ())
         for index, char in enumerate(line):
             role = _style_role_at(line, index, char)
+            if role is None and any(start <= index < end for start, end in spans):
+                role = "muted"
             if role != current:
                 if buffer:
                     text.append(buffer, style=_style_for_role(current))

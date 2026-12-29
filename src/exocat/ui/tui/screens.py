@@ -30,7 +30,11 @@ class Canvas(Widget):
         self.plain_lines: list[str] = []
         self._renderable = Text(no_wrap=True, overflow="ignore")
 
-    def set_lines(self, lines: list[str]) -> None:
+    def set_lines(
+        self,
+        lines: list[str],
+        muted_spans: dict[int, list[tuple[int, int]]] | None = None,
+    ) -> None:
         self.plain_lines = lines
         combined = Text(no_wrap=True, overflow="ignore")
         app = self.app
@@ -38,7 +42,7 @@ class Canvas(Widget):
         if no_color:
             styled = [Text(line, no_wrap=True, overflow="ignore") for line in lines]
         else:
-            styled = w.style_lines(lines)
+            styled = w.style_lines(lines, muted_spans=muted_spans)
         for index, line in enumerate(styled):
             if index:
                 combined.append("\n")
@@ -74,7 +78,11 @@ class CanvasScreen(Screen[None]):
         if not self.is_mounted:
             return
         width, height = app.size.width, app.size.height
-        self.canvas().set_lines(self.build_lines(width, height))
+        lines = self.build_lines(width, height)
+        self.canvas().set_lines(lines, muted_spans=self.muted_spans(width, height))
+
+    def muted_spans(self, width: int, height: int) -> dict[int, list[tuple[int, int]]]:
+        return {}
 
     def build_lines(self, width: int, height: int) -> list[str]:
         raise NotImplementedError
@@ -105,9 +113,9 @@ class StartScreen(CanvasScreen):
 
 
 class SetupScreen(CanvasScreen):
-    def build_lines(self, width: int, height: int) -> list[str]:
+    def _setup_state(self) -> w.SetupState:
         app = self.app  # type: ignore[assignment]
-        state = w.SetupState(
+        return w.SetupState(
             rows=app.state.setup_rows,
             selected=app.state.setup_selected,
             form_focus=app.state.setup_form_focus,
@@ -116,7 +124,12 @@ class SetupScreen(CanvasScreen):
             ascii_mode=app.state.ascii_mode,
             locked=app.running,
         )
-        return w.render_setup(state, width=width)
+
+    def build_lines(self, width: int, height: int) -> list[str]:
+        return w.render_setup(self._setup_state(), width=width)
+
+    def muted_spans(self, width: int, height: int) -> dict[int, list[tuple[int, int]]]:
+        return w.setup_muted_spans(self._setup_state(), width=width)
 
 
 class DatasetPickerScreen(CanvasScreen):

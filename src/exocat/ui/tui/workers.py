@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import queue
@@ -16,6 +17,7 @@ from exocat.config import (
     Settings,
     load_dataset_settings,
     newest_run_record,
+    save_dataset_settings,
     validate_resume_change,
 )
 from exocat.contract import parse_shot_filename
@@ -121,7 +123,15 @@ class SessionActionsMixin:
             settings = newest[0].settings
         else:
             settings = Settings()
-        settings, _ignored = vgg.apply_perceptual_fallback(settings, dataset_dir.parent.parent)
+        root = dataset_dir.parent.parent
+        settings, _ignored = vgg.apply_perceptual_fallback(settings, root)
+        gpu_selectable = len(getattr(self.state, "gpu_infos", [])) > 1
+        if not gpu_selectable and settings.gpu != "auto":
+            settings = replace(settings, gpu="auto")
+        perceptual_available = vgg.weights_available(settings, root)
+        if saved is not None and settings != saved:
+            with contextlib.suppress(OSError, ConfigError):
+                save_dataset_settings(dataset_dir, settings)
         if status == "empty":
             status_label = "empty"
         elif newest is not None and newest[0].status == "completed":
@@ -147,6 +157,8 @@ class SessionActionsMixin:
             settings=copy.deepcopy(settings),
             device=device,
             edited=settings != Settings(),
+            perceptual_available=perceptual_available,
+            gpu_selectable=gpu_selectable,
         )
 
     def _quick_summary(

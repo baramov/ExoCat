@@ -335,7 +335,55 @@ class KeyActionsMixin:
             return True
         return False
 
+    def _setup_enabled_fields(self, row: w.SetupRow) -> list[int]:
+        enabled: list[int] = []
+        for index, field in enumerate(SETUP_FIELDS):
+            if field == "perceptual_loss" and not row.perceptual_available:
+                continue
+            if field == "gpu" and not row.gpu_selectable:
+                continue
+            enabled.append(index)
+        return enabled
+
+    def _ensure_setup_field(self) -> None:
+        rows = self.state.setup_rows
+        if not rows:
+            return
+        row = rows[min(self.state.setup_selected, len(rows) - 1)]
+        enabled = self._setup_enabled_fields(row)
+        if not enabled:
+            self.state.setup_field = 0
+            return
+        if self.state.setup_field not in enabled:
+            higher = [index for index in enabled if index > self.state.setup_field]
+            self.state.setup_field = higher[0] if higher else enabled[0]
+
+    def sync_setup_rows(self) -> None:
+        rows = self.state.setup_rows
+        if not rows:
+            return
+        gpu_selectable = len(getattr(self.state, "gpu_infos", [])) > 1
+        for row in rows:
+            dataset_dir = self.state.work_dir / row.name
+            root = dataset_dir.parent.parent
+            perceptual_available = vgg.weights_available(row.settings, root)
+            settings = row.settings
+            if not perceptual_available and settings.perceptual_loss:
+                settings = replace(settings, perceptual_loss=False)
+            if not gpu_selectable and settings.gpu != "auto":
+                settings = replace(settings, gpu="auto")
+            changed = settings != row.settings
+            row.perceptual_available = perceptual_available
+            row.gpu_selectable = gpu_selectable
+            if changed:
+                row.settings = settings
+                row.edited = settings != Settings()
+                self._save_row_settings(row)
+        self._ensure_setup_field()
+
     def _handle_setup_key(self, screen: SetupScreen, key: str, char: str | None) -> bool:
+        if not self.running and self.state.setup_rows:
+            self.sync_setup_rows()
         if key == "tab":
             if not self.running:
                 self.state.setup_form_focus = not self.state.setup_form_focus
@@ -367,6 +415,7 @@ class KeyActionsMixin:
                 0, min(self.state.setup_selected + delta, len(rows) - 1)
             )
         self.state.edit_buffer = ""
+        self._ensure_setup_field()
         self.refresh_all()
 
     def _copy_settings_to_all(self) -> None:
@@ -402,12 +451,21 @@ class KeyActionsMixin:
         if not rows:
             return False
         row = rows[self.state.setup_selected]
-        field_name = SETUP_FIELDS[self.state.setup_field]
+        self._ensure_setup_field()
+        enabled = self._setup_enabled_fields(row)
+        field_index = self.state.setup_field
+        field_name = SETUP_FIELDS[field_index]
         if key in {"left", "right"}:
             delta = -1 if key == "left" else 1
-            self.state.setup_field = (self.state.setup_field + delta) % len(SETUP_FIELDS)
+            if not enabled:
+                return True
+            current = field_index if field_index in enabled else enabled[0]
+            position = enabled.index(current)
+            self.state.setup_field = enabled[(position + delta) % len(enabled)]
             self.state.edit_buffer = ""
             self.refresh_all()
+            return True
+        if field_index not in enabled:
             return True
         if key == "space" or char in {"+", "="}:
             self.state.edit_buffer = ""

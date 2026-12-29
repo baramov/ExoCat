@@ -46,7 +46,7 @@ SETUP3 = [
     "│   crop size         256        loss domain       symlog     resolution stages on         │",
     "│   seed              1337       symlog b          0.18       cache             off        │",
     "│   augmentations     on         device            mps        gpu               auto       │",
-    "│     flip 0.5 · rot90 0.5 · exposure ±1 stop 0.5                                          │",
+    "│     horizontal flip • rotation 90° • exposure ±1 stop                                    │",
     "│                                                                                          │",
     "╰─ ↑↓ dataset · tab settings · ctrl+d copy · ctrl+r reset · enter run · esc · q quit ──────╯",
 ]
@@ -67,7 +67,7 @@ SETUP20 = [
     "│   crop size         256        loss domain       symlog     resolution stages on         │",
     "│   seed              1337       symlog b          0.18       cache             off        │",
     "│   augmentations     on         device            mps        gpu               auto       │",
-    "│     flip 0.5 · rot90 0.5 · exposure ±1 stop 0.5                                          │",
+    "│     horizontal flip • rotation 90° • exposure ±1 stop                                    │",
     "│                                                                                          │",
     "╰─ ↑↓ dataset · tab settings · ctrl+d copy · ctrl+r reset · enter run · esc · q quit ──────╯",
 ]
@@ -556,6 +556,37 @@ def test_start_screen_matches_mockup():
 def test_setup_mockups():
     assert_lines(w.render_setup(make_setup3(), width=92), SETUP3)
     assert_lines(w.render_setup(make_setup20(), width=92), SETUP20)
+
+
+def test_setup_disabled_fields_and_augmentation_hint_are_muted():
+    state = make_setup3()
+    state.form_focus = True
+    state.field_index = 2
+    row = state.rows[state.selected]
+    row.perceptual_available = False
+    row.gpu_selectable = False
+    lines = w.render_setup(state, width=92)
+    text = "\n".join(lines)
+    assert "perceptual loss   off" in text
+    assert "perceptual loss   [off]" not in text
+    assert "gpu               auto" in text
+    assert "gpu               [auto]" not in text
+    muted = w.PALETTE["muted"].lower()
+    styled = w.style_lines(lines, w.setup_muted_spans(state, width=92))
+    perceptual_line = next(line for line in styled if "perceptual loss" in line.plain)
+    spans = [
+        (perceptual_line.plain[s.start : s.end], str(s.style).lower())
+        for s in perceptual_line.spans
+    ]
+    assert any(text == "off" and muted in style for text, style in spans)
+    gpu_line = next(line for line in styled if "gpu" in line.plain and "auto" in line.plain)
+    spans = [(gpu_line.plain[s.start : s.end], str(s.style).lower()) for s in gpu_line.spans]
+    assert any(text == "auto" and muted in style for text, style in spans)
+    hint_line = next(line for line in styled if "horizontal flip" in line.plain)
+    assert any(muted in str(span.style).lower() for span in hint_line.spans)
+    row.settings = Settings(augmentations=False)
+    lines = w.render_setup(state, width=92)
+    assert not any("horizontal flip" in line for line in lines)
 
 
 def test_resume_mockup():

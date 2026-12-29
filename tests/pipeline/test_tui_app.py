@@ -558,42 +558,39 @@ def test_tui_perceptual_toggle_requires_vgg_weights():
         async with app.run_test(size=(92, 24)) as pilot:
             await pilot.pause(0.2)
             await open_menu(app, pilot, 1)
+            rows = app.state.setup_rows
+            assert rows[0].perceptual_available is False
             await pilot.press("tab", "right", "right")
             await pilot.pause(0.1)
-            assert app.state.setup_field == 2
-            await pilot.press("space")
+            assert app.state.setup_field == 3
+            await pilot.press("left")
             await pilot.pause(0.1)
-            assert app.state.setup_rows[0].settings.perceptual_loss is False
-            assert app.state.setup_rows[0].settings.perceptual_weights == ""
+            assert app.state.setup_field == 1
             vgg_dir = root / "vgg"
             vgg_dir.mkdir()
             (vgg_dir / "vgg16-397923af.pth").write_bytes(b"")
+            await pilot.press("right")
+            await pilot.pause(0.1)
+            assert app.state.setup_field == 2
+            assert rows[0].perceptual_available is True
             await pilot.press("space")
             await pilot.pause(0.1)
-            assert app.state.setup_rows[0].settings.perceptual_loss is True
+            assert rows[0].settings.perceptual_loss is True
             saved = load_dataset_settings(root / "_work" / "shot01")
             assert saved is not None and saved.perceptual_loss is True
             assert saved.perceptual_weights == ""
-            await pilot.press("space")
+            (vgg_dir / "vgg16-397923af.pth").unlink()
+            await pilot.press("left")
             await pilot.pause(0.1)
-            assert app.state.setup_rows[0].settings.perceptual_loss is False
-            await pilot.press("space")
-            await pilot.pause(0.1)
+            assert rows[0].settings.perceptual_loss is False
+            assert rows[0].perceptual_available is False
+            assert app.state.setup_field == 1
+            assert load_dataset_settings(root / "_work" / "shot01").perceptual_loss is False
             await pilot.press("escape")
             await pilot.pause(0.1)
             await pilot.press("q")
             await pilot.pause(0.1)
-        (vgg_dir / "vgg16-397923af.pth").unlink()
-        reopened = ExoCatApp(work_dir=root / "_work")
-        async with reopened.run_test(size=(92, 24)) as pilot:
-            await pilot.pause(0.2)
-            await open_menu(reopened, pilot, 1)
-            assert reopened.state.setup_rows[0].settings.perceptual_loss is False
-            await pilot.press("escape")
-            await pilot.pause(0.1)
-            await pilot.press("q")
-            await pilot.pause(0.1)
-        assert reopened.return_code == 0
+        assert app.return_code == 0
 
     asyncio.run(scenario())
 
@@ -858,7 +855,7 @@ def test_setup_digit_entry_and_crop_size_steps():
             await pilot.press("1", "0")
             await pilot.pause(0.1)
             assert rows[0].settings.epochs == 10
-            for _ in range(3):
+            for _ in range(2):
                 await pilot.press("right")
             assert app.state.setup_field == 3
             await pilot.press("2", "5")
@@ -926,6 +923,36 @@ def test_tui_setup_gpu_field_persists_and_cycles_detected_gpus():
             await pilot.pause(0.1)
             lines = "\n".join(app.screen.query_one(Canvas).plain_lines)
             assert "gpu               [0]" in lines
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
+
+
+def test_tui_setup_single_gpu_locks_gpu_to_auto_and_skips_field():
+    async def scenario():
+        root = make_workdir()
+        create_dataset(root, "shot01")
+        app = ExoCatApp(work_dir=root / "_work")
+        app.state.gpu_infos = [gpu.GpuInfo(0, "GPU A", 24.0)]
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await open_menu(app, pilot, 1)
+            rows = app.state.setup_rows
+            assert rows[0].gpu_selectable is False
+            assert rows[0].settings.gpu == "auto"
+            await pilot.press("tab", "left")
+            await pilot.pause(0.1)
+            assert app.state.setup_field == 13
+            await pilot.press("right")
+            await pilot.pause(0.1)
+            assert app.state.setup_field == 0
+            lines = "\n".join(app.screen.query_one(Canvas).plain_lines)
+            assert "gpu               auto" in lines
+            assert "gpu               [auto]" not in lines
             await pilot.press("escape")
             await pilot.pause(0.1)
             await pilot.press("q")
