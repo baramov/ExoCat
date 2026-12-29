@@ -27,7 +27,7 @@ Choose the launcher for your operating system:
 - **Linux:** `run-linux.sh`
 - **Windows:** `run-windows.bat`
 
-Internet access is required on the first launch. The launcher downloads and installs Python and dependencies into the `runtime/` folder inside the extracted directory and creates the `_work/` folder. Subsequent launches do not require internet and are faster (the program only checks the installed environments).
+Internet access is required on the first launch. The launcher shows the install location, estimated download size, required disk space and free disk space and asks for confirmation (`Install now? [Y/N]`), then downloads and installs Python and dependencies into the `runtime/` folder inside the extracted directory and creates the `_work/` folder. If there is not enough free disk space, the launcher reports what is required and exits without installing. Subsequent launches do not require internet and are faster (the program only checks the installed environments).
 
 After dependencies are installed, the launcher opens the interactive user interface (**TUI**) in a terminal window.
 
@@ -39,7 +39,8 @@ Flags are placed before arguments:
 
 | Flag | Action |
 |---|---|
-| `--setup` | Prepare or repair the environments and `_work/`, then exit. |
+| `--setup` | Prepare or repair the environments and `_work/` without asking, then exit. |
+| `--yes` | Same as answering `Y`: install or repair the environments if needed and start ExoCat without asking; works without a terminal. |
 | `--check` | Only check the environments and that `_work/` exists, without changing anything. |
 | `--offline` | Forbid network access; report a clear error if components are missing. |
 | `--help` | Show launcher usage. |
