@@ -20,7 +20,7 @@ The main environment finds the newest run record, its final `.pt` (recorded in t
 
 | Gate | Details | Pass condition |
 |---|---|---|
-| Parity | Eager vs scripted fp32 CPU on every crop and the full frame | At least 20 crops; shapes/dtypes match; finite; `max|delta| <= 1e-4` for crops and full frame |
+| Parity | Eager vs scripted fp32 CPU on every crop and the full frame | At least 20 crops; shapes/dtypes match; finite; `max|delta| <= 1e-4` for crops and full frame |
 | Device matrix | CPU fp32, GPU/MPS fp32, GPU/MPS fp16 (model converted with `.half()`); report fp16 delta vs fp32 | No exceptions; shape matches; output dtype equals input dtype; finite; fp16 delta reported separately (not a failure criterion) |
 | Size matrix | `37x53`, `frame_multiple x 2*frame_multiple`, `1x1`, `2x3`, `3x5`, `2048x1080`, `3840x2160` on best available accelerator (CPU fallback) | No exception; output shape matches input; time and peak memory reported |
 | Contract | Batch 1 input with exact `Cin`; wrong channel count input | Output shape `1 x Cout x H x W`; wrong channels rejected |

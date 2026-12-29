@@ -38,6 +38,6 @@ Related code: [`data/shots.py`](../../../src/exocat/data/shots.py), [`data/exr.p
 
 ## Limitations
 
-- Cache stores every decoded EXR in the dataset (paired input + output + test) as float32. `CropLoader` keeps a bounded in-memory copy (up to 256 MB) of recently used cached frames to avoid re-reading `.npy` files every step. `predict` does not use the cache.
-- Normalization percentiles are sampled deterministically for very large channels (cap 1,000,000 samples per channel).
+- Cache stores every decoded EXR in the dataset (paired input + output + test) as float32. `CropLoader` keeps a bounded in-memory copy (up to 256 MB) of recently used cached frames to avoid re-reading `.npy` files every step. `predict` does not use the cache.
+- Normalization percentiles are sampled deterministically for very large channels (cap 1,000,000 samples per channel).
 - Test frames are not subject to the training `crop_size` minimum; a test frame smaller than the crop can still be used for previews and predict.

@@ -58,10 +58,10 @@ Size estimates are stored as constants per platform in each launcher. Download s
 
 | Platform | Download | Required free disk space |
 |---|---|---|
-| macOS arm64 | ~0.4 GB | ~3 GB |
-| Linux x86_64 | ~6.3 GB | ~25 GB |
-| Linux arm64 | ~3.6 GB | ~15 GB |
-| Windows x64 | ~0.6 GB | ~4 GB |
+| macOS arm64 | ~0.4 GB | ~3 GB |
+| Linux x86_64 | ~6.3 GB | ~25 GB |
+| Linux arm64 | ~3.6 GB | ~15 GB |
+| Windows x64 | ~0.6 GB | ~4 GB |
 
 ### Updating
 

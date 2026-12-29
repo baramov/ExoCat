@@ -226,7 +226,7 @@ Settings are stored per dataset in `_work/<dataset>/settings.json`. When `SETUP`
 |---|---|---|
 | `epochs` | `500` | Number of full passes over the dataset. Defaults are usually fine for a first run. |
 | `checkpoint every` | `50` | How often (in epochs) to save a checkpoint, model, contact sheet and previews. |
-| `crop size` | `256` | Side of the square training crop. Reduce it if frames are smaller than 256 pixels; in the TUI it steps through `32, 64, 128, 256, 512, 1024`. |
+| `crop size` | `256` | Side of the square training crop. Reduce it if frames are smaller than 256 pixels; in the TUI it steps through `32, 64, 128, 256, 512, 1024`. |
 | `batch size` | `auto` | Number of crops per step (`auto` or `1..32`). `auto` picks the largest batch that fits memory, capped by the number of pairs. |
 | `model size` | `auto` | U-Net size: `S`, `M`, `L` or `auto`. `S` is the smallest and fastest, `L` the largest. With `auto`, ExoCat tries `L`, then `M`, then `S`; with `batch size auto`, `L` needs a batch of at least 8 and `M` at least 4, so with few pairs `L` or `M` may be unavailable. |
 | `device` | `auto` | Compute device: `auto`, `cpu`, `mps` or `cuda`. `auto` picks an available accelerator, otherwise CPU. |
@@ -242,11 +242,11 @@ Usually no changes are needed for a first run.
 |---|---|---|
 | `loss domain` | `symlog` | Loss calculation for color and data channels: `symlog` compresses bright values, `linear` works in the linear domain. `matte` channels always use the linear domain. |
 | `symlog b` | `0.18` | Transition point of `symlog(x) = sign(x) * log1p(\|x\| / b)`. Smaller `b` compresses highlights more; the default suits most images. |
-| `resolution stages` | on | Starts at lower resolution and finishes at full: 30% of steps at 1/4, 30% at 1/2 and 40% at full resolution. |
+| `resolution stages` | on | Starts at lower resolution and finishes at full: 30% of steps at 1/4, 30% at 1/2 and 40% at full resolution. |
 | `augmentations` | on | Random flips, 90° rotations and exposure changes on color channels during training. |
 | `seed` | `1337` | Seed for repeatable crop and augmentation choices. On CPU the same seed should give repeatable results. |
 | `cache` | off | Stores decoded frames in `_cache/` as float32 to speed up repeated reads. Uses disk space; `predict` does not use the cache. |
-| `EMA` | off | Exponential moving average of weights with coefficient `0.999`: averages weights over training steps and reduces training oscillations. Starts after the first 10% of steps; before that regular weights are exported, after that the smoothed weights (also used for previews). |
+| `EMA` | off | Exponential moving average of weights with coefficient `0.999`: averages weights over training steps and reduces training oscillations. Starts after the first 10% of steps; before that regular weights are exported, after that the smoothed weights (also used for previews). |
 | `perceptual loss` | off | Extra VGG16 feature loss (weight `0.1`, color channels only): helps preserve textures and fine detail. Requires `vgg/vgg16-397923af.pth` or `--perceptual-weights`; requires additional computation at each step. VGG weights are not embedded in `.pt`. Without the file the TUI switch is unavailable, and the CLI prints a warning and trains without perceptual loss. |
 
 Additional settings are available through the CLI or `settings.json`:
@@ -465,7 +465,7 @@ Before saving a checkpoint, ExoCat exports the model and verifies that it loads 
 | `norm` | Per-channel normalization multiplier baked into the model. |
 | PSNR | Closeness metric in dB; higher is better. |
 | Baseline | Prediction made by copying same-named input channels; `delta = PSNR - baseline`. |
-| EMA | Exponential moving average of weights; used for export after the first 10% of steps. |
+| EMA | Exponential moving average of weights; used for export after the first 10% of steps. |
 | Perceptual loss | Extra VGG16 feature loss on color channels. |
 | TUI | Text interface in the terminal. |
 | Launcher | Startup script `run-macos.command`, `run-linux.sh` or `run-windows.bat`. |

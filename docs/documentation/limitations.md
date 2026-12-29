@@ -42,7 +42,7 @@ ExoCat models run the whole frame at once and do not tile internally. Test-frame
 - Reproducibility with the same seed is a CPU target; CUDA/MPS runs may differ due to parallel execution. Checkpoint state does not store RNG state; per-epoch plans are derived from `seed + epoch`, so crops and augmentations for an epoch are reproducible.
 - Cache stores full decoded frames as float32; disk requirement is estimated from headers and shown before building. `predict` does not use the cache.
 - `predict` and `verify` scan the dataset without moving files, decoding frames to compute normalization statistics before running the model.
-- Normalization percentiles use deterministic subsampling above 1,000,000 samples per channel.
+- Normalization percentiles use deterministic subsampling above 1,000,000 samples per channel.
 - Only the latest checkpoint pair per run is kept for resume; old `.pt` files whose checkpoint was pruned cannot be verified with `exocat verify`.
 
 ## Runtime and export
