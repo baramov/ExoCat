@@ -33,4 +33,4 @@ When no GPU/MPS device exists, GPU rows are marked skipped and do not fail the g
 
 `exocat predict <dataset>` loads the final `.pt` of the newest run into the main environment (using `torch.jit.load` or the internal serialization loader when torch 2.16 does not expose the public attribute), runs it on every test frame (or every `_in_` frame if no test frames exist), checks batch/output channel/spatial dims, and writes scene-linear float32 EXR results with the output channel names into `output/predict_<ts>/` named `<prefix>_out_<frame>.exr`. Repeated calls create `_2`, `_3` folders without overwriting previous results.
 
-Before inference, `predict` scans the dataset without moving files; the scan decodes frames to compute normalisation statistics, so it is not instant on very large datasets. See [limitations.md](../limitations.md) for full-frame memory considerations.
+Before inference, `predict` scans the dataset without moving files; the scan decodes frames to compute normalization statistics, so it is not instant on very large datasets. See [limitations.md](../limitations.md) for full-frame memory considerations.

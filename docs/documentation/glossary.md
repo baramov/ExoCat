@@ -14,14 +14,14 @@
 | Effective settings | Settings after resolving `auto` model/batch/device and OOM batch reductions; stored in the run record. |
 | Channel class | `colour` (R/G/B), `matte` (A) or `data` (other), overridable per name. |
 | `norm` | Per-channel multiplier chosen from p99.5 of absolute training values; baked into model input/output. |
-| Residual learning | When enabled and input/output channel sets are equal, the model adds mapped normalised input to the U-Net output. |
+| Residual learning | When enabled and input/output channel sets are equal, the model adds mapped normalized input to the U-Net output. |
 | `symlog` domain | `sign(x) * log1p(|x| / b)` with `b = 0.18`; default loss/metric domain; not used inside `forward()`. |
 | Soft-Dice | Continuous Dice loss applied to matte channels in the linear domain. |
 | Metric crops | Up to eight deterministic crops from distinct frames used for per-epoch metrics and baseline. |
-| Baseline | "Do nothing" prediction: input channel value for matching output names, 0 for channels absent from input, in normalised linear space. |
+| Baseline | "Do nothing" prediction: input channel value for matching output names, 0 for channels absent from input, in normalized linear space. |
 | Resolution stages | 30% of steps at 1/4, 30% at 1/2 and 40% at full crop resolution, with linear area downscaling. |
 | EMA | Exponential moving average of weights, coefficient 0.999, starts after 10% of steps; optional and used for export/previews once started. |
-| Perceptual loss | Optional VGG16 feature L1 loss on view-transformed colour channels, weight 0.1; weights from `vgg/vgg16-397923af.pth` in the working folder or an explicit path. |
+| Perceptual loss | Optional VGG16 feature L1 loss on view-transformed color channels, weight 0.1; weights from `vgg/vgg16-397923af.pth` in the working folder or an explicit path. |
 | Checkpoint | `checkpoint_epoch_<5d>_<ts>.safetensors` + `.json` holding weights, optimizer, scaler, EMA (when enabled) and metadata; `<ts>` is current time at save. |
 | Final model | `model_epoch_<5d>_<ts>.pt` with the highest epoch number for the newest run, recorded as `latest_model`. |
 | Export prefix | Tensor prefix in safetensors used for `.pt` (`model.` or `ema.`). |

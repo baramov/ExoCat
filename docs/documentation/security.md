@@ -14,7 +14,7 @@
 
 ## Input handling details
 
-- EXR files are read as data through OpenImageIO wrappers; colour conversions are not applied.
+- EXR files are read as data through OpenImageIO wrappers; color conversions are not applied.
 - Test frames are validated for required input channels; extra channels ignored.
 - Paths displayed in previews/done screens are relative to the current working directory where possible; no path CLI arguments are accepted, so `_work/` under the current working directory is the only dataset root.
 - Cache files are written inside `_work/<dataset>/_cache/`; temporary verification crops use `_temporary/` under the current working directory and are removed after verification (best-effort).

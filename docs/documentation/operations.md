@@ -27,7 +27,7 @@ exocat-<version>/
 
 Not shipped: tests, technical documentation, `.git`, caches, `vgg/*.pth`. `runtime/` and `_work/` are created inside the extracted folder on first launch.
 
-## Launcher behaviour
+## Launcher behavior
 
 Each launcher (`run-macos.command`, `run-linux.sh`, `run-windows.bat`):
 

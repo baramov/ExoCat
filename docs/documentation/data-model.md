@@ -44,10 +44,10 @@ Pairing is by integer frame number; prefixes are free. Unknown EXR names are ign
 
 Implemented in `DatasetScan.scan()` in [`dataset.py`](../../src/exocat/data/dataset.py):
 
-| Rule | Behaviour |
+| Rule | Behavior |
 |---|---|
 | Format | EXR only; half or float per file; mixed per-channel formats inside one file are rejected. Mixed half/float across files is represented as `dtype="mixed"`. |
-| Colour | No colour conversion and no clamping; values are read as float32. Frames are intended as scene-linear ACEScg; generated EXR outputs are float32. |
+| Color | No color conversion and no clamping; values are read as float32. Frames are intended as scene-linear ACEScg; generated EXR outputs are float32. |
 | Channel rule A | Input channels are all channels in `_in` files, output channels all in `_gt` files; nothing is dropped. |
 | Channel sets | Must be identical (names and order) across all paired files of a side; otherwise an error names the reference and offending files. |
 | Resolution | All training files must share width and height; an error names the files. Test frames may have any resolution. |
@@ -60,9 +60,9 @@ Channel order in tensors is the file channel order of the first paired file of e
 
 ## Channel classes
 
-`classify_channel()` in [`contract.py`](../../src/exocat/contract.py): `R`, `G`, `B` are `colour`; `A` is `matte`; all other names are `data`. `Settings.channel_classes` overrides individual names; values must be `colour`, `matte` or `data`. Classes affect loss domains, soft-Dice selection, perceptual colour-channel selection and exposure augmentation.
+`classify_channel()` in [`contract.py`](../../src/exocat/contract.py): `R`, `G`, `B` are `colour`; `A` is `matte`; all other names are `data`. `Settings.channel_classes` overrides individual names; values must be `colour`, `matte` or `data`. Classes affect loss domains, soft-Dice selection, perceptual color-channel selection and exposure augmentation.
 
-## Normalisation (`norm`)
+## Normalization (`norm`)
 
 Computed per channel over all paired training frames from `_in` and `_gt` separately by `NormAccumulator` in [`stats.py`](../../src/exocat/data/stats.py):
 
@@ -157,7 +157,7 @@ Export reads `model` and `export_prefix` from this JSON. `verify` requires the f
 
 ## Metrics CSV
 
-`metrics_<ts>.csv`, columns in order: `epoch,step,loss,psnr,baseline_psnr,delta,l1,l2,dice,perceptual,lr,elapsed_s`. Rows are written when validation metrics are evaluated: epoch 1 of the session, the target epoch, and every `metrics_interval` epochs (default 10). `psnr` and `baseline_psnr` are mean per-channel PSNR with peak 1 in normalised linear output space, using MSE floored at `1e-12`.
+`metrics_<ts>.csv`, columns in order: `epoch,step,loss,psnr,baseline_psnr,delta,l1,l2,dice,perceptual,lr,elapsed_s`. Rows are written when validation metrics are evaluated: epoch 1 of the session, the target epoch, and every `metrics_interval` epochs (default 10). `psnr` and `baseline_psnr` are mean per-channel PSNR with peak 1 in normalized linear output space, using MSE floored at `1e-12`.
 
 ## Cache manifest
 
@@ -165,7 +165,7 @@ Export reads `model` and `export_prefix` from this JSON. `verify` requires the f
 
 ## Events
 
-`events.py` defines typed dataclasses serialised with `to_json()` as one line: `time`, `level`, `tag`, `type`, `message` plus event-specific fields. Worker/scheduled training events (`run_started`, `progress`, `epoch_finished`, `checkpoint_saved`, `preview_saved`, `run_finished`) carry an optional `gpu` physical index; `job_started` announces a scheduled dataset and its GPU. `event_from_dict()` reconstructs events in the parent process. Log lines use fixed columns: 8-cell time, two spaces, 9-cell tag, one space, message; continuation lines leave time and tag blank (20 cells) and keep the message column. Channel blocks wrap names with a 4-cell label field (`in  `, `out `) and a 5-cell hanging indent.
+`events.py` defines typed dataclasses serialized with `to_json()` as one line: `time`, `level`, `tag`, `type`, `message` plus event-specific fields. Worker/scheduled training events (`run_started`, `progress`, `epoch_finished`, `checkpoint_saved`, `preview_saved`, `run_finished`) carry an optional `gpu` physical index; `job_started` announces a scheduled dataset and its GPU. `event_from_dict()` reconstructs events in the parent process. Log lines use fixed columns: 8-cell time, two spaces, 9-cell tag, one space, message; continuation lines leave time and tag blank (20 cells) and keep the message column. Channel blocks wrap names with a 4-cell label field (`in  `, `out `) and a 5-cell hanging indent.
 
 ## Invariants across artifacts
 

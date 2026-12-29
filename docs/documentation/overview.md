@@ -5,7 +5,7 @@ ExoCat is a standalone Python console application that trains an image-to-image 
 ## What the tool does
 
 1. Discovers datasets as folders inside `_work/` relative to the current working directory.
-2. Recognises paired training files by the markers `_in_` and `_gt_` and test files by `_test_`, moves root EXRs into `input/` on training start, validates channel sets and resolution, and computes per-channel normalisation.
+2. Recognises paired training files by the markers `_in_` and `_gt_` and test files by `_test_`, moves root EXRs into `input/` on training start, validates channel sets and resolution, and computes per-channel normalization.
 3. Trains a U-Net (`S`, `M` or `L`) with AdamW, warm-up and cosine learning rate, optional multi-resolution stages, optional EMA and optional VGG16 perceptual loss.
 4. Saves the latest resumable checkpoint (safetensors plus JSON metadata) per run and exports a TorchScript `.pt` under torch 2.7.1 in an isolated environment at checkpoint intervals.
 5. Generates contact sheets and test-frame previews and provides full export verification gates.
@@ -25,8 +25,8 @@ ExoCat is a standalone Python console application that trains an image-to-image 
 
 ## Capabilities and boundaries
 
-- **Data:** EXR only, half or float, intended for scene-linear ACEScg frames, unclamped and without implicit colour management. Test frames may have a different resolution but must contain all input channels. Generated EXR files (previews and `predict`) are float32.
-- **Model:** standard PyTorch modules only; one input tensor `1 x Cin x H x W` and one output tensor `1 x Cout x H x W`; output dtype equals input dtype. Input normalisation and output denormalisation are built into the model.
+- **Data:** EXR only, half or float, intended for scene-linear ACEScg frames, unclamped and without implicit color management. Test frames may have a different resolution but must contain all input channels. Generated EXR files (previews and `predict`) are float32.
+- **Model:** standard PyTorch modules only; one input tensor `1 x Cin x H x W` and one output tensor `1 x Cout x H x W`; output dtype equals input dtype. Input normalization and output denormalization are built into the model.
 - **Training:** CPU, Apple MPS and CUDA. On hosts with two or more available CUDA GPUs, one model per enabled GPU is scheduled with a FIFO queue; single-GPU, CPU and MPS hosts train datasets sequentially.
 - **Output:** the model deliverable is the `.pt` file. Run records, checkpoints, metrics CSV, logs, contact sheets, previews and predict results live in `<dataset>/output/`.
 - **Out of scope:** internal tiling of large frames, custom model knobs, upscaling, output clamping of matte channels, TensorBoard, gradient accumulation, tiled EXR writing, and a general global configuration file. The only global file is `_work/.exocat.json` for the enabled CUDA GPU list; per-dataset settings live in `_work/<dataset>/settings.json`.

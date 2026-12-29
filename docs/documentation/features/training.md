@@ -15,7 +15,7 @@ Sizes (from [`models/sizes.py`](../../../src/exocat/models/sizes.py)):
 | L | 6 | 64 | 64, 128, 256, 512, 1024, 2048 | 64 |
 
 - Three explicit TorchScript-friendly U-Net classes (`UNetS`, `UNetM`, `UNetL`) composed of `ConvBlock` (3x3 conv → GroupNorm(8) → ReLU twice), `F.max_pool2d` downsampling, `nn.Upsample(nearest)` + concat + `ConvBlock` upsampling, and a 1x1 head.
-- Three wrapper classes (`ExoCatModelS/M/L`) contain the U-Net and the normalisation/residual buffers. `forward_norm()` returns the normalised prediction; `forward()` denormalises and casts to `input.dtype`. Residual learning adds `index_select(normalised_input, residual_map)` when enabled.
+- Three wrapper classes (`ExoCatModelS/M/L`) contain the U-Net and the normalization/residual buffers. `forward_norm()` returns the normalized prediction; `forward()` denormalizes and casts to `input.dtype`. Residual learning adds `index_select(normalized_input, residual_map)` when enabled.
 - Padding uses replicate padding to a multiple of `frame_multiple`.
 
 ## Auto size and batch
@@ -34,7 +34,7 @@ Sizes (from [`models/sizes.py`](../../../src/exocat/models/sizes.py)):
 
 - An epoch is one pass over all pairs with one random crop per pair; `steps_per_epoch = ceil(pairs / batch)`. A partial last batch is kept.
 - Fixed optimizer: AdamW, base learning rate `1e-3`, warm-up over the first 5% of total steps, cosine decay to 0, gradient clipping threshold `1.0`, no gradient accumulation.
-- Multi-resolution stages (flag on by default): first 30% of steps at 1/4 resolution, next 30% at 1/2, final 40% at full resolution. Crops are area-downscaled in the linear domain with `F.interpolate(mode="area")` before normalisation.
+- Multi-resolution stages (flag on by default): first 30% of steps at 1/4 resolution, next 30% at 1/2, final 40% at full resolution. Crops are area-downscaled in the linear domain with `F.interpolate(mode="area")` before normalization.
 - Mixed precision: fp32 master weights, autocast fp16 on MPS, fp16 or bf16 on CUDA, CPU fp32. Loss is computed in fp32; `torch.amp.GradScaler` is used on the training device. A non-finite loss or gradient disables AMP and retries the step in fp32; persistent non-finite values fail the dataset.
 - Seeds: `random`, numpy and torch are seeded from `Settings.seed`; per-epoch crop/augmentation plans are derived from `seed + epoch * 1000003`; byte-level reproducibility is a CPU target only.
 
@@ -45,11 +45,11 @@ Implemented in [`losses.py`](../../../src/exocat/training/losses.py):
 - Default domain `symlog`: `sign(x) * log1p(|x| / b)` with `b = 0.18`; alternative `linear`.
 - Matte channels use the linear domain for L1/L2 and add `soft_dice_loss` (mean over matte channels).
 - Default weights L1 = 1, L2 = 0; total = L1 + L2 (0) + soft-Dice.
-- Perceptual loss (off by default): VGG16 features loaded from `vgg/vgg16-397923af.pth` in the working folder (or an explicit `perceptual_weights` path; no automatic download); missing weights disable perceptual loss with a warning. Layers relu1_2, relu2_2, relu3_3, relu4_3, weight 0.1, colour channels only, evaluated on the fixed view-transformed frame (`symlog` b=0.18 scaled by `symlog(4)` + sRGB OETF) with ImageNet mean/std normalisation. Colour channels are truncated or repeated to 3 if the dataset does not have exactly 3 colour channels.
+- Perceptual loss (off by default): VGG16 features loaded from `vgg/vgg16-397923af.pth` in the working folder (or an explicit `perceptual_weights` path; no automatic download); missing weights disable perceptual loss with a warning. Layers relu1_2, relu2_2, relu3_3, relu4_3, weight 0.1, color channels only, evaluated on the fixed view-transformed frame (`symlog` b=0.18 scaled by `symlog(4)` + sRGB OETF) with ImageNet mean/std normalization. Color channels are truncated or repeated to 3 if the dataset does not have exactly 3 color channels.
 
 ## Metrics and previews
 
-- Up to eight metric crops on up to eight distinct frames are chosen once from the seed (`choose_metric_crops`); they are preloaded once and evaluated as one batch in normalised linear space every `metrics_interval` epochs (default 10), plus the first epoch of the session and the target epoch. Between evaluations the last values are reported to progress events; metrics CSV rows are written only when evaluated.
+- Up to eight metric crops on up to eight distinct frames are chosen once from the seed (`choose_metric_crops`); they are preloaded once and evaluated as one batch in normalized linear space every `metrics_interval` epochs (default 10), plus the first epoch of the session and the target epoch. Between evaluations the last values are reported to progress events; metrics CSV rows are written only when evaluated.
 - `psnr` is mean per-channel PSNR with peak 1; baseline uses input channel value for output channels present in the input and 0 for absent channels and is computed once per run. `delta = psnr - baseline_psnr`.
 - Optional `quality_threshold` emits a warning when PSNR is below it; it does not block.
 - Contact sheets at checkpoint epochs show up to 4 rows of `input | gt | output`. Test previews show `input | output` PNG plus a scene-linear float32 EXR of model output. View transform is OCIO with an ACES view when supported by OpenImageIO and a suitable display/view exists in `$OCIO` or `ocio://default`, otherwise fixed symlog + sRGB; the chosen label is stored in the run record.

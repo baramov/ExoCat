@@ -20,7 +20,7 @@ Entry point: `exocat = exocat.cli:main` ([`cli.py`](../../src/exocat/cli.py)). N
 
 Global flags accepted before or after the subcommand: `--no-tui`, `--json`, `--no-color`, `--ascii`. `--version` is accepted before the subcommand and prints `exocat <version>`.
 
-`--json` writes one JSON object per event line (including progress events). Without a TTY the plain reporter is used. `--no-color` disables ANSI colouring; colour is otherwise enabled only when stdout is a TTY. There is no `--color` flag.
+`--json` writes one JSON object per event line (including progress events). Without a TTY the plain reporter is used. `--no-color` disables ANSI coloring; color is otherwise enabled only when stdout is a TTY. There is no `--color` flag.
 
 ### Training flags
 
@@ -37,7 +37,7 @@ All setting fields in [data-model.md](data-model.md#settings) have matching flag
 
 ### Plain output
 
-`PlainReporter` ([`ui/plain.py`](../../src/exocat/ui/plain.py)) prints events with fixed columns (see [data-model.md](data-model.md#events)). Progress events are suppressed in plain text and included in JSON mode. ANSI colour is used only when stdout is a TTY and `--no-color` is absent.
+`PlainReporter` ([`ui/plain.py`](../../src/exocat/ui/plain.py)) prints events with fixed columns (see [data-model.md](data-model.md#events)). Progress events are suppressed in plain text and included in JSON mode. ANSI color is used only when stdout is a TTY and `--no-color` is absent.
 
 ## Event stream
 
@@ -83,7 +83,7 @@ The exported file is produced by `torch.jit.script` (not `trace`) under torch 2.
 
 - Input: one tensor `1 x Cin x H x W`, any `H`/`W`; float32 or float16; CPU or GPU/MPS.
 - Output: one tensor `1 x Cout x H x W`, same spatial size, same dtype as input, same device.
-- `forward()`: multiplies by `norm_in`, pads bottom/right with replicate padding to a multiple of `frame_multiple` (16/32/64 for `S`/`M`/`L`), runs the U-Net, crops back, optionally adds residual-normalised input mapped by `residual_map`, divides by `norm_out`, casts to `input.dtype`.
+- `forward()`: multiplies by `norm_in`, pads bottom/right with replicate padding to a multiple of `frame_multiple` (16/32/64 for `S`/`M`/`L`), runs the U-Net, crops back, optionally adds residual-normalized input mapped by `residual_map`, divides by `norm_out`, casts to `input.dtype`.
 - No input/output clamp; no symlog or loss code in `forward()`.
 - Wrong tensor rank or wrong `Cin` raises an error.
 - Attributes are created in `__init__`; tensors created in `forward()` inherit dtype/device from the input via buffered tensors. `eval()` is set before scripting.

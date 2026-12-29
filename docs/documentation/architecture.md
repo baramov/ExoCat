@@ -36,10 +36,10 @@ flowchart TD
 | [`src/exocat/gpu.py`](../../src/exocat/gpu.py) | CUDA GPU detection, global enabled-GPU list in `_work/.exocat.json`, toggle/intersection helpers, device labels. |
 | [`src/exocat/vgg.py`](../../src/exocat/vgg.py) | VGG16 perceptual-loss weights discovery and missing-weights fallback. |
 | [`src/exocat/errors.py`](../../src/exocat/errors.py) | Typed errors with optional hint and structured `to_dict()`. |
-| [`src/exocat/events.py`](../../src/exocat/events.py) | Typed event dataclasses, JSON serialisation and fixed-column log formatting. |
+| [`src/exocat/events.py`](../../src/exocat/events.py) | Typed event dataclasses, JSON serialization and fixed-column log formatting. |
 | [`src/exocat/data/shots.py`](../../src/exocat/data/shots.py) | Dataset folder discovery, `input/` move with collision checks, frame pairing and duplicate handling. |
 | [`src/exocat/data/exr.py`](../../src/exocat/data/exr.py) | OpenImageIO read/info/full frame/crop/write EXR/PNG wrapper. |
-| [`src/exocat/data/stats.py`](../../src/exocat/data/stats.py) | Streaming per-channel percentile accumulator and round-number normalisation. |
+| [`src/exocat/data/stats.py`](../../src/exocat/data/stats.py) | Streaming per-channel percentile accumulator and round-number normalization. |
 | [`src/exocat/data/dataset.py`](../../src/exocat/data/dataset.py) | Dataset scan/validation, channel resolution, crop loader, `inspect_datasets`. |
 | [`src/exocat/data/cache.py`](../../src/exocat/data/cache.py) | Optional decoded-frame `_cache/` with size/mtime invalidation and disk estimate. |
 | [`src/exocat/data/augment.py`](../../src/exocat/data/augment.py) | Paired spatial transforms and exposure augmentation. |
@@ -97,7 +97,7 @@ sequenceDiagram
 Key invariants:
 
 - A run record is written before training starts; at each checkpoint save `checkpoint.py` and `export/torchscript.py` share the current timestamp as suffix so a checkpoint and its `.pt` can be matched; checkpoint metadata records the stable run suffix.
-- `DatasetScan.scan()` validates headers before decoding frames; normalisation is computed from paired training frames only (test frames do not enter statistics).
+- `DatasetScan.scan()` validates headers before decoding frames; normalization is computed from paired training frames only (test frames do not enter statistics).
 - During `DatasetScan.scan(prepare=True)`, all root `.exr` files are moved into `input/` first; marker parsing and unknown-name warnings happen afterwards. `inspect`, `predict` and `verify` scan without moving files.
 
 ## Training worker and UI queue
