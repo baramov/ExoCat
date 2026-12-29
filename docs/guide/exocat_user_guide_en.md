@@ -98,7 +98,7 @@ Settings are saved per dataset and loaded automatically when `SETUP` opens. Chan
 | `loss domain` | `symlog` | How strongly bright values are compressed during training; `symlog` is the recommended default. |
 | `symlog b` | `0.18` | Fine-tunes compression of bright highlights. The default suits most images. |
 | `perceptual loss` | off | Optional texture-oriented loss; needs the weights file in `vgg/`. |
-| `EMA` | off | Smooths model weights; once active, the exported model uses the smoothed weights. |
+| `EMA` | off | Smooths model weights; EMA starts after the first 10% of steps, before that exported models and previews use regular weights, after that the smoothed weights. |
 | `resolution stages` | on | Starts training at lower resolution and finishes at full resolution. |
 | `cache` | off | Stores decoded frames on disk to speed up repeated reads. |
 | `augmentations` | on | Random flips, 90° rotations and exposure changes during training. |
@@ -144,7 +144,7 @@ For automation, pass a command to the launcher, for example `./run-linux.sh trai
 | `predict <dataset>` | Runs the final model on test frames (or input frames if there are no tests) and writes EXR results. |
 | `verify <dataset>` | Runs full verification of the final model. |
 
-Common options: `--json` (machine-readable events), `--no-tui`, `--no-color`, `--ascii`; `--version` before a command prints the version.
+Common options: `--json` (machine-readable events), `--no-tui`, `--no-color`, `--ascii`; when launched through a launcher they must follow the command. `--version` is not supported by the launcher: it prints the version only when `exocat --version` is invoked directly.
 
 Examples:
 
@@ -166,10 +166,10 @@ Exit codes: `0` success, `1` error, `130` stopped by `Ctrl+C`, `2` invalid argum
 
 ## 7. How training works
 
-- **Model size:** `S` is the smallest and fastest; `M` and `L` are larger. With `auto`, ExoCat picks the largest size that fits available memory. If memory runs out during training, it reduces the batch size and restarts the epoch; if batch size 1 still does not fit, training stops with an error.
+- **Model size:** `S` is the smallest and fastest; `M` and `L` are larger. With `auto`, ExoCat tries `L`, `M`, `S` and picks the largest size for which a batch fits in memory; with `batch size auto`, `L` needs a batch of at least 8 and `M` at least 4, and the batch is capped by the number of pairs, so with few pairs `L` or `M` may be unavailable. If memory runs out during training, it reduces the batch size and restarts the epoch; if batch size 1 still does not fit, training stops with an error.
 - **Progress and results:** during training, PSNR, baseline and delta values are updated periodically; loss and speed update continuously. Results are saved to the log and metrics CSV in `output/`. Contact sheets show `input | gt | output` on training crops; test previews show `input | output` as PNG plus the model output as EXR. PNG previews use an OCIO ACES view when available, otherwise a built-in view.
 - **Checkpoints and stop:** checkpoints, `.pt` models, contact sheets and previews are written at `checkpoint every` intervals and at the end. `Ctrl+C` stops training and saves the current progress.
-- **Resume and new frames:** you can add new frames to a dataset and resume, as long as the channel set and order and the training resolution stay the same. New frames are used from the next epoch; normalization from the original run stays unchanged. Adding or reordering channels requires a new training run.
+- **Resume and new frames:** you can add new frames to a dataset and resume, as long as the channel set and order stay the same. New frames are used from the next epoch; normalization from the original run stays unchanged. The training resolution may change if all training frames in the dataset share the same resolution and are at least `crop size`. Adding or reordering channels requires a new training run.
 - **Multiple GPUs:** with two or more available CUDA GPUs, one model runs on each enabled GPU and remaining datasets wait in a queue. If a dataset requests a disabled or missing GPU, it fails with an error. With one GPU, CPU or MPS, datasets run one after another. Empty datasets are skipped.
 
 **Perceptual loss weights:** the additional weights are not included and are not downloaded automatically. Download `vgg16-397923af.pth`, follow its terms of use (see `NOTICE`), and put it into the `vgg/` folder inside the program folder (or pass `--perceptual-weights PATH`). Without the file, the TUI switch is unavailable; CLI mode prints a warning and trains without perceptual loss.
@@ -208,7 +208,7 @@ When a checkpoint is saved, ExoCat exports the `.pt` and checks that it loads an
 ## 10. Limitations and notes
 
 - **Memory:** previews, `predict` and `verify` process full frames without tiling; large frames can need a lot of memory. Use `verify` to test the model on large frames before production use.
-- **Resume:** only epochs, checkpoint interval and GPU can change; channel set/order and training resolution must stay the same.
+- **Resume:** only epochs, checkpoint interval and GPU can change; the channel set and order must stay the same, while the training resolution may change if all training frames in the dataset share the same resolution and are at least `crop size`.
 - **Reproducibility:** with the same seed, CPU training is intended to be repeatable; CUDA and MPS may differ slightly between runs.
 - **Compatibility:** macOS (Apple Silicon), Linux and Windows. Exported `.pt` models are compatible with `CatFileCreator` in Nuke 17.0+.
 - **Full reference:** see [interfaces.md](../documentation/interfaces.md) for the complete CLI, file formats and event reference.

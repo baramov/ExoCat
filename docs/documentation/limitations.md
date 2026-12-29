@@ -38,7 +38,7 @@ ExoCat models run the whole frame at once and do not tile internally. Test-frame
 
 - Training frames must fit `crop_size`; smaller training frames are rejected rather than padded. Test frames have no minimum crop check and may have any resolution; they only need all input channels.
 - Result quality is not automatically gated: `quality_threshold` only warns.
-- Resume allows only `epochs`, `checkpoint_interval` and `gpu` changes; changing batch/model/crop/seed requires a new run. Changing dataset channels invalidates resume; normalization coefficients from the run record are retained.
+- Resume allows only `epochs`, `checkpoint_interval` and `gpu` changes; changing batch/model/crop/seed requires a new run. Changing dataset channels invalidates resume; training frames may use a different resolution from the original run if all current training frames share it and are at least `crop_size`. Normalization coefficients from the run record are retained.
 - Reproducibility with the same seed is a CPU target; CUDA/MPS runs may differ due to parallel execution. Checkpoint state does not store RNG state; per-epoch plans are derived from `seed + epoch`, so crops and augmentations for an epoch are reproducible.
 - Cache stores full decoded frames as float32; disk requirement is estimated from headers and shown before building. `predict` does not use the cache.
 - `predict` and `verify` scan the dataset without moving files, decoding frames to compute normalization statistics before running the model.

@@ -18,6 +18,7 @@ exocat-<version>/
     README.md
   docs/guide/exocat_user_guide_en.md
   docs/guide/exocat_user_guide_ru.md
+  docs/documentation/
   pyproject.toml
   uv.lock
   .python-version
@@ -25,7 +26,7 @@ exocat-<version>/
   envs/export-torch2.7.1/
 ```
 
-Not shipped: tests, technical documentation, `.git`, caches, `vgg/*.pth`. `runtime/` and `_work/` are created inside the extracted folder on first launch.
+Not shipped: tests, `.git`, caches, `vgg/*.pth`. `runtime/` and `_work/` are created inside the extracted folder on first launch.
 
 ## Launcher behavior
 
@@ -101,4 +102,4 @@ No code signing or notarization is used. If a launcher downloaded through a brow
 
 ## Build release zip
 
-Release artifacts are built from the tagged tree containing the shipped paths listed above and uploaded to the release page manually. Exclude `__pycache__`, `*.pyc`, `.DS_Store`, `.venv`, `runtime`, `_work`, `_temporary`, `_backup`, `vgg/*.pth`, tests, technical documentation and VCS metadata. Keep executable bits on `run-macos.command` and `run-linux.sh`. The release description carries the SHA-256 of the zip. The archive is built from the current documentation files; rebuilding the zip after documentation changes requires updating the SHA-256 and release tag reference in the release notes.
+Release artifacts are built from the tagged tree containing the shipped paths listed above and uploaded to the release page manually. Exclude `__pycache__`, `*.pyc`, `.DS_Store`, `.venv`, `runtime`, `_work`, `_temporary`, `_backup`, `vgg/*.pth`, tests and VCS metadata. Keep executable bits on `run-macos.command` and `run-linux.sh`. The release description carries the SHA-256 of the zip. The archive is built from the current documentation files; rebuilding the zip after documentation changes requires updating the SHA-256 and release tag reference in the release notes.

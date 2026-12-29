@@ -134,7 +134,7 @@ Status values: `running`, `completed`, `stopped`, `failed`. Effective settings s
 | `residual` | `true` | bool; residual learning is used when input and output channel sets match |
 | `channel_classes` | `{}` | map channel name → `colour`/`matte`/`data` |
 
-`validate_resume_change()` locks every field except `epochs`, `checkpoint_interval` and `gpu`, and requires the new epoch count to be strictly greater than the checkpoint's epoch. Old settings files and run records without `gpu` load with `gpu="auto"` / `gpu=null`. `settings.json` is written atomically via a temp file and `os.replace`.
+`validate_resume_change()` locks every field except `epochs`, `checkpoint_interval` and `gpu`, and requires the new epoch count to be strictly greater than the checkpoint's epoch. `settings.json` is written atomically via a temp file and `os.replace`.
 
 ## Global GPU configuration
 

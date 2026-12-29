@@ -19,6 +19,7 @@ Entry point and coverage map for ExoCat technical documentation. ExoCat is a sta
 | [security.md](security.md) | Trust boundaries, input handling, subprocess isolation, licensing, risks. |
 | [limitations.md](limitations.md) | Deferred features, platform and data limits, runtime and export constraints. |
 | [glossary.md](glossary.md) | Domain and project terms. |
+| [known_issues.md](known_issues.md) | Current known discrepancies and undocumented limitations. |
 
 ## Coverage map
 

@@ -18,7 +18,7 @@ Entry point: `exocat = exocat.cli:main` ([`cli.py`](../../src/exocat/cli.py)). N
 | `exocat predict <dataset>` | Run the final model of the newest run on test frames (or input frames if no tests) and write EXR results. | 0 / 1 |
 | `exocat verify <dataset>` | Run all export gates on the final model of the newest run. | 0 / 1 |
 
-Global flags accepted before or after the subcommand: `--no-tui`, `--json`, `--no-color`, `--ascii`. `--version` is accepted before the subcommand and prints `exocat <version>`.
+When `exocat` is invoked directly, global flags are accepted before or after the subcommand: `--no-tui`, `--json`, `--no-color`, `--ascii`. `--version` is accepted before the subcommand and prints `exocat <version>`. The launchers parse leading `--*` arguments themselves and reject unknown ones with exit code 2, so arguments passed through a launcher must start with the subcommand; `--version` and global flags before the subcommand cannot be passed through a launcher.
 
 `--json` writes one JSON object per event line (including progress events). Without a TTY the plain reporter is used. `--no-color` disables ANSI coloring; color is otherwise enabled only when stdout is a TTY. There is no `--color` flag.
 

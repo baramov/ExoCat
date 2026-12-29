@@ -115,7 +115,7 @@ Export and verification run in a separate uv project [`envs/export-torch2.7.1`](
 
 - `pyproject.toml` uses hatchling, package `src/exocat`, entry point `exocat = exocat.cli:main`, requires Python `>=3.13,<3.14`.
 - Launchers provision `uv` in `runtime/uv`, Python 3.13 in `runtime/python`, the main environment in `runtime/main`, the export environment in `runtime/export`, and a uv cache in `runtime/cache`; `_work/` is created in the folder containing the launcher. On a ready environment the launcher skips installation and runs `uv run --no-sync --project <root> exocat ...`.
-- The release zip ships sources, locks, launchers, README, LICENSE, NOTICE, the `vgg/` folder, the English and Russian user guides under `docs/guide/` and the export project; tests and technical documentation are repository-only.
+- The release zip ships sources, locks, launchers, README, LICENSE, NOTICE, the `vgg/` folder, the English and Russian user guides under `docs/guide/`, the technical documentation under `docs/documentation/` and the export project; tests are repository-only.
 
 ## Trust boundaries
 
