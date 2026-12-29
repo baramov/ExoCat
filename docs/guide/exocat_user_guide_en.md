@@ -277,7 +277,9 @@ Opened via the main-menu `Train` item.
 - `Ctrl + D` copies the current dataset's parameters to all other datasets in the list.
 - `Ctrl + R` resets the current dataset's parameters to defaults.
 - The `crop size` parameter switches only through fixed values (`32, 64, 128, 256, 512, 1024`); direct numeric input is disabled for it.
-- The `gpu` parameter chooses `auto` or an available CUDA GPU number with `Space` / `+` / `-`; it is ignored on `cpu` and `mps`.
+- The `perceptual loss` field is shown greyed out and skipped by `←` / `→` when `vgg/vgg16-397923af.pth` is missing; if the option was on and the file is removed, it switches off automatically.
+- The `gpu` parameter chooses `auto` or an available CUDA GPU number with `Space` / `+` / `-`; with a single CUDA GPU it is fixed to `auto`, shown greyed out and skipped by `←` / `→`. On `cpu` and `mps` it is ignored and also shown greyed out as `auto`.
+- When the `augmentations` parameter is enabled, a note about the augmentation types appears below it: `horizontal flip · rotation 90° · exposure ±1 stop`.
 - Any changes are written instantly to `_work/<dataset>/settings.json`. During active training, settings editing is locked.
 
 ### 5.4. Dataset picker screen (Resume / Predict / Verify / Previews)
@@ -511,7 +513,7 @@ Loads the final `.pt` model of the latest run, processes all test frames `_test_
 
 ## 10. Limitations and notes
 
-- **Weights for Perceptual Loss:** VGG16 weights are not included in the package and are not downloaded by the program automatically — download `vgg16-397923af.pth` yourself in compliance with the ImageNet licence and put it into the `vgg/` folder in the program folder (the folder is already included). The file is available to all datasets; in the TUI perceptual loss is toggled with space in SETUP. The switch does not turn on when the file is missing, and command-line mode prints a warning and trains without perceptual loss. A custom path, if needed, can be set with `--perceptual-weights PATH` or the `perceptual_weights` field in dataset settings.
+- **Weights for Perceptual Loss:** VGG16 weights are not included in the package and are not downloaded by the program automatically — download `vgg16-397923af.pth` yourself in compliance with the ImageNet licence and put it into the `vgg/` folder in the program folder (the folder is already included). The file is available to all datasets; in the TUI perceptual loss is toggled with space in SETUP. When the file is missing, the field is shown greyed out and skipped by `←` / `→`, and a previously enabled option switches off automatically; command-line mode prints a warning and trains without perceptual loss. A custom path, if needed, can be set with `--perceptual-weights PATH` or the `perceptual_weights` field in dataset settings.
 - **`resume` limitations:** when resuming training, only the epoch count (`epochs`), checkpoint save interval (`checkpoint_interval`) and GPU (`gpu`) can be changed.
 - **Reproducibility:** bit-exact repeatability of results is guaranteed only when training on CPU. On GPU (`cuda` and `mps`), minor differences between runs are possible due to parallel computation; crop and augmentation selection for each epoch is tied to `seed` and `epoch`.
 - **Compatibility:** macOS (Apple Silicon), Linux and Windows. Exported `.pt` files are verified on PyTorch 2.7.1+.
