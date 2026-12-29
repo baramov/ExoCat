@@ -124,10 +124,8 @@ class SessionActionsMixin:
         else:
             settings = Settings()
         root = dataset_dir.parent.parent
-        settings, _ignored = vgg.apply_perceptual_fallback(settings, root)
+        settings = self._sanitize_setup_settings(settings, root)
         gpu_selectable = len(getattr(self.state, "gpu_infos", [])) > 1
-        if not gpu_selectable and settings.gpu != "auto":
-            settings = replace(settings, gpu="auto")
         perceptual_available = vgg.weights_available(settings, root)
         if saved is not None and settings != saved:
             with contextlib.suppress(OSError, ConfigError):
@@ -160,6 +158,14 @@ class SessionActionsMixin:
             perceptual_available=perceptual_available,
             gpu_selectable=gpu_selectable,
         )
+
+    def _sanitize_setup_settings(self, settings: Settings, root: Path) -> Settings:
+        settings, _ignored = vgg.apply_perceptual_fallback(settings, root)
+        if len(getattr(self.state, "gpu_infos", [])) <= 1 and settings.gpu != "auto":
+            settings = replace(settings, gpu="auto")
+        if settings.device not in auto_module.available_devices():
+            settings = replace(settings, device="auto")
+        return settings
 
     def _quick_summary(
         self, dataset_dir: Path

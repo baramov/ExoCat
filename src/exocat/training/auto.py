@@ -27,6 +27,15 @@ class AutoResult:
     probe: dict[str, Any] = field(default_factory=dict)
 
 
+def available_devices() -> list[str]:
+    devices = ["auto", "cpu"]
+    if torch.backends.mps.is_available():
+        devices.append("mps")
+    if torch.cuda.is_available():
+        devices.append("cuda")
+    return devices
+
+
 def resolve_device(requested: str) -> str:
     if requested == "auto":
         if torch.cuda.is_available():

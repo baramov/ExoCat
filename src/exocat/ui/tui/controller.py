@@ -17,6 +17,7 @@ from exocat import vgg
 from exocat.config import Settings, parse_gpu, save_dataset_settings
 from exocat.errors import ConfigError
 from exocat.gpu import toggle_gpu_enabled
+from exocat.training import auto as auto_module
 from exocat.ui.logo import START_MENU_ITEMS
 from exocat.ui.tui import widgets as w
 from exocat.ui.tui.screens import (
@@ -54,7 +55,6 @@ SETUP_FIELDS = (
 CHOICE_FIELDS = {
     "model_size": ["auto", "S", "M", "L"],
     "loss_domain": ["symlog", "linear"],
-    "device": ["auto", "cpu", "mps", "cuda"],
 }
 BOOL_FIELDS = {"perceptual_loss", "ema", "resolution_stages", "cache", "augmentations"}
 FLOAT_FIELDS = {"symlog_b"}
@@ -363,6 +363,7 @@ class KeyActionsMixin:
         if not rows:
             return
         gpu_selectable = len(getattr(self.state, "gpu_infos", [])) > 1
+        available_devices = auto_module.available_devices()
         for row in rows:
             dataset_dir = self.state.work_dir / row.name
             root = dataset_dir.parent.parent
@@ -372,6 +373,8 @@ class KeyActionsMixin:
                 settings = replace(settings, perceptual_loss=False)
             if not gpu_selectable and settings.gpu != "auto":
                 settings = replace(settings, gpu="auto")
+            if settings.device not in available_devices:
+                settings = replace(settings, device="auto")
             changed = settings != row.settings
             row.perceptual_available = perceptual_available
             row.gpu_selectable = gpu_selectable
@@ -494,7 +497,7 @@ class KeyActionsMixin:
         if (
             field_name in BOOL_FIELDS
             or field_name in CHOICE_FIELDS
-            or field_name in {"crop_size", "gpu"}
+            or field_name in {"crop_size", "gpu", "device"}
         ):
             return False
         if field_name in FLOAT_FIELDS:
@@ -546,8 +549,12 @@ class KeyActionsMixin:
             return self._toggle_bool_setting(settings, field_name)
         if field_name == "gpu":
             return replace(settings, gpu=self._cycle_gpu_value(settings.gpu, direction))
-        if field_name in CHOICE_FIELDS:
-            choices = CHOICE_FIELDS[field_name]
+        if field_name in CHOICE_FIELDS or field_name == "device":
+            choices = (
+                auto_module.available_devices()
+                if field_name == "device"
+                else CHOICE_FIELDS[field_name]
+            )
             current = getattr(settings, field_name)
             index = choices.index(current) if current in choices else 0
             return replace(settings, **{field_name: choices[(index + direction) % len(choices)]})

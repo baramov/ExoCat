@@ -450,7 +450,7 @@ def _setup_form(state: SetupState, g: dict[str, str]) -> list[str]:
         return ["SETTINGS", ""] + [""] * 5 + ["    "]
     row = state.rows[min(state.selected, len(state.rows) - 1)]
     s = row.settings
-    device = row.device if s.device == "auto" else s.device
+    device = s.device
     sep = g["separator"]
     active = state.field_index if state.form_focus else -1
 

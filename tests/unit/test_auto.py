@@ -1,4 +1,5 @@
 import pytest
+import torch
 
 from exocat.config import Settings
 from exocat.errors import ConfigError
@@ -171,6 +172,17 @@ def test_reduce_batch_halves_and_never_below_one():
 def test_resolve_device_auto_returns_available_device():
     assert auto.resolve_device("auto") in {"cpu", "mps", "cuda"}
     assert auto.resolve_device("cpu") == "cpu"
+
+
+def test_available_devices_reflects_host(monkeypatch):
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    assert auto.available_devices() == ["auto", "cpu"]
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
+    assert auto.available_devices() == ["auto", "cpu", "mps"]
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    assert auto.available_devices() == ["auto", "cpu", "cuda"]
 
 
 def test_resolve_device_rejects_unavailable_device(monkeypatch):

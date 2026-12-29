@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from exocat import gpu
-from exocat.config import RunRecord, Settings, load_dataset_settings
+from exocat.config import RunRecord, Settings, load_dataset_settings, save_dataset_settings
 from exocat.data import exr
 from exocat.errors import ConfigError
 from exocat.events import JobStarted, ProgressEvent, RunFinished, WarningEvent
@@ -923,6 +923,47 @@ def test_tui_setup_gpu_field_persists_and_cycles_detected_gpus():
             await pilot.pause(0.1)
             lines = "\n".join(app.screen.query_one(Canvas).plain_lines)
             assert "gpu               [0]" in lines
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            await pilot.press("q")
+            await pilot.pause(0.1)
+        assert app.return_code == 0
+
+    asyncio.run(scenario())
+
+
+def test_tui_setup_device_cycles_only_available_and_normalizes_unavailable(monkeypatch):
+    async def scenario():
+        root = make_workdir()
+        dataset = create_dataset(root, "shot01")
+        save_dataset_settings(dataset, Settings(device="cuda"))
+        monkeypatch.setattr("exocat.training.auto.available_devices", lambda: ["auto", "cpu"])
+        app = ExoCatApp(work_dir=root / "_work")
+        async with app.run_test(size=(92, 24)) as pilot:
+            await pilot.pause(0.2)
+            await open_menu(app, pilot, 1)
+            rows = app.state.setup_rows
+            assert rows[0].settings.device == "auto"
+            saved = load_dataset_settings(root / "_work" / "shot01")
+            assert saved is not None and saved.device == "auto"
+            await pilot.press("tab")
+            for _ in range(12):
+                await pilot.press("right")
+            await pilot.pause(0.1)
+            assert app.state.setup_field == 13
+            lines = "\n".join(app.screen.query_one(Canvas).plain_lines)
+            assert "device            [auto]" in lines
+            await pilot.press("space")
+            await pilot.pause(0.1)
+            assert rows[0].settings.device == "cpu"
+            lines = "\n".join(app.screen.query_one(Canvas).plain_lines)
+            assert "device            [cpu]" in lines
+            await pilot.press("space")
+            await pilot.pause(0.1)
+            assert rows[0].settings.device == "auto"
+            await pilot.press("space")
+            await pilot.pause(0.1)
+            assert rows[0].settings.device == "cpu"
             await pilot.press("escape")
             await pilot.pause(0.1)
             await pilot.press("q")
