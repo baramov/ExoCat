@@ -121,6 +121,30 @@ TUI управляется только клавиатурой. На каждо�
 
 Пункты: `Inspect`, `Train`, `Resume`, `Predict`, `Verify`, `Select GPU`, `Previews`, `Quit`. Выбор — `↑`/`↓`, открытие — `Enter`.
 
+```text
+  ███████╗██╗  ██╗ ██████╗  ██████╗ █████╗ ████████╗     /\_/\
+  ██╔════╝╚██╗██╔╝██╔═══██╗██╔════╝██╔══██╗╚══██╔══╝    ( o.o )
+  █████╗   ╚███╔╝ ██║   ██║██║     ███████║   ██║        > ^ <
+  ██╔══╝   ██╔██╗ ██║   ██║██║     ██╔══██║   ██║       /|   |\
+  ███████╗██╔╝ ██╗╚██████╔╝╚██████╗██║  ██║   ██║      (_|_|_|_)
+  ╚══════╝╚═╝  ╚═╝ ╚═════╝  ╚═════╝╚═╝  ╚═╝   ╚═╝
+
+  EXR pairs -> TorchScript .pt                v1.0.0
+
+  ▸ Inspect      check datasets and channels
+    Train        set up and start training
+    Resume       continue training runs
+    Predict      run the final model on test frames
+    Verify       check the exported model
+    Select GPU   enable/disable CUDA GPUs
+    Previews     browse previews and contact sheets
+    Quit         close ExoCat
+
+  ↑↓ select · enter open · q quit
+
+  idle · mps · torch 2.16 · 3 datasets in _work
+```
+
 ### 6.2 Экран SETUP (`Train`)
 
 Показывает датасеты и их настройки. Пустые датасеты пропускаются при запуске обучения. Настройки сохраняются в `settings.json` сразу при изменении.
@@ -139,6 +163,25 @@ TUI управляется только клавиатурой. На каждо�
 
 Поле `perceptual loss` недоступно, если файл весов VGG16 не найден; поле `gpu` выбирается только на машинах с двумя и более CUDA-видеокартами. Во время обучения настройки заблокированы.
 
+```text
+╭─ exocat ─ SETUP · 3 datasets in _work ───────────────────────────────────────────────────╮
+│ DATASETS                                                                        1–3 of 3 │
+│    NAME           STATUS     PAIRS  TEST SIZE        EPOCHS    CKPT MODEL                │
+│    shot01         ready         48     2 4096x2160   500         50 auto                 │
+│ ▸* shot02         new exr       48     1 4096x2160   500         50 auto                 │
+│    shot03         empty          -     - -           defaults     - -                    │
+├──────────────────────────────────────────────────────────────────────────────────────────┤
+│ SETTINGS · shot02                                                                        │
+│   epochs            500        model size        auto       perceptual loss   off        │
+│   checkpoint every  50         batch size        auto       EMA               off        │
+│   crop size         256        loss domain       symlog     resolution stages on         │
+│   seed              1337       symlog b          0.18       cache             off        │
+│   augmentations     on         device            auto       gpu               auto       │
+│     horizontal flip · rotation 90° · exposure ±1 stop                                    │
+│                                                                                          │
+╰─ ↑↓ dataset · tab settings · ctrl+d copy · ctrl+r reset · enter run · esc · q quit ──────╯
+```
+
 ### 6.3 Экран RESUME
 
 Продолжает один или несколько выбранных запусков. Редактируются только `epochs`, `checkpoint every` и `gpu`; остальные параметры берутся из отчёта о запуске. `↑`/`↓` переключают поля, `←`/`→` меняют значение (для GPU также работают `Space`, `+`, `-`), цифры вводят число, `Enter` запускает продолжение, `Esc` возвращает назад. При нескольких датасетах неизменённые поля сохраняют значения каждого запуска; изменённое поле применяется ко всем выбранным.
@@ -148,6 +191,21 @@ TUI управляется только клавиатурой. На каждо�
 Показывает CUDA-видеокарты, их имена, память и состояние. `↑`/`↓` выбирают строку, `Space` включает/выключает GPU (последняя включённая GPU остаётся включённой), `Enter`/`Esc` сохраняют список в `_work/.exocat.json` и возвращают назад. Если CUDA-видеокарт нет, выводится сообщение `no CUDA GPUs detected — selection unavailable`.
 
 ### 6.5 Остальные экраны
+
+Пример экрана `INSPECT`:
+
+```text
+╭─ exocat ─ INSPECT · _work ───────────────────────────────────────────────────────────────╮
+│ DATASETS                                                                        1–3 of 3 │
+│ DATASET        STATUS     PAIRS  TEST SIZE        DTYPE  IN              OUT             │
+│ shot01         ready         48     2 4096x2160   half   R G B           R G B A         │
+│ shot02         new exr       48     1 4096x2160   half   R G B depth.Z   R G B A         │
+│ shot03         empty          -     - -           -      -               -               │
+│                                                                                          │
+│ ! shot02: norm in depth.Z 0.01                                                           │
+│ ! shot03: empty, skipped                                                                 │
+╰─ ↑↓ scroll · esc back · q quit · exr half · ACEScg ──────────────────────────────────────╯
+```
 
 - **INSPECT** — краткая сводка по датасетам: пары, тестовые кадры, разрешение, тип EXR и каналы. `↑`/`↓` прокручивают список, `Esc` возвращает в меню. Полные диапазоны значений, нормализацию и предупреждения показывает команда `inspect` (см. раздел 11). Помните: `inspect` не проверяет `crop size`.
 - **TRAIN** — слева блоки прогресса GPU или устройства, справа активные и ожидающие датасеты. Лог-панели нет. `↑`/`↓` прокручивают блоки GPU, `Ctrl+C` безопасно останавливает обучение: активные датасеты сохраняют чекпоинт и модель, ожидающие получают статус `not started (stopped)`, после чего открывается `DONE`; программа остаётся запущенной. Клавиша `q` во время обучения игнорируется.
@@ -217,6 +275,29 @@ TUI управляется только клавиатурой. На каждо�
 
 При двух и более доступных CUDA-видеокартах на каждой включённой GPU работает одна модель, остальные датасеты ждут в очереди. Если датасет запрашивает отключённую или отсутствующую GPU, он завершается ошибкой. На одной GPU, CPU и MPS датасеты обучаются по очереди.
 
+Пример экрана `TRAIN` с двумя GPU и очередью из трёх датасетов:
+
+```text
+╭─ exocat ─ TRAIN · cuda · 2 GPUs ─────────────────────────────────────────────────────────╮
+│ GPU 0 · NVIDIA RTX 4090                             shot02 │ ACTIVE             2 active │
+│ epoch  ███████████████░░░░░░░░░░       31000/50000  62%    │ ● shot02       GPU 0    62% │
+│ step   14880/24000   ETA 08:12         mem 6.1/16 GB       │ ● shot03       GPU 1    24% │
+│ loss   0.0183   ▁▁▂▂▃▃▄▄▅▅▆▆▇▇██       0.0312 -> 0.0183    │ QUEUE                     3 │
+│ psnr   34.1 dB    baseline 22.7 dB     delta +11.4         │ ○ shot04                    │
+│ speed  3.2 it/s   stg 2/3 · 1/2 res    batch 8, crop 256   │ ○ shot05                    │
+│ ────────────────────────────────────────────────────────── │ ○ shot06                    │
+│ GPU 1 · NVIDIA H200                                 shot03 │                             │
+│ epoch  ██████░░░░░░░░░░░░░░░░░░░       4800/20000  24%     │                             │
+│ step   5760/24000    ETA 01:45:20      mem 5.8/16 GB       │                             │
+│ loss   0.0241   ▁▂▂▃▃▄▄▅▅▆▆▇▇███       0.0400 -> 0.0241    │                             │
+│ psnr   31.8 dB    baseline 22.4 dB     delta +9.4          │                             │
+│ speed  12.9 it/s  stg 3/3 · full res   batch 8, crop 1024  │                             │
+│                                                            │                             │
+│                                                            │                             │
+│                                                            │ ✓ 1 done · ○ 3 queued       │
+╰─ ↑↓ scroll · ctrl+c stop ───────────────────────────────────────────────────── 00:12:40 ─╯
+```
+
 ### 8.2 Результаты и метрики
 
 Во время обучения сохраняются:
@@ -224,6 +305,22 @@ TUI управляется только клавиатурой. На каждо�
 - **контакт-листы** `input | gt | output` на обучающих кропах — в папке `contact_sheets_<ts>/`;
 - **тестовые превью** `input | output`: PNG-изображение и EXR с выходом модели в линейном пространстве — в `previews_<ts>/`;
 - CSV с метриками и текстовый лог.
+
+После завершения экран `DONE` показывает статус и итоги по датасетам:
+
+```text
+╭─ exocat ─ DONE · 2 done · 0 failed · 1 skipped ──────────────────────────────────────────╮
+│   DATASET        PSNR        BASELINE  DELTA   EPOCHS   TIME      NOTE                   │
+│ ✓ shot01         33.5 dB     22.3      +11.2   500 ep   00:40:11                         │
+│ ✓ shot02         32.9 dB     21.9      +11.0   500 ep   00:39:12                         │
+│ ! shot03         -           -         -       -        -         skipped: no EXR files  │
+│                                                                                 1–3 of 3 │
+│                                                                                          │
+│ selected: shot01                                                                         │
+│ _work/shot01/output/model_epoch_00500_20261226_180120.pt                                 │
+│ more epochs:  ctrl+r resume shot01                                                       │
+╰─ ctrl+r resume selected · ↑↓ select · esc back · q quit ─────────────────────────────────╯
+```
 
 PSNR показывает, насколько выход близок к эталону: чем выше значение, тем лучше. `baseline_psnr` — PSNR простого предсказания, где входной канал копируется в одноимённый выходной (для отсутствующих каналов берётся 0) в нормализованном линейном пространстве; `delta = psnr - baseline_psnr`. Положительная delta означает, что модель лучше baseline. Сравнивать эти значения полезнее всего между запусками на одном и том же датасете.
 

@@ -121,6 +121,30 @@ The TUI is keyboard-only. Every screen lists its available keys in the footer. T
 
 Items: `Inspect`, `Train`, `Resume`, `Predict`, `Verify`, `Select GPU`, `Previews`, `Quit`. Select with `↑`/`↓` and open with `Enter`.
 
+```text
+  ███████╗██╗  ██╗ ██████╗  ██████╗ █████╗ ████████╗     /\_/\
+  ██╔════╝╚██╗██╔╝██╔═══██╗██╔════╝██╔══██╗╚══██╔══╝    ( o.o )
+  █████╗   ╚███╔╝ ██║   ██║██║     ███████║   ██║        > ^ <
+  ██╔══╝   ██╔██╗ ██║   ██║██║     ██╔══██║   ██║       /|   |\
+  ███████╗██╔╝ ██╗╚██████╔╝╚██████╗██║  ██║   ██║      (_|_|_|_)
+  ╚══════╝╚═╝  ╚═╝ ╚═════╝  ╚═════╝╚═╝  ╚═╝   ╚═╝
+
+  EXR pairs -> TorchScript .pt                v1.0.0
+
+  ▸ Inspect      check datasets and channels
+    Train        set up and start training
+    Resume       continue training runs
+    Predict      run the final model on test frames
+    Verify       check the exported model
+    Select GPU   enable/disable CUDA GPUs
+    Previews     browse previews and contact sheets
+    Quit         close ExoCat
+
+  ↑↓ select · enter open · q quit
+
+  idle · mps · torch 2.16 · 3 datasets in _work
+```
+
 ### 6.2 SETUP screen (`Train`)
 
 Shows datasets and their settings. Empty datasets are skipped when training starts. Settings are saved to `settings.json` immediately on change.
@@ -139,6 +163,25 @@ Shows datasets and their settings. Empty datasets are skipped when training star
 
 The `perceptual loss` field is unavailable when VGG16 weights are missing; the `gpu` field is selectable only on machines with two or more CUDA GPUs. Settings are locked while a run is active.
 
+```text
+╭─ exocat ─ SETUP · 3 datasets in _work ───────────────────────────────────────────────────╮
+│ DATASETS                                                                        1–3 of 3 │
+│    NAME           STATUS     PAIRS  TEST SIZE        EPOCHS    CKPT MODEL                │
+│    shot01         ready         48     2 4096x2160   500         50 auto                 │
+│ ▸* shot02         new exr       48     1 4096x2160   500         50 auto                 │
+│    shot03         empty          -     - -           defaults     - -                    │
+├──────────────────────────────────────────────────────────────────────────────────────────┤
+│ SETTINGS · shot02                                                                        │
+│   epochs            500        model size        auto       perceptual loss   off        │
+│   checkpoint every  50         batch size        auto       EMA               off        │
+│   crop size         256        loss domain       symlog     resolution stages on         │
+│   seed              1337       symlog b          0.18       cache             off        │
+│   augmentations     on         device            auto       gpu               auto       │
+│     horizontal flip · rotation 90° · exposure ±1 stop                                    │
+│                                                                                          │
+╰─ ↑↓ dataset · tab settings · ctrl+d copy · ctrl+r reset · enter run · esc · q quit ──────╯
+```
+
 ### 6.3 RESUME screen
 
 Continues one or several selected runs. Only `epochs`, `checkpoint every` and `gpu` are editable; all other settings come from the run record. `↑`/`↓` switch fields, `←`/`→` change the value (for GPU `Space`, `+`, `-` also work), digits enter numbers, `Enter` starts resuming and `Esc` goes back. With several datasets, unchanged fields keep each run's values; an edited field applies to all selected datasets.
@@ -148,6 +191,21 @@ Continues one or several selected runs. Only `epochs`, `checkpoint every` and `g
 Lists CUDA GPUs with name, memory and enabled state. `↑`/`↓` select a row, `Space` toggles a GPU (the last enabled GPU stays enabled), `Enter`/`Esc` save the list to `_work/.exocat.json` and return. Without CUDA GPUs it shows `no CUDA GPUs detected — selection unavailable`.
 
 ### 6.5 Other screens
+
+Example `INSPECT` screen:
+
+```text
+╭─ exocat ─ INSPECT · _work ───────────────────────────────────────────────────────────────╮
+│ DATASETS                                                                        1–3 of 3 │
+│ DATASET        STATUS     PAIRS  TEST SIZE        DTYPE  IN              OUT             │
+│ shot01         ready         48     2 4096x2160   half   R G B           R G B A         │
+│ shot02         new exr       48     1 4096x2160   half   R G B depth.Z   R G B A         │
+│ shot03         empty          -     - -           -      -               -               │
+│                                                                                          │
+│ ! shot02: norm in depth.Z 0.01                                                           │
+│ ! shot03: empty, skipped                                                                 │
+╰─ ↑↓ scroll · esc back · q quit · exr half · ACEScg ──────────────────────────────────────╯
+```
 
 - **INSPECT** — compact summary per dataset: pairs, test frames, resolution, EXR type and channels. `↑`/`↓` scroll, `Esc` returns to the menu. Full value ranges, normalization and warnings are shown by the `inspect` command (section 11). Note that `inspect` does not check `crop size`.
 - **TRAIN** — GPU or device progress blocks on the left, active and queued datasets on the right. There is no log pane. `↑`/`↓` scroll GPU blocks; `Ctrl+C` safely stops training: active runs save a checkpoint and model, queued datasets become `not started (stopped)`, and `DONE` opens while the program stays open. `q` is ignored during training.
@@ -217,6 +275,29 @@ After `Enter` on `SETUP`, ExoCat validates non-empty datasets and starts trainin
 
 With two or more available CUDA GPUs, one model runs on each enabled GPU and remaining datasets wait in a queue. If a dataset requests a disabled or missing GPU, it fails. With one GPU, CPU or MPS, datasets run one after another.
 
+Example `TRAIN` screen with two GPUs and three queued datasets:
+
+```text
+╭─ exocat ─ TRAIN · cuda · 2 GPUs ─────────────────────────────────────────────────────────╮
+│ GPU 0 · NVIDIA RTX 4090                             shot02 │ ACTIVE             2 active │
+│ epoch  ███████████████░░░░░░░░░░       31000/50000  62%    │ ● shot02       GPU 0    62% │
+│ step   14880/24000   ETA 08:12         mem 6.1/16 GB       │ ● shot03       GPU 1    24% │
+│ loss   0.0183   ▁▁▂▂▃▃▄▄▅▅▆▆▇▇██       0.0312 -> 0.0183    │ QUEUE                     3 │
+│ psnr   34.1 dB    baseline 22.7 dB     delta +11.4         │ ○ shot04                    │
+│ speed  3.2 it/s   stg 2/3 · 1/2 res    batch 8, crop 256   │ ○ shot05                    │
+│ ────────────────────────────────────────────────────────── │ ○ shot06                    │
+│ GPU 1 · NVIDIA H200                                 shot03 │                             │
+│ epoch  ██████░░░░░░░░░░░░░░░░░░░       4800/20000  24%     │                             │
+│ step   5760/24000    ETA 01:45:20      mem 5.8/16 GB       │                             │
+│ loss   0.0241   ▁▂▂▃▃▄▄▅▅▆▆▇▇███       0.0400 -> 0.0241    │                             │
+│ psnr   31.8 dB    baseline 22.4 dB     delta +9.4          │                             │
+│ speed  12.9 it/s  stg 3/3 · full res   batch 8, crop 1024  │                             │
+│                                                            │                             │
+│                                                            │                             │
+│                                                            │ ✓ 1 done · ○ 3 queued       │
+╰─ ↑↓ scroll · ctrl+c stop ───────────────────────────────────────────────────── 00:12:40 ─╯
+```
+
 ### 8.2 Results and metrics
 
 Training saves:
@@ -224,6 +305,22 @@ Training saves:
 - **contact sheets** `input | gt | output` on training crops — in `contact_sheets_<ts>/`;
 - **test previews** `input | output`: a PNG image and an EXR with model output in scene-linear space — in `previews_<ts>/`;
 - a metrics CSV and a text log.
+
+After training finishes, the `DONE` screen shows status and results per dataset:
+
+```text
+╭─ exocat ─ DONE · 2 done · 0 failed · 1 skipped ──────────────────────────────────────────╮
+│   DATASET        PSNR        BASELINE  DELTA   EPOCHS   TIME      NOTE                   │
+│ ✓ shot01         33.5 dB     22.3      +11.2   500 ep   00:40:11                         │
+│ ✓ shot02         32.9 dB     21.9      +11.0   500 ep   00:39:12                         │
+│ ! shot03         -           -         -       -        -         skipped: no EXR files  │
+│                                                                                 1–3 of 3 │
+│                                                                                          │
+│ selected: shot01                                                                         │
+│ _work/shot01/output/model_epoch_00500_20261226_180120.pt                                 │
+│ more epochs:  ctrl+r resume shot01                                                       │
+╰─ ctrl+r resume selected · ↑↓ select · esc back · q quit ─────────────────────────────────╯
+```
 
 PSNR measures how close the output is to the target: higher is better. `baseline_psnr` is the PSNR of simply copying each input channel to the same-named output channel (0 for missing channels) in normalized linear space; `delta = psnr - baseline_psnr`. A positive delta means the model beats the baseline. These values are most useful when comparing runs on the same dataset.
 
