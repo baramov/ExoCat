@@ -103,3 +103,5 @@ No code signing or notarization is used. If a launcher downloaded through a brow
 ## Build release zip
 
 Release artifacts are built from the tagged tree containing the shipped paths listed above and uploaded to the release page manually. Exclude `__pycache__`, `*.pyc`, `.DS_Store`, `.venv`, `runtime`, `_work`, `_temporary`, `_backup`, `vgg/*.pth`, tests and VCS metadata. Keep executable bits on `run-macos.command` and `run-linux.sh`. The release description carries the SHA-256 of the zip. The archive is built from the current documentation files; rebuilding the zip after documentation changes requires updating the SHA-256 and release tag reference in the release notes.
+
+A published release, its tag and its `exocat-<version>.zip` archive are immutable. Do not rebuild or replace the archive or move the release tag after publication. Any subsequent fixes, documentation changes or features are released under a new version and tag (for example `1.0.1` or `1.1.0`).
